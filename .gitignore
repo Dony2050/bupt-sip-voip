@@ -1,0 +1,55 @@
+# Python virtual environments and caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# CMake & C++ build outputs
+client/build/
+client/build-*/
+client/dist/
+build/
+cmake-build-*/
+CMakeFiles/
+CMakeCache.txt
+*.o
+*.obj
+*.a
+*.lib
+*.dylib
+*.so
+*.dll
+*.exe
+
+# Third-party PJSIP clone, build, and install trees (rebuilt via CMake / CI)
+client/third_party/
+
+# Release archives & portable bundles
+release-windows/*.zip
+release-windows/BUPT-SipPhone-win64/
+BUPT-SipPhone-win64/
+*.zip
+
+# Runtime logs, PIDs, temporary test artifacts
+*.log
+*.pid
+*.tmp
+tmp/
+.bupt_sipphone/
+
+# OS & IDE metadata
+.DS_Store
+Thumbs.db
+*.user
+*.user.*
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# LibreOffice / Office lock files
+.~lock.*
+~$*.docx
+~$*.pptx
