@@ -1,0 +1,95 @@
+#pragma once
+
+#include <QElapsedTimer>
+#include <QImage>
+#include <QRect>
+#include <QString>
+#include <QTimer>
+#include <QWidget>
+
+namespace bupt {
+
+class VideoStageWidget : public QWidget {
+    Q_OBJECT
+public:
+    explicit VideoStageWidget(QWidget* parent = nullptr);
+
+    void setRemoteFrame(const QImage& frame);
+    void clearRemoteFrame();
+
+    void setLocalFrame(const QImage& frame);
+    void clearLocalFrame();
+
+    void setPipVisible(bool visible);
+    bool isPipVisible() const { return pipVisible_; }
+
+    void setPreviewActive(bool active);
+    void setLocalSourceLabel(const QString& label);
+    void setHudInfo(const QString& hudText);
+
+    void setCallState(const QString& statusText,
+                      const QString& peerUri,
+                      bool inCall,
+                      bool videoActive,
+                      bool onHold);
+    void setLocalEndpointHint(const QString& localUri);
+
+    void startCallTimer();
+    void stopCallTimer();
+    void resetCallTimer();
+    int callDurationSeconds() const { return durationSec_; }
+
+    void setAudioLevels(float txLevel, float rxLevel);
+    void setRecording(bool recording);
+    void setDarkTheme(bool dark);
+
+signals:
+    void pipToggled(bool visible);
+
+protected:
+    void paintEvent(QPaintEvent* event) override;
+    void mouseReleaseEvent(QMouseEvent* event) override;
+    QSize sizeHint() const override { return QSize(640, 440); }
+    QSize minimumSizeHint() const override { return QSize(420, 300); }
+
+private:
+    QString formattedDuration() const;
+    void drawPlaceholder(QPainter& p, const QRectF& stageRect);
+    void drawAudioWaveform(QPainter& p, const QRectF& area);
+    void drawHudPill(QPainter& p, const QRectF& stageRect);
+    void drawRecordingPill(QPainter& p, const QRectF& stageRect);
+    void drawCallOverlayBar(QPainter& p, const QRectF& stageRect);
+    void drawPipOverlay(QPainter& p, const QRectF& stageRect);
+    void drawPipToggleChip(QPainter& p, const QRectF& stageRect);
+
+    QImage remoteFrame_;
+    QImage localFrame_;
+
+    bool pipVisible_ = true;
+    bool previewActive_ = false;
+    bool inCall_ = false;
+    bool videoActive_ = false;
+    bool onHold_ = false;
+    bool recording_ = false;
+    bool darkTheme_ = true;
+
+    QString statusText_ = QStringLiteral("待机中 · 等待发起音视频呼叫");
+    QString peerUri_;
+    QString localEndpointHint_;
+    QString localSourceLabel_ = QStringLiteral("本地预览 (Camera)");
+    QString hudText_ = QStringLiteral("待机 · H.264 / VP8 | ICE 就绪");
+
+    QTimer* durationTimer_ = nullptr;
+    QTimer* animTimer_ = nullptr;
+    int durationSec_ = 0;
+    int animTick_ = 0;
+
+    float txLevel_ = 0.0f;
+    float rxLevel_ = 0.0f;
+    float smoothTx_ = 0.0f;
+    float smoothRx_ = 0.0f;
+
+    QRect pipToggleRect_;
+};
+
+}  // namespace bupt
