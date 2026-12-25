@@ -25,15 +25,17 @@ private:
     void refreshSummary(const bupt::QosSnapshot& s);
 
     QLabel* rttValueLabel_ = nullptr;
+    QLabel* rttSubLabel_ = nullptr;
     QLabel* jitterValueLabel_ = nullptr;
+    QLabel* jitterSubLabel_ = nullptr;
     QLabel* lossValueLabel_ = nullptr;
-    QLabel* bitrateValueLabel_ = nullptr;
-    QLabel* codecSummaryLabel_ = nullptr;
-    QLabel* iceSummaryLabel_ = nullptr;
+    QLabel* lossSubLabel_ = nullptr;
+    QLabel* codecValueLabel_ = nullptr;
+    QLabel* iceSubLabel_ = nullptr;
 
     QosPlotCanvas* canvas_ = nullptr;
     QVector<bupt::QosSnapshot> history_;
-    bool darkTheme_ = true;
+    bool darkTheme_ = false;
 };
 
 }  // namespace bupt

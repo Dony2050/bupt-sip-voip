@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QElapsedTimer>
 #include <QImage>
 #include <QRect>
 #include <QString>
@@ -49,11 +48,12 @@ signals:
 protected:
     void paintEvent(QPaintEvent* event) override;
     void mouseReleaseEvent(QMouseEvent* event) override;
-    QSize sizeHint() const override { return QSize(640, 440); }
-    QSize minimumSizeHint() const override { return QSize(420, 300); }
+    QSize sizeHint() const override { return QSize(860, 520); }
+    QSize minimumSizeHint() const override { return QSize(480, 320); }
 
 private:
     QString formattedDuration() const;
+    QString formattedRecDuration() const;
     void drawPlaceholder(QPainter& p, const QRectF& stageRect);
     void drawAudioWaveform(QPainter& p, const QRectF& area);
     void drawHudPill(QPainter& p, const QRectF& stageRect);
@@ -71,17 +71,18 @@ private:
     bool videoActive_ = false;
     bool onHold_ = false;
     bool recording_ = false;
-    bool darkTheme_ = true;
+    bool darkTheme_ = false;
 
-    QString statusText_ = QStringLiteral("待机中 · 等待发起音视频呼叫");
+    QString statusText_ = QStringLiteral("通话连接中...");
     QString peerUri_;
     QString localEndpointHint_;
-    QString localSourceLabel_ = QStringLiteral("本地预览 (Camera)");
-    QString hudText_ = QStringLiteral("待机 · H.264 / VP8 | ICE 就绪");
+    QString localSourceLabel_ = QStringLiteral("本地预览 · Studio Cam");
+    QString hudText_ = QStringLiteral("H.264 / VP8 · 就绪");
 
     QTimer* durationTimer_ = nullptr;
     QTimer* animTimer_ = nullptr;
     int durationSec_ = 0;
+    int recSec_ = 0;
     int animTick_ = 0;
 
     float txLevel_ = 0.0f;

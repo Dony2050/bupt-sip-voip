@@ -50,7 +50,7 @@ private:
 
     QList<bupt::SipPacketRecord> packets_;
     int selectedStorageIndex_ = -1;
-    bool darkTheme_ = true;
+    bool darkTheme_ = false;
 };
 
 }  // namespace bupt

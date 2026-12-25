@@ -36,6 +36,7 @@ QJsonObject accountConfigToJson(const AccountConfig& cfg) {
     obj.insert(QStringLiteral("keepAliveSec"), cfg.keepAliveSec);
     obj.insert(QStringLiteral("enableVideo"), cfg.enableVideo);
     obj.insert(QStringLiteral("useColorbarSource"), cfg.useColorbarSource);
+    obj.insert(QStringLiteral("videoSourceMode"), cfg.videoSourceMode);
     obj.insert(QStringLiteral("useNullAudio"), cfg.useNullAudio);
     return obj;
 }
@@ -62,6 +63,7 @@ AccountConfig accountConfigFromJson(const QJsonObject& obj, const QString& fallb
     cfg.keepAliveSec = obj.value(QStringLiteral("keepAliveSec")).toInt(cfg.keepAliveSec);
     cfg.enableVideo = obj.value(QStringLiteral("enableVideo")).toBool(cfg.enableVideo);
     cfg.useColorbarSource = obj.value(QStringLiteral("useColorbarSource")).toBool(cfg.useColorbarSource);
+    cfg.videoSourceMode = obj.value(QStringLiteral("videoSourceMode")).toString(cfg.videoSourceMode);
     cfg.useNullAudio = obj.value(QStringLiteral("useNullAudio")).toBool(cfg.useNullAudio);
     return cfg;
 }

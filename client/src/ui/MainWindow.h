@@ -9,6 +9,7 @@
 #include "SipInspectorWidget.h"
 #include "VideoStageWidget.h"
 
+#include <QButtonGroup>
 #include <QComboBox>
 #include <QFrame>
 #include <QHash>
@@ -17,10 +18,9 @@
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMainWindow>
-#include <QPointer>
 #include <QPushButton>
 #include <QSlider>
-#include <QTabWidget>
+#include <QStackedWidget>
 #include <QTcpServer>
 #include <QTcpSocket>
 #include <QTextBrowser>
@@ -28,6 +28,8 @@
 
 namespace bupt {
 
+class NavRailButton;
+class MiniPreviewWidget;
 class VuMeterBar;
 
 class MainWindow : public QMainWindow {
@@ -41,6 +43,7 @@ public:
     ~MainWindow() override;
 
     void applyTheme(bool dark);
+    void selectPage(int index);
 
 protected:
     void closeEvent(QCloseEvent* event) override;
@@ -65,7 +68,7 @@ private slots:
     void onNatProbeFinished(const bupt::NatProbeResult& result);
 
     // UI actions
-    void onApplyQuickPreset();
+    void onHeaderPresetActivated(int comboIdx);
     void onStartCall(const QString& rawUri, bool withVideo);
     void onAnswerIncoming(bool withVideo);
     void onRejectIncoming();
@@ -73,7 +76,7 @@ private slots:
     void onHoldToggled(bool checked);
     void onMicMuteToggled(bool checked);
     void onVideoToggleClicked(bool checked);
-    void onSourceToggleClicked(bool checked);
+    void onCycleVideoSource();
     void onRecordToggled(bool checked);
     void onSendDtmf(const QString& digits);
     void onSendImClicked();
@@ -86,25 +89,30 @@ private slots:
 
 private:
     void buildUi();
+    QWidget* buildNavRail();
     QWidget* buildHeaderBar();
-    QWidget* buildLeftPanel();
-    QWidget* buildCenterPanel();
-    QWidget* buildRightPanel();
-    QWidget* buildImTab();
+    QWidget* buildCallPage();
+    QWidget* buildContactsDialPage();
+    QWidget* buildMessagesPage();
+    QWidget* buildDiagnosticsPage();
+    QWidget* buildSettingsPage();
 
     void connectEngineSignals();
     void refreshContactsList();
     void refreshHistoryList();
+    void refreshConversationsList();
     void refreshChatView();
     void refreshHeaderBadges();
+    void refreshVideoSourceLabels();
     void updateCallControlStates();
     void updatePresetComboFromConfig();
     QString normalizeSipUri(const QString& raw) const;
+    QString extractPeerKey(const QString& uri) const;
+    QString peerDisplayName(const QString& uri) const;
     QString defaultRecordingPath() const;
+    QString currentSourceDisplayName() const;
 
     bool sendInstantMessageTo(const QString& rawUri, const QString& text);
-    void openSettingsDialog(int tabIndex = 0, bool modal = true);
-    void closeSettingsDialog();
     bool applyNewConfig(const bupt::AccountConfig& cfg);
 
     void startControlServer(int port);
@@ -114,9 +122,11 @@ private:
     std::unique_ptr<bupt::CallStorage> storage_;
     SipEngine* engine_ = nullptr;
 
-    bool darkTheme_ = true;
+    bool darkTheme_ = false;  // Crisp Light Theme by default!
     bool autoAnswer_ = false;
     int controlPort_ = 0;
+    int currentPage_ = 0;
+    bool unreadMessages_ = false;
 
     // Live runtime state
     bool engineInitialized_ = false;
@@ -137,35 +147,35 @@ private:
     bool activeCallConnected_ = false;
     bupt::NatProbeResult lastNatResult_;
 
-    // Header bar widgets
+    // Left Nav Rail
+    NavRailButton* navButtons_[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+    NavRailButton* themeRailBtn_ = nullptr;
+
+    // Top Header Bar
+    QLabel* pageTitleLabel_ = nullptr;
+    QLabel* pageSubtitleLabel_ = nullptr;
     QLabel* regStatusPill_ = nullptr;
-    QLabel* localUriPill_ = nullptr;
-    QLabel* natIcePill_ = nullptr;
-    QPushButton* reregisterBtn_ = nullptr;
-    QPushButton* themeToggleBtn_ = nullptr;
-    QPushButton* settingsBtn_ = nullptr;
-
-    // Left column widgets
     QComboBox* presetCombo_ = nullptr;
-    QTabWidget* leftTabs_ = nullptr;
-    QListWidget* contactsList_ = nullptr;
-    QListWidget* historyList_ = nullptr;
+    QPushButton* reregisterBtn_ = nullptr;
 
-    // Center column widgets
-    VideoStageWidget* videoStage_ = nullptr;
+    // Main 5-page Stack
+    QStackedWidget* pageStack_ = nullptr;
+
+    // Page 0: Call Page
     QFrame* incomingBanner_ = nullptr;
     QLabel* incomingCallerLabel_ = nullptr;
     QLabel* incomingTypeLabel_ = nullptr;
-    QPushButton* answerVoiceBtn_ = nullptr;
-    QPushButton* answerVideoBtn_ = nullptr;
-    QPushButton* rejectCallBtn_ = nullptr;
+    QStackedWidget* callStageStack_ = nullptr;
+    QLineEdit* idleUriEdit_ = nullptr;
+    QLabel* idleLocalUriLabel_ = nullptr;
+    MiniPreviewWidget* idlePreviewWidget_ = nullptr;
+    QLabel* idleSourceLabel_ = nullptr;
+    QPushButton* idlePreviewToggleBtn_ = nullptr;
 
-    QPushButton* micMuteBtn_ = nullptr;
-    QPushButton* videoToggleBtn_ = nullptr;
-    QPushButton* sourceToggleBtn_ = nullptr;
-    QPushButton* holdBtn_ = nullptr;
-    QPushButton* recordBtn_ = nullptr;
-    QPushButton* hangupBtn_ = nullptr;
+    VideoStageWidget* videoStage_ = nullptr;
+    QFrame* dtmfDrawer_ = nullptr;
+    QLabel* dtmfDrawerLabel_ = nullptr;
+    QFrame* audioDrawer_ = nullptr;
     VuMeterBar* txVuBar_ = nullptr;
     VuMeterBar* rxVuBar_ = nullptr;
     QSlider* micVolSlider_ = nullptr;
@@ -173,18 +183,41 @@ private:
     QLabel* micVolValLabel_ = nullptr;
     QLabel* spkVolValLabel_ = nullptr;
 
-    // Right column widgets
-    QTabWidget* rightTabs_ = nullptr;
+    QPushButton* micMuteBtn_ = nullptr;
+    QPushButton* videoToggleBtn_ = nullptr;
+    QPushButton* sourceToggleBtn_ = nullptr;
+    QPushButton* holdBtn_ = nullptr;
+    QPushButton* recordBtn_ = nullptr;
+    QPushButton* dtmfDrawerBtn_ = nullptr;
+    QPushButton* audioDrawerBtn_ = nullptr;
+    QPushButton* hangupBtn_ = nullptr;
+
+    // Page 1: Contacts & Dialpad
+    QLineEdit* contactSearchEdit_ = nullptr;
+    QPushButton* segContactsBtn_ = nullptr;
+    QPushButton* segHistoryBtn_ = nullptr;
+    QStackedWidget* listModeStack_ = nullptr;
+    QListWidget* contactsList_ = nullptr;
+    QListWidget* historyList_ = nullptr;
+    QPushButton* addContactBtn_ = nullptr;
+    QPushButton* delContactBtn_ = nullptr;
+    QPushButton* clearHistBtn_ = nullptr;
     DialPadWidget* dialPad_ = nullptr;
+
+    // Page 2: Messages (IM)
+    QListWidget* convList_ = nullptr;
+    QLabel* chatPeerTitleLabel_ = nullptr;
     QLineEdit* imTargetEdit_ = nullptr;
     QTextBrowser* chatView_ = nullptr;
     QLineEdit* imInputEdit_ = nullptr;
     QPushButton* imSendBtn_ = nullptr;
+
+    // Page 3: Diagnostics (QoS + SIP Inspector)
     QosChartWidget* qosChart_ = nullptr;
     SipInspectorWidget* sipInspector_ = nullptr;
 
-    // Active settings dialog (modeless-friendly for automation)
-    QPointer<SettingsDialog> settingsDialog_;
+    // Page 4: Settings
+    SettingsPageWidget* settingsPage_ = nullptr;
 
     // Automation TCP server
     QTcpServer* controlServer_ = nullptr;

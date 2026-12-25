@@ -11,39 +11,39 @@
 #include <QLineEdit>
 #include <QPushButton>
 #include <QSpinBox>
-#include <QTabWidget>
+#include <QTimer>
+#include <QWidget>
 
 namespace bupt {
 
-class SettingsDialog : public QDialog {
+// Dedicated spacious 2-card Settings Page embedded directly in MainWindow Page 4
+class SettingsPageWidget : public QWidget {
     Q_OBJECT
 public:
-    explicit SettingsDialog(const bupt::AccountConfig& initialConfig,
-                            SipEngine* engine = nullptr,
-                            QWidget* parent = nullptr);
+    explicit SettingsPageWidget(const bupt::AccountConfig& initialConfig,
+                                SipEngine* engine = nullptr,
+                                QWidget* parent = nullptr);
 
     bupt::AccountConfig config() const;
     void loadConfig(const bupt::AccountConfig& cfg);
-    void selectTab(int index);
     void triggerNatProbe();
 
 public slots:
     void updateNatProbeResult(const bupt::NatProbeResult& result);
 
 signals:
-    void natProbeRequested(const bupt::AccountConfig& currentDraftConfig);
+    void configApplied(const bupt::AccountConfig& cfg);
+    void natProbeRequested(const bupt::AccountConfig& draftConfig);
 
 private:
-    QWidget* buildAccountTab();
-    QWidget* buildNatTab();
+    QFrame* buildAccountCard();
+    QFrame* buildNatCard();
     void updateP2pFieldStates();
 
     SipEngine* engine_ = nullptr;
     bupt::AccountConfig baseConfig_;
 
-    QTabWidget* tabs_ = nullptr;
-
-    // Tab 1: Account & Server
+    // Left Card: Account & Media
     QLineEdit* displayNameEdit_ = nullptr;
     QLineEdit* usernameEdit_ = nullptr;
     QLineEdit* passwordEdit_ = nullptr;
@@ -55,8 +55,11 @@ private:
     QCheckBox* enableVideoCheck_ = nullptr;
     QComboBox* videoSourceCombo_ = nullptr;
     QCheckBox* nullAudioCheck_ = nullptr;
+    QPushButton* applyBtn_ = nullptr;
+    QLabel* savedToastLabel_ = nullptr;
+    QTimer* toastTimer_ = nullptr;
 
-    // Tab 2: ICE / STUN / TURN / NAT
+    // Right Card: ICE / STUN / TURN / NAT Probe
     QCheckBox* enableIceCheck_ = nullptr;
     QLineEdit* stunServerEdit_ = nullptr;
     QCheckBox* enableTurnCheck_ = nullptr;
@@ -73,6 +76,26 @@ private:
     QLabel* natMappedAddrLabel_ = nullptr;
     QLabel* natDetailLabel_ = nullptr;
     QLabel* natRecommendLabel_ = nullptr;
+};
+
+// Lightweight dialog wrapper preserved for compatibility if opened standalone
+class SettingsDialog : public QDialog {
+    Q_OBJECT
+public:
+    explicit SettingsDialog(const bupt::AccountConfig& initialConfig,
+                            SipEngine* engine = nullptr,
+                            QWidget* parent = nullptr);
+
+    bupt::AccountConfig config() const;
+    void loadConfig(const bupt::AccountConfig& cfg);
+    void selectTab(int index);
+    void triggerNatProbe();
+
+public slots:
+    void updateNatProbeResult(const bupt::NatProbeResult& result);
+
+private:
+    SettingsPageWidget* page_ = nullptr;
 };
 
 }  // namespace bupt

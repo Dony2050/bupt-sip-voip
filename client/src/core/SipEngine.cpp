@@ -2,6 +2,7 @@
 
 #include "MediaStatsCollector.h"
 #include "SipPacketSniffer.h"
+#include "StudioTestCam.h"
 #include "VideoFrameSink.h"
 
 #include <QByteArray>
@@ -23,6 +24,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <initializer_list>
 #include <mutex>
 #include <string>
 
@@ -739,7 +741,8 @@ struct SipEngine::Impl {
         return PJMEDIA_VID_DEFAULT_RENDER_DEV;
     }
 
-    pjmedia_vid_dev_index selectCaptureDevice(bool useColorbar) const {
+    pjmedia_vid_dev_index selectCaptureDevice(bool useColorbar, const QString& explicitMode = QString()) const {
+        pjmedia_vid_dev_index studioCam = PJMEDIA_VID_INVALID_DEV;
         pjmedia_vid_dev_index colorbarActive = PJMEDIA_VID_INVALID_DEV;
         pjmedia_vid_dev_index colorbarAny = PJMEDIA_VID_INVALID_DEV;
         pjmedia_vid_dev_index realCam = PJMEDIA_VID_INVALID_DEV;
@@ -758,8 +761,13 @@ struct SipEngine::Impl {
             const QString drv = QString::fromUtf8(info.driver);
             const auto devIdx = static_cast<pjmedia_vid_dev_index>(i);
 
-            if (drv.compare(QStringLiteral("Colorbar"), Qt::CaseInsensitive) == 0 ||
-                name.contains(QStringLiteral("Colorbar"), Qt::CaseInsensitive)) {
+            if (drv.compare(QStringLiteral("BUPTStudio"), Qt::CaseInsensitive) == 0 ||
+                name.contains(QStringLiteral("BUPT Studio Cam"), Qt::CaseInsensitive)) {
+                if (studioCam == PJMEDIA_VID_INVALID_DEV) {
+                    studioCam = devIdx;
+                }
+            } else if (drv.compare(QStringLiteral("Colorbar"), Qt::CaseInsensitive) == 0 ||
+                       name.contains(QStringLiteral("Colorbar"), Qt::CaseInsensitive)) {
                 if (name.contains(QStringLiteral("active"), Qt::CaseInsensitive) &&
                     colorbarActive == PJMEDIA_VID_INVALID_DEV) {
                     colorbarActive = devIdx;
@@ -778,28 +786,31 @@ struct SipEngine::Impl {
             }
         }
 
-        if (useColorbar) {
-            if (colorbarActive != PJMEDIA_VID_INVALID_DEV) {
-                return colorbarActive;
+        const QString mode = (explicitMode.isEmpty() ? config.videoSourceMode : explicitMode).trimmed().toLower();
+        auto pickFirst = [](std::initializer_list<pjmedia_vid_dev_index> order) -> pjmedia_vid_dev_index {
+            for (pjmedia_vid_dev_index d : order) {
+                if (d != PJMEDIA_VID_INVALID_DEV) {
+                    return d;
+                }
             }
-            if (colorbarAny != PJMEDIA_VID_INVALID_DEV) {
-                return colorbarAny;
-            }
-            if (realCam != PJMEDIA_VID_INVALID_DEV) {
-                return realCam;
-            }
-        } else {
-            if (realCam != PJMEDIA_VID_INVALID_DEV) {
-                return realCam;
-            }
-            if (colorbarActive != PJMEDIA_VID_INVALID_DEV) {
-                return colorbarActive;
-            }
-            if (colorbarAny != PJMEDIA_VID_INVALID_DEV) {
-                return colorbarAny;
-            }
+            return PJMEDIA_VID_DEFAULT_CAPTURE_DEV;
+        };
+
+        if (mode == QStringLiteral("colorbar")) {
+            return pickFirst({colorbarActive, colorbarAny, studioCam, realCam, nullCap});
         }
-        return (nullCap != PJMEDIA_VID_INVALID_DEV) ? nullCap : PJMEDIA_VID_DEFAULT_CAPTURE_DEV;
+        if (mode == QStringLiteral("studio")) {
+            return pickFirst({studioCam, colorbarActive, colorbarAny, realCam, nullCap});
+        }
+        if (mode == QStringLiteral("camera")) {
+            return pickFirst({realCam, studioCam, colorbarActive, colorbarAny, nullCap});
+        }
+
+        // "auto" mode: useColorbar (e.g. --colorbar) prefers BUPT Studio Cam first
+        if (useColorbar) {
+            return pickFirst({studioCam, colorbarActive, colorbarAny, realCam, nullCap});
+        }
+        return pickFirst({realCam, studioCam, colorbarActive, colorbarAny, nullCap});
     }
 
     void configureVideoCodecs() {
@@ -994,10 +1005,17 @@ struct SipEngine::Impl {
             accCfg.turn_cfg.turn_auth_cred.data.static_cred.data = pj_str(turnPassUtf8.data());
         }
 
+        // Update live BUPT Studio Cam overlay label to identify this SIP endpoint
+        if (cfg.p2pMode) {
+            setStudioTestCamLabel(QStringLiteral("P2P Endpoint %1@%2:%3").arg(user, localIp).arg(boundUdpPort));
+        } else {
+            setStudioTestCamLabel(QStringLiteral("SIP Endpoint %1@%2").arg(user, host));
+        }
+
         // Video configuration: NEVER pop up external SDL windows!
         accCfg.vid_in_auto_show = PJ_FALSE;
         accCfg.vid_out_auto_transmit = cfg.enableVideo ? PJ_TRUE : PJ_FALSE;
-        accCfg.vid_cap_dev = selectCaptureDevice(cfg.useColorbarSource);
+        accCfg.vid_cap_dev = selectCaptureDevice(cfg.useColorbarSource, cfg.videoSourceMode);
         accCfg.vid_rend_dev = qtRenderDevId;
 
         // Bind/advertise clean local IP for non-ICE RTP/RTCP media (avoids VPN fake-IP 198.18.x.x).
@@ -1192,11 +1210,12 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
             Qt::QueuedConnection);
     });
 
-    // Register headless cross-platform QtSink renderer (zero SDL popup or macOS thread conflict)
+    // Register headless cross-platform QtSink renderer and built-in BUPT Studio Cam capture source
     m_impl->qtRenderDevId = ensureQtNullRendererRegistered();
     if (m_impl->qtRenderDevId == PJMEDIA_VID_INVALID_DEV) {
         m_impl->qtRenderDevId = m_impl->findFallbackNullRenderer();
     }
+    ensureStudioTestCamRegistered();
 
     // Configure audio device with automatic null-audio fallback
     if (m_impl->config.useNullAudio) {
@@ -1326,6 +1345,7 @@ void SipEngine::shutdown() {
         m_impl->localVideoSink.detach();
         pjsua_call_hangup_all();
         m_impl->sniffer.unregisterModule();
+        unregisterStudioTestCam();
         unregisterQtNullRenderer();
     }
 
@@ -1654,12 +1674,12 @@ void SipEngine::togglePreview(bool enabled) {
     pj_status_t st = pjsua_vid_preview_start(capDev, &p);
     pjmedia_vid_dev_index activeDev = capDev;
 
-    // Automatic fallback to Colorbar if hardware camera is unavailable/locked
+    // Automatic fallback to BUPT Studio Cam (then Colorbar) if hardware camera is unavailable/locked
     if (st != PJ_SUCCESS && !m_impl->config.useColorbarSource) {
-        const pjmedia_vid_dev_index fallbackDev = m_impl->selectCaptureDevice(true);
+        const pjmedia_vid_dev_index fallbackDev = m_impl->selectCaptureDevice(true, QStringLiteral("studio"));
         if (fallbackDev != PJMEDIA_VID_INVALID_DEV && fallbackDev != capDev) {
             emit logMessage(QStringLiteral("WARN"),
-                            QStringLiteral("打开物理摄像头失败 (%1)，自动回退至 Colorbar 测试源")
+                            QStringLiteral("打开物理摄像头失败 (%1)，自动回退至 BUPT Studio Cam 测试源")
                                 .arg(pjStatusToString(st)));
             st = pjsua_vid_preview_start(fallbackDev, &p);
             if (st == PJ_SUCCESS) {
@@ -1684,13 +1704,30 @@ void SipEngine::togglePreview(bool enabled) {
 }
 
 void SipEngine::setUseColorbarVideo(bool useColorbar) {
-    m_impl->config.useColorbarSource = useColorbar;
+    setVideoSourceMode(useColorbar ? QStringLiteral("studio") : QStringLiteral("camera"));
+}
+
+void SipEngine::setVideoSourceMode(const QString& mode) {
+    const QString norm = mode.trimmed().toLower();
+    if (norm == QStringLiteral("studio") ||
+        norm == QStringLiteral("camera") ||
+        norm == QStringLiteral("colorbar") ||
+        norm == QStringLiteral("auto")) {
+        m_impl->config.videoSourceMode = norm;
+    } else {
+        m_impl->config.videoSourceMode = QStringLiteral("auto");
+    }
+    m_impl->config.useColorbarSource =
+        (m_impl->config.videoSourceMode == QStringLiteral("studio") ||
+         m_impl->config.videoSourceMode == QStringLiteral("colorbar"));
+
     if (!m_impl->initialized) {
         return;
     }
     ensurePjThreadRegistered();
 
-    const pjmedia_vid_dev_index capDev = m_impl->selectCaptureDevice(useColorbar);
+    const pjmedia_vid_dev_index capDev =
+        m_impl->selectCaptureDevice(m_impl->config.useColorbarSource, m_impl->config.videoSourceMode);
     if (m_impl->accId != PJSUA_INVALID_ID) {
         pj_pool_t* pool = pjsua_pool_create("acc-mod", 1024, 1024);
         if (pool) {

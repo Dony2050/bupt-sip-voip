@@ -78,6 +78,8 @@ set(BUPT_CORE_SOURCES
     src/core/CallStorage.cpp
     src/core/SipPacketSniffer.h
     src/core/SipPacketSniffer.cpp
+    src/core/StudioTestCam.h
+    src/core/StudioTestCam.cpp
     src/core/VideoFrameSink.h
     src/core/VideoFrameSink.cpp
     src/core/MediaStatsCollector.h

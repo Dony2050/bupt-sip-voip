@@ -38,6 +38,7 @@ public:
     Q_INVOKABLE void setVideoSending(int callId, bool enabled);
     Q_INVOKABLE void togglePreview(bool enabled);
     Q_INVOKABLE void setUseColorbarVideo(bool useColorbar);
+    Q_INVOKABLE void setVideoSourceMode(const QString& mode);  // "auto" | "studio" | "camera" | "colorbar"
     Q_INVOKABLE void setUseNullAudio(bool useNullAudio);
 
     Q_INVOKABLE bool sendDtmf(int callId, const QString& digits);

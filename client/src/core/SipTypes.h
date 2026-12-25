@@ -27,6 +27,7 @@ struct AccountConfig {
     int keepAliveSec = 15;
     bool enableVideo = true;
     bool useColorbarSource = false;
+    QString videoSourceMode = QStringLiteral("auto");  // "auto" | "studio" | "camera" | "colorbar"
     bool useNullAudio = false;
 
     static AccountConfig localServerPreset(const QString& user = QStringLiteral("3001"),

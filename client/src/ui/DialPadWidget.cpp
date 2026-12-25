@@ -2,7 +2,6 @@
 
 #include <QGridLayout>
 #include <QHBoxLayout>
-#include <QLineEdit>
 #include <QStyle>
 #include <QVBoxLayout>
 
@@ -23,55 +22,47 @@ constexpr DialKeySpec kDialKeys[12] = {
 }  // namespace
 
 DialPadWidget::DialPadWidget(QWidget* parent) : QWidget(parent) {
-    auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(8, 10, 8, 8);
-    root->setSpacing(10);
+    auto* outer = new QVBoxLayout(this);
+    outer->setContentsMargins(20, 20, 20, 20);
+    outer->setSpacing(14);
 
-    // Target URI Input Section
-    auto* uriHeader = new QLabel(QStringLiteral("目标 SIP URI / 分机号"), this);
-    uriHeader->setProperty("role", "sectionTitle");
-    root->addWidget(uriHeader);
+    auto* title = new QLabel(QStringLiteral("拨号盘"), this);
+    title->setProperty("role", "cardTitle");
+    outer->addWidget(title);
 
+    // Clean URI input + Backspace
     auto* inputRow = new QHBoxLayout();
-    inputRow->setSpacing(6);
+    inputRow->setSpacing(8);
 
-    uriCombo_ = new QComboBox(this);
-    uriCombo_->setEditable(true);
-    uriCombo_->setInsertPolicy(QComboBox::NoInsert);
-    uriCombo_->addItems({
-        ext3002Uri_,
-        ivrUri_,
-        p2pUri_,
-        QStringLiteral("sip:3001@127.0.0.1:5060"),
-        QStringLiteral("sip:12345@10.105.240.15:5060"),
+    uriEdit_ = new QLineEdit(this);
+    uriEdit_->setProperty("mono", true);
+    uriEdit_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    uriEdit_->setFixedHeight(38);
+    uriEdit_->setClearButtonEnabled(true);
+    uriEdit_->setPlaceholderText(QStringLiteral("输入分机号或 sip:3002@127.0.0.1:5060"));
+    uriEdit_->setText(ext3002Uri_);
+    connect(uriEdit_, &QLineEdit::textChanged, this, &DialPadWidget::targetUriChanged);
+    connect(uriEdit_, &QLineEdit::returnPressed, this, [this]() {
+        const QString target = targetUri();
+        if (!target.isEmpty()) {
+            emit videoCallRequested(target);
+        }
     });
-    if (auto* le = uriCombo_->lineEdit()) {
-        le->setProperty("mono", true);
-        le->setPlaceholderText(QStringLiteral("输入 sip:3002@127.0.0.1:5060 或分机号"));
-        le->setClearButtonEnabled(true);
-        connect(le, &QLineEdit::textChanged, this, &DialPadWidget::targetUriChanged);
-        connect(le, &QLineEdit::returnPressed, this, [this]() {
-            const QString target = targetUri();
-            if (!target.isEmpty()) {
-                emit videoCallRequested(target);
-            }
-        });
-    }
-    uriCombo_->setCurrentText(ext3002Uri_);
 
     backspaceBtn_ = new QPushButton(QStringLiteral("⌫"), this);
     backspaceBtn_->setProperty("btnRole", "ghost");
-    backspaceBtn_->setFixedWidth(40);
-    backspaceBtn_->setToolTip(QStringLiteral("退格删除"));
+    backspaceBtn_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    backspaceBtn_->setFixedSize(42, 38);
+    backspaceBtn_->setToolTip(QStringLiteral("退格"));
     connect(backspaceBtn_, &QPushButton::clicked, this, &DialPadWidget::handleBackspace);
 
-    inputRow->addWidget(uriCombo_, 1);
+    inputRow->addWidget(uriEdit_, 1);
     inputRow->addWidget(backspaceBtn_);
-    root->addLayout(inputRow);
+    outer->addLayout(inputRow);
 
     // Quick-target chips
     auto* chipRow = new QHBoxLayout();
-    chipRow->setSpacing(6);
+    chipRow->setSpacing(8);
 
     chipExt3002_ = new QPushButton(QStringLiteral("分机 3002"), this);
     chipExt3002_->setProperty("btnRole", "chip");
@@ -83,7 +74,7 @@ DialPadWidget::DialPadWidget(QWidget* parent) : QWidget(parent) {
     chipIvr_->setToolTip(ivrUri_);
     connect(chipIvr_, &QPushButton::clicked, this, [this]() { setTargetUri(ivrUri_); });
 
-    chipP2p_ = new QPushButton(QStringLiteral("P2P 直连"), this);
+    chipP2p_ = new QPushButton(QStringLiteral("P2P 5064"), this);
     chipP2p_->setProperty("btnRole", "chip");
     chipP2p_->setToolTip(p2pUri_);
     connect(chipP2p_, &QPushButton::clicked, this, [this]() { setTargetUri(p2pUri_); });
@@ -91,20 +82,20 @@ DialPadWidget::DialPadWidget(QWidget* parent) : QWidget(parent) {
     chipRow->addWidget(chipExt3002_);
     chipRow->addWidget(chipIvr_);
     chipRow->addWidget(chipP2p_);
-    root->addLayout(chipRow);
+    chipRow->addStretch(1);
+    outer->addLayout(chipRow);
 
-    // Mode hint + DTMF feedback bar
-    modeHintLabel_ = new QLabel(QStringLiteral("空闲拨号模式 · 点击按键输入号码或直接编辑 URI"), this);
+    // Mode hint + DTMF feedback
+    modeHintLabel_ = new QLabel(QStringLiteral("点击按键编辑号码，通话中按键发送 RFC 2833 DTMF"), this);
     modeHintLabel_->setProperty("role", "caption");
-    modeHintLabel_->setAlignment(Qt::AlignCenter);
-    root->addWidget(modeHintLabel_);
+    outer->addWidget(modeHintLabel_);
 
     dtmfFeedbackLabel_ = new QLabel(this);
     dtmfFeedbackLabel_->setProperty("pill", "p2p");
     dtmfFeedbackLabel_->setProperty("mono", true);
     dtmfFeedbackLabel_->setAlignment(Qt::AlignCenter);
     dtmfFeedbackLabel_->setVisible(false);
-    root->addWidget(dtmfFeedbackLabel_);
+    outer->addWidget(dtmfFeedbackLabel_);
 
     dtmfClearTimer_ = new QTimer(this);
     dtmfClearTimer_->setSingleShot(true);
@@ -114,28 +105,29 @@ DialPadWidget::DialPadWidget(QWidget* parent) : QWidget(parent) {
         dtmfFeedbackLabel_->setVisible(false);
     });
 
-    // 3x4 Modern Dialpad
+    // Spacious centered 3x4 keypad
     auto* grid = new QGridLayout();
-    grid->setHorizontalSpacing(8);
-    grid->setVerticalSpacing(8);
+    grid->setHorizontalSpacing(12);
+    grid->setVerticalSpacing(12);
 
     for (int i = 0; i < 12; ++i) {
         const QString digit = QString::fromLatin1(kDialKeys[i].digit);
         const QString sub = QString::fromLatin1(kDialKeys[i].sub);
         auto* btn = new QPushButton(this);
         btn->setProperty("btnRole", "dialKey");
-        btn->setMinimumHeight(52);
+        btn->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+        btn->setMinimumHeight(60);
         btn->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
 
         auto* keyLayout = new QVBoxLayout(btn);
-        keyLayout->setContentsMargins(2, 4, 2, 4);
-        keyLayout->setSpacing(0);
+        keyLayout->setContentsMargins(2, 6, 2, 6);
+        keyLayout->setSpacing(1);
 
         auto* digitLbl = new QLabel(digit, btn);
         digitLbl->setAlignment(Qt::AlignCenter);
         digitLbl->setAttribute(Qt::WA_TransparentForMouseEvents);
         QFont df = digitLbl->font();
-        df.setPointSize(16);
+        df.setPointSize(18);
         df.setBold(true);
         digitLbl->setFont(df);
 
@@ -153,15 +145,16 @@ DialPadWidget::DialPadWidget(QWidget* parent) : QWidget(parent) {
         connect(btn, &QPushButton::clicked, this, [this, digit]() { handleKeyPressed(digit); });
         grid->addWidget(btn, i / 3, i % 3);
     }
-    root->addLayout(grid, 1);
+    outer->addLayout(grid, 1);
 
-    // Prominent Voice / Video Call Buttons
+    // Prominent Voice & Video Call Buttons
     auto* callRow = new QHBoxLayout();
-    callRow->setSpacing(10);
+    callRow->setSpacing(12);
 
     voiceCallBtn_ = new QPushButton(QStringLiteral("语音呼叫"), this);
     voiceCallBtn_->setProperty("btnRole", "voice");
-    voiceCallBtn_->setMinimumHeight(42);
+    voiceCallBtn_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    voiceCallBtn_->setFixedHeight(42);
     connect(voiceCallBtn_, &QPushButton::clicked, this, [this]() {
         const QString target = targetUri();
         if (!target.isEmpty()) {
@@ -171,7 +164,8 @@ DialPadWidget::DialPadWidget(QWidget* parent) : QWidget(parent) {
 
     videoCallBtn_ = new QPushButton(QStringLiteral("视频呼叫"), this);
     videoCallBtn_->setProperty("btnRole", "video");
-    videoCallBtn_->setMinimumHeight(42);
+    videoCallBtn_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    videoCallBtn_->setFixedHeight(42);
     connect(videoCallBtn_, &QPushButton::clicked, this, [this]() {
         const QString target = targetUri();
         if (!target.isEmpty()) {
@@ -181,24 +175,24 @@ DialPadWidget::DialPadWidget(QWidget* parent) : QWidget(parent) {
 
     callRow->addWidget(voiceCallBtn_, 1);
     callRow->addWidget(videoCallBtn_, 1);
-    root->addLayout(callRow);
+    outer->addLayout(callRow);
 }
 
 QString DialPadWidget::targetUri() const {
-    return uriCombo_->currentText().trimmed();
+    return uriEdit_->text().trimmed();
 }
 
 void DialPadWidget::setTargetUri(const QString& uri) {
-    uriCombo_->setCurrentText(uri.trimmed());
+    uriEdit_->setText(uri.trimmed());
 }
 
 void DialPadWidget::setInCall(bool inCall) {
     inCall_ = inCall;
     if (inCall_) {
-        modeHintLabel_->setText(QStringLiteral("通话中 · 按下拨号键实时发送 RFC 2833 DTMF"));
+        modeHintLabel_->setText(QStringLiteral("通话中 · 按键将实时发送 RFC 2833 DTMF 信号"));
         modeHintLabel_->setProperty("pill", "online");
     } else {
-        modeHintLabel_->setText(QStringLiteral("空闲拨号模式 · 点击按键输入号码或直接编辑 URI"));
+        modeHintLabel_->setText(QStringLiteral("点击按键编辑号码，通话中按键发送 RFC 2833 DTMF"));
         modeHintLabel_->setProperty("pill", QVariant());
         recentDtmf_.clear();
         dtmfFeedbackLabel_->setVisible(false);
@@ -212,7 +206,7 @@ void DialPadWidget::showDtmfFeedback(const QString& digits) {
     if (recentDtmf_.size() > 16) {
         recentDtmf_ = recentDtmf_.right(16);
     }
-    dtmfFeedbackLabel_->setText(QStringLiteral("RFC 2833 DTMF 已发送: %1").arg(recentDtmf_));
+    dtmfFeedbackLabel_->setText(QStringLiteral("已发送 RFC 2833 DTMF: %1").arg(recentDtmf_));
     dtmfFeedbackLabel_->setVisible(true);
     dtmfClearTimer_->start();
 }
@@ -242,22 +236,22 @@ void DialPadWidget::handleKeyPressed(const QString& digit) {
 }
 
 void DialPadWidget::handleBackspace() {
-    QString current = uriCombo_->currentText();
+    QString current = uriEdit_->text();
     if (!current.isEmpty()) {
         current.chop(1);
-        uriCombo_->setCurrentText(current);
+        uriEdit_->setText(current);
     }
 }
 
 void DialPadWidget::appendDigitToTarget(const QString& digit) {
-    QString current = uriCombo_->currentText();
-    if (current.startsWith(QStringLiteral("sip:"), Qt::CaseInsensitive) && current.contains(QLatin1Char('@'))) {
-        // Insert into user part before '@' when editing a full SIP URI
+    QString current = uriEdit_->text();
+    if (current.startsWith(QStringLiteral("sip:"), Qt::CaseInsensitive) &&
+        current.contains(QLatin1Char('@'))) {
         const int atIdx = current.indexOf(QLatin1Char('@'));
         current.insert(atIdx, digit);
-        uriCombo_->setCurrentText(current);
+        uriEdit_->setText(current);
     } else {
-        uriCombo_->setCurrentText(current + digit);
+        uriEdit_->setText(current + digit);
     }
 }
 

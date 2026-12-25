@@ -6,29 +6,301 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFontDatabase>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QHostAddress>
 #include <QJsonDocument>
-#include <QMessageBox>
 #include <QPainter>
+#include <QPainterPath>
 #include <QPixmap>
-#include <QScreen>
 #include <QScrollBar>
-#include <QStandardPaths>
+#include <QSplitter>
 #include <QStyle>
-#include <QTabBar>
 #include <QTimer>
 #include <QVBoxLayout>
 #include <algorithm>
 
 namespace bupt {
 
-// Sleek custom-painted segmented VU audio level bar
+// ============================================================================
+// Crisp Vector Navigation Rail Button (76px left sidebar)
+// ============================================================================
+class NavRailButton : public QAbstractButton {
+public:
+    enum IconKind { Call, Dial, Message, Diagnostics, Settings, ThemeMoon, ThemeSun };
+
+    NavRailButton(IconKind kind, const QString& label, QWidget* parent = nullptr)
+        : QAbstractButton(parent), kind_(kind), label_(label) {
+        setCheckable(kind != ThemeMoon && kind != ThemeSun);
+        setCursor(Qt::PointingHandCursor);
+        setFixedSize(60, 56);
+    }
+
+    void setIconKind(IconKind k, const QString& label) {
+        kind_ = k;
+        label_ = label;
+        update();
+    }
+
+    void setHasBadge(bool hasBadge) {
+        if (hasBadge_ != hasBadge) {
+            hasBadge_ = hasBadge;
+            update();
+        }
+    }
+
+protected:
+    void paintEvent(QPaintEvent* /*event*/) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setRenderHint(QPainter::TextAntialiasing, true);
+
+        const QRectF r = QRectF(rect()).adjusted(2, 2, -2, -2);
+        const bool active = isChecked();
+        const bool hovered = underMouse();
+
+        if (active) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(37, 99, 235));
+            p.drawRoundedRect(r, 10.0, 10.0);
+        } else if (hovered) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(255, 255, 255, 22));
+            p.drawRoundedRect(r, 10.0, 10.0);
+        }
+
+        const QColor fg = active ? QColor(255, 255, 255)
+                                 : (hovered ? QColor(241, 245, 249) : QColor(148, 163, 184));
+        const QPointF ic(r.center().x(), r.top() + 18.0);
+        drawGlyph(p, ic, fg);
+
+        if (hasBadge_ && !active) {
+            p.setPen(Qt::NoPen);
+            p.setBrush(QColor(59, 130, 246));
+            p.drawEllipse(QPointF(ic.x() + 10.0, ic.y() - 7.0), 3.6, 3.6);
+        }
+
+        QFont f = font();
+        f.setPointSize(11);
+        f.setWeight(active ? QFont::DemiBold : QFont::Medium);
+        p.setFont(f);
+        p.setPen(fg);
+        p.drawText(QRectF(r.left(), r.bottom() - 20.0, r.width(), 17.0), Qt::AlignCenter, label_);
+    }
+
+private:
+    void drawGlyph(QPainter& p, const QPointF& c, const QColor& col) const {
+        p.setPen(QPen(col, 1.75, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        p.setBrush(Qt::NoBrush);
+        switch (kind_) {
+            case Call: {
+                p.drawRoundedRect(QRectF(c.x() - 10, c.y() - 6, 13, 12), 2.5, 2.5);
+                QPolygonF lens;
+                lens << QPointF(c.x() + 4, c.y() - 2.5)
+                     << QPointF(c.x() + 10, c.y() - 5.5)
+                     << QPointF(c.x() + 10, c.y() + 5.5)
+                     << QPointF(c.x() + 4, c.y() + 2.5);
+                p.drawPolygon(lens);
+                break;
+            }
+            case Dial: {
+                p.setBrush(col);
+                p.setPen(Qt::NoPen);
+                for (int r = -1; r <= 1; ++r) {
+                    for (int k = -1; k <= 1; ++k) {
+                        p.drawEllipse(QPointF(c.x() + k * 6.0, c.y() + r * 5.2), 1.8, 1.8);
+                    }
+                }
+                break;
+            }
+            case Message: {
+                p.drawRoundedRect(QRectF(c.x() - 9.5, c.y() - 7, 19, 12.5), 3.5, 3.5);
+                p.drawLine(QPointF(c.x() - 4, c.y() + 5.5), QPointF(c.x() - 7, c.y() + 9));
+                p.drawLine(QPointF(c.x() - 7, c.y() + 9), QPointF(c.x() + 0.5, c.y() + 5.5));
+                break;
+            }
+            case Diagnostics: {
+                QPainterPath wave;
+                wave.moveTo(c.x() - 10, c.y() + 1);
+                wave.lineTo(c.x() - 5.5, c.y() + 1);
+                wave.lineTo(c.x() - 2.5, c.y() - 6.5);
+                wave.lineTo(c.x() + 2.0, c.y() + 6.5);
+                wave.lineTo(c.x() + 5.5, c.y() - 1.5);
+                wave.lineTo(c.x() + 10, c.y() - 1.5);
+                p.drawPath(wave);
+                break;
+            }
+            case Settings: {
+                // Clean 3 horizontal sliders glyph
+                for (int i = -1; i <= 1; ++i) {
+                    const qreal y = c.y() + i * 5.5;
+                    p.drawLine(QPointF(c.x() - 9, y), QPointF(c.x() + 9, y));
+                    const qreal kx = c.x() + (i == 0 ? 3.5 : (i < 0 ? -3.5 : -1.0));
+                    p.setBrush(col);
+                    p.drawEllipse(QPointF(kx, y), 2.3, 2.3);
+                    p.setBrush(Qt::NoBrush);
+                }
+                break;
+            }
+            case ThemeMoon: {
+                QPainterPath moon;
+                moon.addEllipse(QRectF(c.x() - 7, c.y() - 7, 14, 14));
+                QPainterPath cut;
+                cut.addEllipse(QRectF(c.x() - 2, c.y() - 9, 13, 13));
+                p.setBrush(col);
+                p.setPen(Qt::NoPen);
+                p.drawPath(moon.subtracted(cut));
+                break;
+            }
+            case ThemeSun: {
+                p.drawEllipse(c, 4.0, 4.0);
+                for (int a = 0; a < 8; ++a) {
+                    const qreal rad = a * 3.14159265 / 4.0;
+                    p.drawLine(QPointF(c.x() + 6.5 * qCos(rad), c.y() + 6.5 * qSin(rad)),
+                               QPointF(c.x() + 9.2 * qCos(rad), c.y() + 9.2 * qSin(rad)));
+                }
+                break;
+            }
+        }
+    }
+
+    IconKind kind_;
+    QString label_;
+    bool hasBadge_ = false;
+};
+
+// Crisp BUPT emblem in top of Nav Rail
+class BuptRailLogo : public QWidget {
+public:
+    explicit BuptRailLogo(QWidget* parent = nullptr) : QWidget(parent) {
+        setFixedSize(40, 40);
+        setToolTip(QStringLiteral("BUPT-SipPhone · 北京邮电大学音视频 SIP 通信终端"));
+    }
+
+protected:
+    void paintEvent(QPaintEvent* /*event*/) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        const QRectF r = QRectF(rect()).adjusted(1, 1, -1, -1);
+
+        QLinearGradient grad(r.topLeft(), r.bottomRight());
+        grad.setColorAt(0.0, QColor(37, 99, 235));
+        grad.setColorAt(1.0, QColor(27, 75, 156));
+        p.setPen(Qt::NoPen);
+        p.setBrush(grad);
+        p.drawRoundedRect(r, 10.0, 10.0);
+
+        p.setPen(QPen(Qt::white, 2.0, Qt::SolidLine, Qt::RoundCap));
+        p.setBrush(Qt::NoBrush);
+        p.drawArc(QRectF(11, 11, 18, 18), 35 * 16, 110 * 16);
+        p.drawArc(QRectF(7, 7, 26, 26), 38 * 16, 104 * 16);
+        p.setPen(Qt::NoPen);
+        p.setBrush(Qt::white);
+        p.drawEllipse(QPointF(20, 25), 3.0, 3.0);
+    }
+};
+
+// Soft circular initial avatar widget for contacts & conversations
+class AvatarCircle : public QWidget {
+public:
+    AvatarCircle(const QString& initials, const QColor& bg, const QColor& fg, QWidget* parent = nullptr)
+        : QWidget(parent), initials_(initials), bg_(bg), fg_(fg) {
+        setFixedSize(36, 36);
+    }
+
+protected:
+    void paintEvent(QPaintEvent* /*event*/) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setPen(Qt::NoPen);
+        p.setBrush(bg_);
+        p.drawEllipse(QRectF(rect()).adjusted(1, 1, -1, -1));
+
+        QFont f = font();
+        f.setPointSize(11);
+        f.setBold(true);
+        p.setFont(f);
+        p.setPen(fg_);
+        p.drawText(rect(), Qt::AlignCenter, initials_);
+    }
+
+private:
+    QString initials_;
+    QColor bg_;
+    QColor fg_;
+};
+
+// Compact rounded local preview canvas on Idle Call page
+class MiniPreviewWidget : public QWidget {
+public:
+    explicit MiniPreviewWidget(QWidget* parent = nullptr) : QWidget(parent) {
+        setFixedSize(224, 140);
+    }
+
+    void setFrame(const QImage& img) {
+        frame_ = img;
+        update();
+    }
+
+    void clearFrame() {
+        frame_ = QImage();
+        update();
+    }
+
+    void setPreviewEnabled(bool en) {
+        enabled_ = en;
+        if (!en) {
+            frame_ = QImage();
+        }
+        update();
+    }
+
+protected:
+    void paintEvent(QPaintEvent* /*event*/) override {
+        QPainter p(this);
+        p.setRenderHint(QPainter::Antialiasing, true);
+        p.setRenderHint(QPainter::SmoothPixmapTransform, true);
+
+        const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        QPainterPath clip;
+        clip.addRoundedRect(r, 9.0, 9.0);
+        p.save();
+        p.setClipPath(clip);
+        p.fillRect(r, QColor(17, 27, 44));
+
+        if (enabled_ && !frame_.isNull()) {
+            QSizeF scaled = frame_.size();
+            scaled.scale(r.size(), Qt::KeepAspectRatioByExpanding);
+            const QRectF dst(r.center().x() - scaled.width() / 2.0,
+                             r.center().y() - scaled.height() / 2.0,
+                             scaled.width(),
+                             scaled.height());
+            p.drawImage(dst, frame_);
+        } else {
+            QFont f = font();
+            f.setPointSize(11);
+            p.setFont(f);
+            p.setPen(QColor(148, 163, 184));
+            p.drawText(r, Qt::AlignCenter, enabled_ ? QStringLiteral("本地预览准备中...") : QStringLiteral("预览已关闭"));
+        }
+        p.restore();
+
+        p.setPen(QPen(QColor(203, 213, 225, 110), 1.0));
+        p.setBrush(Qt::NoBrush);
+        p.drawRoundedRect(r, 9.0, 9.0);
+    }
+
+private:
+    QImage frame_;
+    bool enabled_ = true;
+};
+
+// Segmented VU audio level meter for the floating volume drawer
 class VuMeterBar : public QWidget {
 public:
     explicit VuMeterBar(QWidget* parent = nullptr) : QWidget(parent) {
-        setFixedHeight(10);
+        setFixedHeight(8);
         setMinimumWidth(68);
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     }
@@ -52,7 +324,7 @@ protected:
         p.setRenderHint(QPainter::Antialiasing, true);
 
         const QRectF r = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
-        constexpr int kSegs = 14;
+        constexpr int kSegs = 12;
         const qreal gap = 2.0;
         const qreal segW = (r.width() - gap * (kSegs - 1)) / kSegs;
         const int activeSegs = qRound(level_ * kSegs);
@@ -61,15 +333,10 @@ protected:
             const QRectF seg(r.left() + i * (segW + gap), r.top(), segW, r.height());
             QColor col;
             if (i < activeSegs) {
-                if (i < 9) {
-                    col = QColor(16, 185, 129);  // emerald green
-                } else if (i < 12) {
-                    col = QColor(245, 158, 11);  // amber
-                } else {
-                    col = QColor(239, 68, 68);   // red peak
-                }
+                col = (i < 8) ? QColor(5, 150, 105)
+                              : (i < 10 ? QColor(217, 119, 6) : QColor(220, 38, 38));
             } else {
-                col = dark_ ? QColor(30, 41, 59) : QColor(226, 232, 240);
+                col = dark_ ? QColor(36, 50, 71) : QColor(229, 231, 235);
             }
             p.setPen(Qt::NoPen);
             p.setBrush(col);
@@ -79,38 +346,7 @@ protected:
 
 private:
     float level_ = 0.0f;
-    bool dark_ = true;
-};
-
-// Crisp vector BUPT logo badge widget
-class BuptLogoBadge : public QWidget {
-public:
-    explicit BuptLogoBadge(QWidget* parent = nullptr) : QWidget(parent) {
-        setFixedSize(36, 36);
-    }
-
-protected:
-    void paintEvent(QPaintEvent* /*event*/) override {
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing, true);
-        const QRectF r = rect().adjusted(1, 1, -1, -1);
-
-        QLinearGradient grad(r.topLeft(), r.bottomRight());
-        grad.setColorAt(0.0, QColor(37, 99, 235));
-        grad.setColorAt(1.0, QColor(14, 165, 233));
-        p.setPen(Qt::NoPen);
-        p.setBrush(grad);
-        p.drawRoundedRect(r, 9.0, 9.0);
-
-        // Stylized signal wave + SIP handset glyph
-        p.setPen(QPen(Qt::white, 2.0, Qt::SolidLine, Qt::RoundCap));
-        p.setBrush(Qt::NoBrush);
-        p.drawArc(QRectF(10, 10, 16, 16), 30 * 16, 120 * 16);
-        p.drawArc(QRectF(6, 6, 24, 24), 35 * 16, 110 * 16);
-        p.setBrush(Qt::white);
-        p.setPen(Qt::NoPen);
-        p.drawEllipse(QPointF(18, 22), 3.0, 3.0);
-    }
+    bool dark_ = false;
 };
 
 namespace {
@@ -121,13 +357,11 @@ QString loadQssFile(bool dark) {
     if (resFile.open(QIODevice::ReadOnly | QIODevice::Text)) {
         return QString::fromUtf8(resFile.readAll());
     }
-    // Fallback filesystem lookup relative to executable or workspace
     const QString fileName =
         dark ? QStringLiteral("bupt_theme.qss") : QStringLiteral("bupt_light.qss");
     const QStringList candidates = {
         QCoreApplication::applicationDirPath() + QStringLiteral("/resources/styles/") + fileName,
         QCoreApplication::applicationDirPath() + QStringLiteral("/../resources/styles/") + fileName,
-        QCoreApplication::applicationDirPath() + QStringLiteral("/../../resources/styles/") + fileName,
         QDir::currentPath() + QStringLiteral("/resources/styles/") + fileName,
         QDir::currentPath() + QStringLiteral("/client/resources/styles/") + fileName,
     };
@@ -150,12 +384,46 @@ void setPillStyle(QLabel* lbl, const char* pillType) {
 }
 
 QString formatDurationSec(int secs) {
-    const int m = secs / 60;
-    const int s = secs % 60;
-    return QStringLiteral("%1:%2").arg(m, 2, 10, QLatin1Char('0')).arg(s, 2, 10, QLatin1Char('0'));
+    return QStringLiteral("%1:%2")
+        .arg(secs / 60, 2, 10, QLatin1Char('0'))
+        .arg(secs % 60, 2, 10, QLatin1Char('0'));
+}
+
+QString makeInitials(const QString& text) {
+    QString clean = text.trimmed();
+    if (clean.startsWith(QStringLiteral("<"))) {
+        clean.remove(0, 1);
+    }
+    if (clean.startsWith(QStringLiteral("sip:"), Qt::CaseInsensitive)) {
+        clean = clean.mid(4);
+    }
+    const int at = clean.indexOf(QLatin1Char('@'));
+    if (at > 0) {
+        clean = clean.left(at);
+    }
+    if (clean.isEmpty()) {
+        return QStringLiteral("SI");
+    }
+    if (clean.size() <= 2) {
+        return clean.toUpper();
+    }
+    // If ends with digits like "分机 3002" -> "02"
+    QString digits;
+    for (QChar ch : clean) {
+        if (ch.isDigit()) {
+            digits.append(ch);
+        }
+    }
+    if (digits.size() >= 2) {
+        return digits.right(2);
+    }
+    return clean.left(2).toUpper();
 }
 }  // namespace
 
+// ============================================================================
+// MainWindow Implementation
+// ============================================================================
 MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
                        std::unique_ptr<bupt::CallStorage> storage,
                        bool autoAnswer,
@@ -167,28 +435,27 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
       autoAnswer_(autoAnswer),
       controlPort_(controlPort) {
     setWindowTitle(QStringLiteral("BUPT-SipPhone · 北邮音视频 SIP 通信终端"));
-    setMinimumSize(1200, 760);
-    resize(1360, 820);
+    setMinimumSize(1080, 680);
+    resize(1220, 780);
 
     engine_ = new SipEngine(this);
 
     buildUi();
     connectEngineSignals();
-    applyTheme(true);
+    applyTheme(false);  // Crisp Light Theme by default!
+    selectPage(0);
 
     refreshContactsList();
     refreshHistoryList();
+    refreshConversationsList();
     refreshChatView();
     updatePresetComboFromConfig();
     refreshHeaderBadges();
+    refreshVideoSourceLabels();
     updateCallControlStates();
 
     dialPad_->setServerContext(config_.registrarHost, config_.registrarPort);
-    videoStage_->setLocalSourceLabel(config_.useColorbarSource
-                                         ? QStringLiteral("本地预览 (Colorbar)")
-                                         : QStringLiteral("本地预览 (Camera)"));
 
-    // Initialize PJSIP engine asynchronously after window constructs so UI stays snappy
     QTimer::singleShot(40, this, [this]() {
         const bool ok = engine_->initialize(config_);
         engineInitialized_ = ok;
@@ -196,6 +463,7 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
         if (ok && config_.enableVideo) {
             engine_->togglePreview(true);
             videoStage_->setPreviewActive(true);
+            idlePreviewWidget_->setPreviewEnabled(true);
         }
     });
 
@@ -214,9 +482,6 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
-    if (settingsDialog_) {
-        settingsDialog_->close();
-    }
     if (storage_) {
         storage_->setAccountConfig(config_);
         storage_->save();
@@ -231,247 +496,162 @@ void MainWindow::buildUi() {
     auto* central = new QWidget(this);
     setCentralWidget(central);
 
-    auto* root = new QVBoxLayout(central);
-    root->setContentsMargins(12, 10, 12, 10);
-    root->setSpacing(10);
+    auto* shell = new QHBoxLayout(central);
+    shell->setContentsMargins(0, 0, 0, 0);
+    shell->setSpacing(0);
 
-    // Top Header Bar
-    root->addWidget(buildHeaderBar());
+    // Left Slim Navigation Rail (76px)
+    shell->addWidget(buildNavRail());
 
-    // Three-Column Workspace
-    auto* bodyRow = new QHBoxLayout();
-    bodyRow->setSpacing(10);
-    bodyRow->addWidget(buildLeftPanel());
-    bodyRow->addWidget(buildCenterPanel(), 1);
-    bodyRow->addWidget(buildRightPanel());
-    root->addLayout(bodyRow, 1);
+    // Right Column: Top Slim Header (52px) + Spacious 5-Page Stack
+    auto* rightCol = new QWidget(central);
+    auto* rightLayout = new QVBoxLayout(rightCol);
+    rightLayout->setContentsMargins(0, 0, 0, 0);
+    rightLayout->setSpacing(0);
+
+    rightLayout->addWidget(buildHeaderBar());
+
+    auto* canvas = new QWidget(rightCol);
+    canvas->setObjectName(QStringLiteral("WorkspaceCanvas"));
+    auto* canvasLayout = new QVBoxLayout(canvas);
+    canvasLayout->setContentsMargins(20, 18, 20, 18);
+    canvasLayout->setSpacing(0);
+
+    pageStack_ = new QStackedWidget(canvas);
+    pageStack_->addWidget(buildCallPage());          // 0: 音视频通话
+    pageStack_->addWidget(buildContactsDialPage());  // 1: 联系人与拨号
+    pageStack_->addWidget(buildMessagesPage());      // 2: 即时消息
+    pageStack_->addWidget(buildDiagnosticsPage());   // 3: 网络监控与信令诊断
+    pageStack_->addWidget(buildSettingsPage());      // 4: 账号与内网穿透设置
+
+    canvasLayout->addWidget(pageStack_, 1);
+    rightLayout->addWidget(canvas, 1);
+
+    shell->addWidget(rightCol, 1);
+}
+
+QWidget* MainWindow::buildNavRail() {
+    auto* rail = new QFrame(this);
+    rail->setObjectName(QStringLiteral("NavRail"));
+    rail->setFixedWidth(76);
+
+    auto* col = new QVBoxLayout(rail);
+    col->setContentsMargins(8, 16, 8, 14);
+    col->setSpacing(8);
+    col->setAlignment(Qt::AlignHCenter);
+
+    col->addWidget(new BuptRailLogo(rail), 0, Qt::AlignHCenter);
+    col->addSpacing(14);
+
+    auto* navGroup = new QButtonGroup(this);
+    navGroup->setExclusive(true);
+
+    const struct {
+        NavRailButton::IconKind icon;
+        const char* label;
+    } specs[5] = {
+        {NavRailButton::Call, "通话"},
+        {NavRailButton::Dial, "拨号"},
+        {NavRailButton::Message, "消息"},
+        {NavRailButton::Diagnostics, "诊断"},
+        {NavRailButton::Settings, "设置"},
+    };
+
+    for (int i = 0; i < 5; ++i) {
+        auto* btn = new NavRailButton(specs[i].icon, QString::fromUtf8(specs[i].label), rail);
+        navButtons_[i] = btn;
+        navGroup->addButton(btn, i);
+        col->addWidget(btn, 0, Qt::AlignHCenter);
+    }
+
+    connect(navGroup, &QButtonGroup::idClicked, this, &MainWindow::selectPage);
+
+    col->addStretch(1);
+
+    themeRailBtn_ = new NavRailButton(NavRailButton::ThemeMoon, QStringLiteral("深色"), rail);
+    themeRailBtn_->setToolTip(QStringLiteral("切换浅色 / 深色主题"));
+    connect(themeRailBtn_, &QAbstractButton::clicked, this, [this]() { applyTheme(!darkTheme_); });
+    col->addWidget(themeRailBtn_, 0, Qt::AlignHCenter);
+
+    auto* verLbl = new QLabel(QStringLiteral("v2.0"), rail);
+    verLbl->setAlignment(Qt::AlignCenter);
+    verLbl->setStyleSheet(QStringLiteral("color: #64748B; font-size: 10px;"));
+    col->addWidget(verLbl, 0, Qt::AlignHCenter);
+
+    return rail;
 }
 
 QWidget* MainWindow::buildHeaderBar() {
     auto* bar = new QFrame(this);
     bar->setObjectName(QStringLiteral("TopHeaderBar"));
+    bar->setFixedHeight(52);
+
     auto* row = new QHBoxLayout(bar);
-    row->setContentsMargins(14, 8, 14, 8);
-    row->setSpacing(10);
+    row->setContentsMargins(20, 0, 20, 0);
+    row->setSpacing(12);
 
-    // Logo & Brand Title
-    row->addWidget(new BuptLogoBadge(bar));
-
-    auto* titleCol = new QVBoxLayout();
-    titleCol->setSpacing(1);
-    auto* titleLbl = new QLabel(QStringLiteral("BUPT-SipPhone · 基于 PJSIP 的音视频通信系统"), bar);
-    titleLbl->setObjectName(QStringLiteral("AppTitleLabel"));
-    auto* subLbl = new QLabel(QStringLiteral("北京邮电大学计算机网络课程设计 · SIP / SDP / RTP / ICE·STUN·TURN"), bar);
-    subLbl->setObjectName(QStringLiteral("AppSubtitleLabel"));
-    titleCol->addWidget(titleLbl);
-    titleCol->addWidget(subLbl);
-    row->addLayout(titleCol);
+    // Left: Current page title + subtle subtitle
+    auto* titleWrap = new QHBoxLayout();
+    titleWrap->setSpacing(10);
+    pageTitleLabel_ = new QLabel(QStringLiteral("音视频通话"), bar);
+    pageTitleLabel_->setObjectName(QStringLiteral("PageTitleLabel"));
+    pageSubtitleLabel_ = new QLabel(QStringLiteral("实时双向语音与 H.264 / VP8 视频通信"), bar);
+    pageSubtitleLabel_->setObjectName(QStringLiteral("PageSubtitleLabel"));
+    titleWrap->addWidget(pageTitleLabel_);
+    titleWrap->addWidget(pageSubtitleLabel_);
+    row->addLayout(titleWrap);
 
     row->addStretch(1);
 
-    // Live Status Pills
-    regStatusPill_ = new QLabel(QStringLiteral("正在初始化 PJSIP..."), bar);
+    // Right: Strictly 3 clean items!
+    // (1) Registration status dot + URI pill
+    regStatusPill_ = new QLabel(QStringLiteral("● 初始化中"), bar);
+    regStatusPill_->setProperty("mono", true);
+    regStatusPill_->setFixedHeight(32);
+    regStatusPill_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     setPillStyle(regStatusPill_, "offline");
 
-    localUriPill_ = new QLabel(QStringLiteral("本机: sip:--"), bar);
-    localUriPill_->setProperty("mono", true);
-    localUriPill_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    setPillStyle(localUriPill_, "info");
+    // (2) Compact server preset selector
+    presetCombo_ = new QComboBox(bar);
+    presetCombo_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    presetCombo_->setFixedHeight(32);
+    presetCombo_->setMinimumWidth(168);
+    presetCombo_->addItem(QStringLiteral("本地呼叫中心"), QStringLiteral("local"));
+    presetCombo_->addItem(QStringLiteral("P2P 直连"), QStringLiteral("p2p"));
+    presetCombo_->addItem(QStringLiteral("北邮校内 10.105.240.15"), QStringLiteral("bupt"));
+    connect(presetCombo_, QOverload<int>::of(&QComboBox::activated),
+            this, &MainWindow::onHeaderPresetActivated);
 
-    natIcePill_ = new QLabel(QStringLiteral("ICE: ON"), bar);
-    natIcePill_->setProperty("mono", true);
-    setPillStyle(natIcePill_, "info");
-
-    reregisterBtn_ = new QPushButton(QStringLiteral("重注册"), bar);
+    // (3) Compact Re-register button
+    reregisterBtn_ = new QPushButton(QStringLiteral("重新注册"), bar);
     reregisterBtn_->setProperty("btnRole", "ghost");
-    reregisterBtn_->setToolTip(QStringLiteral("立即向 SIP 服务器重新发起 REGISTER 注册"));
+    reregisterBtn_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    reregisterBtn_->setFixedHeight(32);
     connect(reregisterBtn_, &QPushButton::clicked, this, [this]() {
         if (engine_) {
             engine_->reregister();
         }
     });
 
-    themeToggleBtn_ = new QPushButton(QStringLiteral("浅色主题"), bar);
-    themeToggleBtn_->setProperty("btnRole", "ghost");
-    connect(themeToggleBtn_, &QPushButton::clicked, this, [this]() { applyTheme(!darkTheme_); });
-
-    settingsBtn_ = new QPushButton(QStringLiteral("系统设置"), bar);
-    settingsBtn_->setProperty("btnRole", "primary");
-    connect(settingsBtn_, &QPushButton::clicked, this, [this]() { openSettingsDialog(0, true); });
-
     row->addWidget(regStatusPill_);
-    row->addWidget(localUriPill_);
-    row->addWidget(natIcePill_);
+    row->addWidget(presetCombo_);
     row->addWidget(reregisterBtn_);
-    row->addWidget(themeToggleBtn_);
-    row->addWidget(settingsBtn_);
     return bar;
 }
 
-QWidget* MainWindow::buildLeftPanel() {
-    auto* leftWrap = new QWidget(this);
-    leftWrap->setFixedWidth(272);
-    auto* col = new QVBoxLayout(leftWrap);
-    col->setContentsMargins(0, 0, 0, 0);
-    col->setSpacing(10);
+QWidget* MainWindow::buildCallPage() {
+    auto* page = new QWidget(this);
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(12);
 
-    // Quick Preset Selector Card
-    auto* presetCard = new QFrame(leftWrap);
-    presetCard->setProperty("card", true);
-    auto* pLayout = new QVBoxLayout(presetCard);
-    pLayout->setContentsMargins(10, 9, 10, 10);
-    pLayout->setSpacing(6);
-
-    auto* pTitle = new QLabel(QStringLiteral("通信模式快速预设"), presetCard);
-    pTitle->setProperty("role", "sectionTitle");
-    pLayout->addWidget(pTitle);
-
-    auto* pRow = new QHBoxLayout();
-    pRow->setSpacing(6);
-    presetCombo_ = new QComboBox(presetCard);
-    presetCombo_->addItem(QStringLiteral("本地 SIP 呼叫中心"), QStringLiteral("local"));
-    presetCombo_->addItem(QStringLiteral("无代理 P2P 直连"), QStringLiteral("p2p"));
-    presetCombo_->addItem(QStringLiteral("北邮 Freeiris2"), QStringLiteral("bupt"));
-
-    auto* applyPresetBtn = new QPushButton(QStringLiteral("切换"), presetCard);
-    applyPresetBtn->setProperty("btnRole", "primary");
-    applyPresetBtn->setFixedWidth(56);
-    connect(applyPresetBtn, &QPushButton::clicked, this, &MainWindow::onApplyQuickPreset);
-
-    pRow->addWidget(presetCombo_, 1);
-    pRow->addWidget(applyPresetBtn);
-    pLayout->addLayout(pRow);
-    col->addWidget(presetCard);
-
-    // Contacts & Call History Tabs
-    leftTabs_ = new QTabWidget(leftWrap);
-    leftTabs_->tabBar()->setElideMode(Qt::ElideNone);
-    leftTabs_->tabBar()->setUsesScrollButtons(false);
-    leftTabs_->tabBar()->setExpanding(false);
-
-    // Tab 0: Contacts
-    auto* contactPage = new QWidget(leftTabs_);
-    auto* cLayout = new QVBoxLayout(contactPage);
-    cLayout->setContentsMargins(4, 6, 4, 4);
-    cLayout->setSpacing(6);
-
-    contactsList_ = new QListWidget(contactPage);
-    contactsList_->setSpacing(2);
-    connect(contactsList_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
-        if (!item) {
-            return;
-        }
-        const QString uri = item->data(Qt::UserRole).toString();
-        dialPad_->setTargetUri(uri);
-        imTargetEdit_->setText(uri);
-    });
-    connect(contactsList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
-        if (!item) {
-            return;
-        }
-        const QString uri = item->data(Qt::UserRole).toString();
-        dialPad_->setTargetUri(uri);
-        onStartCall(uri, config_.enableVideo);
-    });
-    cLayout->addWidget(contactsList_, 1);
-
-    auto* cBtnRow = new QHBoxLayout();
-    cBtnRow->setSpacing(5);
-    auto* addBtn = new QPushButton(QStringLiteral("+ 新增"), contactPage);
-    addBtn->setProperty("btnRole", "ghost");
-    connect(addBtn, &QPushButton::clicked, this, &MainWindow::onAddContactClicked);
-
-    auto* delBtn = new QPushButton(QStringLiteral("删除"), contactPage);
-    delBtn->setProperty("btnRole", "ghost");
-    connect(delBtn, &QPushButton::clicked, this, &MainWindow::onDeleteContactClicked);
-
-    auto* cVoiceBtn = new QPushButton(QStringLiteral("语音"), contactPage);
-    cVoiceBtn->setProperty("btnRole", "voice");
-    connect(cVoiceBtn, &QPushButton::clicked, this, [this]() {
-        if (auto* it = contactsList_->currentItem()) {
-            onStartCall(it->data(Qt::UserRole).toString(), false);
-        }
-    });
-
-    auto* cVideoBtn = new QPushButton(QStringLiteral("视频"), contactPage);
-    cVideoBtn->setProperty("btnRole", "video");
-    connect(cVideoBtn, &QPushButton::clicked, this, [this]() {
-        if (auto* it = contactsList_->currentItem()) {
-            onStartCall(it->data(Qt::UserRole).toString(), true);
-        }
-    });
-
-    cBtnRow->addWidget(addBtn);
-    cBtnRow->addWidget(delBtn);
-    cBtnRow->addWidget(cVoiceBtn);
-    cBtnRow->addWidget(cVideoBtn);
-    cLayout->addLayout(cBtnRow);
-
-    // Tab 1: Call History
-    auto* histPage = new QWidget(leftTabs_);
-    auto* hLayout = new QVBoxLayout(histPage);
-    hLayout->setContentsMargins(4, 6, 4, 4);
-    hLayout->setSpacing(6);
-
-    historyList_ = new QListWidget(histPage);
-    historyList_->setSpacing(2);
-    connect(historyList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
-        if (!item) {
-            return;
-        }
-        const QString uri = item->data(Qt::UserRole).toString();
-        const bool isVid = item->data(Qt::UserRole + 1).toBool();
-        dialPad_->setTargetUri(uri);
-        onStartCall(uri, isVid);
-    });
-    hLayout->addWidget(historyList_, 1);
-
-    auto* hBtnRow = new QHBoxLayout();
-    hBtnRow->setSpacing(6);
-    auto* redialBtn = new QPushButton(QStringLiteral("回拨选中"), histPage);
-    redialBtn->setProperty("btnRole", "primary");
-    connect(redialBtn, &QPushButton::clicked, this, [this]() {
-        if (auto* it = historyList_->currentItem()) {
-            onStartCall(it->data(Qt::UserRole).toString(), it->data(Qt::UserRole + 1).toBool());
-        }
-    });
-    auto* clearHistBtn = new QPushButton(QStringLiteral("清空记录"), histPage);
-    clearHistBtn->setProperty("btnRole", "ghost");
-    connect(clearHistBtn, &QPushButton::clicked, this, [this]() {
-        if (storage_) {
-            storage_->clearCallHistory();
-            storage_->save();
-        }
-        refreshHistoryList();
-    });
-    hBtnRow->addWidget(redialBtn, 1);
-    hBtnRow->addWidget(clearHistBtn);
-    hLayout->addLayout(hBtnRow);
-
-    leftTabs_->addTab(contactPage, QStringLiteral("联系人通讯录"));
-    leftTabs_->addTab(histPage, QStringLiteral("通话记录"));
-    col->addWidget(leftTabs_, 1);
-
-    return leftWrap;
-}
-
-QWidget* MainWindow::buildCenterPanel() {
-    auto* centerWrap = new QWidget(this);
-    auto* col = new QVBoxLayout(centerWrap);
-    col->setContentsMargins(0, 0, 0, 0);
-    col->setSpacing(10);
-
-    // Main Video Stage
-    videoStage_ = new VideoStageWidget(centerWrap);
-    col->addWidget(videoStage_, 1);
-
-    // Incoming Call Alert Banner (hidden when no ringing call)
-    incomingBanner_ = new QFrame(centerWrap);
+    // Top Floating Incoming Call Toast Banner
+    incomingBanner_ = new QFrame(page);
     incomingBanner_->setObjectName(QStringLiteral("IncomingCallBanner"));
     incomingBanner_->setVisible(false);
     auto* incRow = new QHBoxLayout(incomingBanner_);
-    incRow->setContentsMargins(14, 10, 14, 10);
-    incRow->setSpacing(10);
+    incRow->setContentsMargins(16, 10, 16, 10);
+    incRow->setSpacing(12);
 
     incomingTypeLabel_ = new QLabel(QStringLiteral("来电振铃"), incomingBanner_);
     setPillStyle(incomingTypeLabel_, "ringing");
@@ -483,97 +663,229 @@ QWidget* MainWindow::buildCenterPanel() {
     icf.setPointSize(13);
     incomingCallerLabel_->setFont(icf);
 
-    answerVoiceBtn_ = new QPushButton(QStringLiteral("语音接听"), incomingBanner_);
-    answerVoiceBtn_->setProperty("btnRole", "voice");
-    connect(answerVoiceBtn_, &QPushButton::clicked, this, [this]() { onAnswerIncoming(false); });
+    auto* ansVoiceBtn = new QPushButton(QStringLiteral("语音接听"), incomingBanner_);
+    ansVoiceBtn->setProperty("btnRole", "voice");
+    ansVoiceBtn->setFixedHeight(34);
+    connect(ansVoiceBtn, &QPushButton::clicked, this, [this]() { onAnswerIncoming(false); });
 
-    answerVideoBtn_ = new QPushButton(QStringLiteral("视频接听"), incomingBanner_);
-    answerVideoBtn_->setProperty("btnRole", "video");
-    connect(answerVideoBtn_, &QPushButton::clicked, this, [this]() { onAnswerIncoming(true); });
+    auto* ansVideoBtn = new QPushButton(QStringLiteral("视频接听"), incomingBanner_);
+    ansVideoBtn->setProperty("btnRole", "video");
+    ansVideoBtn->setFixedHeight(34);
+    connect(ansVideoBtn, &QPushButton::clicked, this, [this]() { onAnswerIncoming(true); });
 
-    rejectCallBtn_ = new QPushButton(QStringLiteral("拒接"), incomingBanner_);
-    rejectCallBtn_->setProperty("btnRole", "danger");
-    connect(rejectCallBtn_, &QPushButton::clicked, this, &MainWindow::onRejectIncoming);
+    auto* rejBtn = new QPushButton(QStringLiteral("拒接"), incomingBanner_);
+    rejBtn->setProperty("btnRole", "danger");
+    rejBtn->setFixedHeight(34);
+    connect(rejBtn, &QPushButton::clicked, this, &MainWindow::onRejectIncoming);
 
     incRow->addWidget(incomingTypeLabel_);
     incRow->addWidget(incomingCallerLabel_, 1);
-    incRow->addWidget(answerVoiceBtn_);
-    incRow->addWidget(answerVideoBtn_);
-    incRow->addWidget(rejectCallBtn_);
-    col->addWidget(incomingBanner_);
+    incRow->addWidget(ansVoiceBtn);
+    incRow->addWidget(ansVideoBtn);
+    incRow->addWidget(rejBtn);
+    layout->addWidget(incomingBanner_);
 
-    // Bottom Call Control Dock
-    auto* dock = new QFrame(centerWrap);
-    dock->setObjectName(QStringLiteral("CallControlDock"));
-    auto* dockLayout = new QVBoxLayout(dock);
-    dockLayout->setContentsMargins(12, 10, 12, 10);
-    dockLayout->setSpacing(9);
+    callStageStack_ = new QStackedWidget(page);
 
-    // Control buttons row
-    auto* ctrlRow = new QHBoxLayout();
-    ctrlRow->setSpacing(8);
+    // ---- Sub-page 0: Clean Centered Idle Quick-Call Stage ----
+    auto* idleWrap = new QWidget(callStageStack_);
+    auto* idleOuter = new QVBoxLayout(idleWrap);
+    idleOuter->setContentsMargins(0, 0, 0, 0);
+    idleOuter->addStretch(1);
 
-    micMuteBtn_ = new QPushButton(QStringLiteral("麦克风静音"), dock);
-    micMuteBtn_->setProperty("btnRole", "control");
-    micMuteBtn_->setProperty("controlDanger", true);
-    micMuteBtn_->setCheckable(true);
-    connect(micMuteBtn_, &QPushButton::toggled, this, &MainWindow::onMicMuteToggled);
+    auto* centerCol = new QVBoxLayout();
+    centerCol->setSpacing(16);
+    centerCol->setAlignment(Qt::AlignHCenter);
 
-    videoToggleBtn_ = new QPushButton(QStringLiteral("视频开启"), dock);
-    videoToggleBtn_->setProperty("btnRole", "control");
-    videoToggleBtn_->setCheckable(true);
-    videoToggleBtn_->setChecked(config_.enableVideo);
-    connect(videoToggleBtn_, &QPushButton::toggled, this, &MainWindow::onVideoToggleClicked);
+    // Quick-Call White Card (560px)
+    auto* callCard = new QFrame(idleWrap);
+    callCard->setProperty("card", true);
+    callCard->setFixedWidth(560);
+    auto* ccLayout = new QVBoxLayout(callCard);
+    ccLayout->setContentsMargins(28, 24, 28, 24);
+    ccLayout->setSpacing(14);
 
-    sourceToggleBtn_ = new QPushButton(config_.useColorbarSource ? QStringLiteral("源: 彩条")
-                                                                 : QStringLiteral("源: 摄像头"),
-                                       dock);
-    sourceToggleBtn_->setProperty("btnRole", "control");
-    sourceToggleBtn_->setCheckable(true);
-    sourceToggleBtn_->setChecked(config_.useColorbarSource);
-    sourceToggleBtn_->setToolTip(QStringLiteral("实时切换真实摄像头与内置 Colorbar 测试视频源"));
-    connect(sourceToggleBtn_, &QPushButton::toggled, this, &MainWindow::onSourceToggleClicked);
+    auto* cardTop = new QHBoxLayout();
+    auto* ccTitle = new QLabel(QStringLiteral("发起音视频通话"), callCard);
+    ccTitle->setProperty("role", "cardTitle");
+    idleLocalUriLabel_ = new QLabel(QStringLiteral("本机: sip:--"), callCard);
+    idleLocalUriLabel_->setProperty("role", "caption");
+    idleLocalUriLabel_->setProperty("mono", true);
+    idleLocalUriLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    cardTop->addWidget(ccTitle);
+    cardTop->addStretch(1);
+    cardTop->addWidget(idleLocalUriLabel_);
+    ccLayout->addLayout(cardTop);
 
-    holdBtn_ = new QPushButton(QStringLiteral("保持 Hold"), dock);
-    holdBtn_->setProperty("btnRole", "control");
-    holdBtn_->setProperty("controlWarn", true);
-    holdBtn_->setCheckable(true);
-    holdBtn_->setToolTip(QStringLiteral("发送 SIP re-INVITE (a=sendonly) 保持或恢复通话"));
-    connect(holdBtn_, &QPushButton::toggled, this, &MainWindow::onHoldToggled);
+    idleUriEdit_ = new QLineEdit(callCard);
+    idleUriEdit_->setProperty("mono", true);
+    idleUriEdit_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    idleUriEdit_->setFixedHeight(40);
+    idleUriEdit_->setClearButtonEnabled(true);
+    idleUriEdit_->setPlaceholderText(QStringLiteral("输入分机号或目标 SIP URI，例如 sip:3002@127.0.0.1:5060"));
+    idleUriEdit_->setText(QStringLiteral("sip:3002@%1:%2")
+                              .arg(config_.registrarHost)
+                              .arg(config_.registrarPort));
+    connect(idleUriEdit_, &QLineEdit::returnPressed, this, [this]() {
+        onStartCall(idleUriEdit_->text(), true);
+    });
+    ccLayout->addWidget(idleUriEdit_);
 
-    recordBtn_ = new QPushButton(QStringLiteral("● 录音 WAV"), dock);
-    recordBtn_->setProperty("btnRole", "control");
-    recordBtn_->setProperty("controlDanger", true);
-    recordBtn_->setCheckable(true);
-    recordBtn_->setToolTip(QStringLiteral("将双向通话音频实时录制为本地 WAV 文件"));
-    connect(recordBtn_, &QPushButton::toggled, this, &MainWindow::onRecordToggled);
+    // 3 Quick-Call Chips
+    auto* chipRow = new QHBoxLayout();
+    chipRow->setSpacing(8);
+    auto* c3002 = new QPushButton(QStringLiteral("分机 3002"), callCard);
+    c3002->setProperty("btnRole", "chip");
+    connect(c3002, &QPushButton::clicked, this, [this]() {
+        idleUriEdit_->setText(QStringLiteral("sip:3002@%1:%2")
+                                  .arg(config_.registrarHost)
+                                  .arg(config_.registrarPort));
+    });
 
-    hangupBtn_ = new QPushButton(QStringLiteral("挂断"), dock);
-    hangupBtn_->setProperty("btnRole", "danger");
-    hangupBtn_->setMinimumWidth(82);
-    connect(hangupBtn_, &QPushButton::clicked, this, &MainWindow::onHangupClicked);
+    auto* cIvr = new QPushButton(QStringLiteral("测试 IVR 12345"), callCard);
+    cIvr->setProperty("btnRole", "chip");
+    connect(cIvr, &QPushButton::clicked, this, [this]() {
+        idleUriEdit_->setText(QStringLiteral("sip:12345@%1:%2")
+                                  .arg(config_.registrarHost)
+                                  .arg(config_.registrarPort));
+    });
 
-    ctrlRow->addWidget(micMuteBtn_, 1);
-    ctrlRow->addWidget(videoToggleBtn_, 1);
-    ctrlRow->addWidget(sourceToggleBtn_, 1);
-    ctrlRow->addWidget(holdBtn_, 1);
-    ctrlRow->addWidget(recordBtn_, 1);
-    ctrlRow->addWidget(hangupBtn_);
-    dockLayout->addLayout(ctrlRow);
+    auto* cP2p = new QPushButton(QStringLiteral("P2P 5064"), callCard);
+    cP2p->setProperty("btnRole", "chip");
+    connect(cP2p, &QPushButton::clicked, this, [this]() {
+        idleUriEdit_->setText(QStringLiteral("sip:3002@127.0.0.1:5064"));
+    });
 
-    // Audio Volume & Dual VU Meters Row
-    auto* audioRow = new QHBoxLayout();
-    audioRow->setSpacing(12);
+    chipRow->addWidget(c3002);
+    chipRow->addWidget(cIvr);
+    chipRow->addWidget(cP2p);
+    chipRow->addStretch(1);
+    ccLayout->addLayout(chipRow);
 
-    // TX Mic group
-    auto* txLbl = new QLabel(QStringLiteral("麦克风 TX"), dock);
+    auto* btnRow = new QHBoxLayout();
+    btnRow->setSpacing(12);
+    auto* idleVoiceBtn = new QPushButton(QStringLiteral("语音呼叫"), callCard);
+    idleVoiceBtn->setProperty("btnRole", "voice");
+    idleVoiceBtn->setFixedHeight(42);
+    connect(idleVoiceBtn, &QPushButton::clicked, this, [this]() {
+        onStartCall(idleUriEdit_->text(), false);
+    });
+
+    auto* idleVideoBtn = new QPushButton(QStringLiteral("视频呼叫"), callCard);
+    idleVideoBtn->setProperty("btnRole", "video");
+    idleVideoBtn->setFixedHeight(42);
+    connect(idleVideoBtn, &QPushButton::clicked, this, [this]() {
+        onStartCall(idleUriEdit_->text(), true);
+    });
+
+    btnRow->addWidget(idleVoiceBtn, 1);
+    btnRow->addWidget(idleVideoBtn, 1);
+    ccLayout->addLayout(btnRow);
+
+    centerCol->addWidget(callCard, 0, Qt::AlignHCenter);
+
+    // Compact Local Preview Card (560px)
+    auto* previewCard = new QFrame(idleWrap);
+    previewCard->setProperty("card", true);
+    previewCard->setFixedWidth(560);
+    auto* pcRow = new QHBoxLayout(previewCard);
+    pcRow->setContentsMargins(18, 16, 20, 16);
+    pcRow->setSpacing(18);
+
+    idlePreviewWidget_ = new MiniPreviewWidget(previewCard);
+    pcRow->addWidget(idlePreviewWidget_);
+
+    auto* pInfoCol = new QVBoxLayout();
+    pInfoCol->setSpacing(8);
+    auto* pTitle = new QLabel(QStringLiteral("本地视频采集预览"), previewCard);
+    pTitle->setProperty("role", "sectionTitle");
+    idleSourceLabel_ = new QLabel(QStringLiteral("当前视频源: BUPT Studio Cam"), previewCard);
+    idleSourceLabel_->setProperty("role", "muted");
+    auto* pHint = new QLabel(QStringLiteral("支持 H.264 / VP8 双向编码，通话时自动切换为右下角画中画。"), previewCard);
+    pHint->setProperty("role", "caption");
+    pHint->setWordWrap(true);
+
+    auto* pActions = new QHBoxLayout();
+    pActions->setSpacing(8);
+    idlePreviewToggleBtn_ = new QPushButton(QStringLiteral("关闭预览"), previewCard);
+    idlePreviewToggleBtn_->setProperty("btnRole", "ghost");
+    idlePreviewToggleBtn_->setCheckable(true);
+    idlePreviewToggleBtn_->setChecked(true);
+    connect(idlePreviewToggleBtn_, &QPushButton::toggled, this, [this](bool on) {
+        idlePreviewToggleBtn_->setText(on ? QStringLiteral("关闭预览") : QStringLiteral("开启预览"));
+        idlePreviewWidget_->setPreviewEnabled(on);
+        videoStage_->setPreviewActive(on);
+        if (engine_) {
+            engine_->togglePreview(on);
+        }
+    });
+
+    auto* switchSrcBtn = new QPushButton(QStringLiteral("切换视频源"), previewCard);
+    switchSrcBtn->setProperty("btnRole", "ghost");
+    connect(switchSrcBtn, &QPushButton::clicked, this, &MainWindow::onCycleVideoSource);
+
+    pActions->addWidget(idlePreviewToggleBtn_);
+    pActions->addWidget(switchSrcBtn);
+    pActions->addStretch(1);
+
+    pInfoCol->addWidget(pTitle);
+    pInfoCol->addWidget(idleSourceLabel_);
+    pInfoCol->addWidget(pHint);
+    pInfoCol->addStretch(1);
+    pInfoCol->addLayout(pActions);
+    pcRow->addLayout(pInfoCol, 1);
+
+    centerCol->addWidget(previewCard, 0, Qt::AlignHCenter);
+    idleOuter->addLayout(centerCol);
+    idleOuter->addStretch(1);
+
+    // ---- Sub-page 1: Full-Width Active Call Video Stage + Floating Capsule ----
+    auto* activeWrap = new QWidget(callStageStack_);
+    auto* activeCol = new QVBoxLayout(activeWrap);
+    activeCol->setContentsMargins(0, 0, 0, 0);
+    activeCol->setSpacing(10);
+
+    videoStage_ = new VideoStageWidget(activeWrap);
+    activeCol->addWidget(videoStage_, 1);
+
+    // Collapsible Compact Inline DTMF Drawer
+    dtmfDrawer_ = new QFrame(activeWrap);
+    dtmfDrawer_->setObjectName(QStringLiteral("CallPopoverCard"));
+    dtmfDrawer_->setVisible(false);
+    auto* dtmfRow = new QHBoxLayout(dtmfDrawer_);
+    dtmfRow->setContentsMargins(14, 8, 14, 8);
+    dtmfRow->setSpacing(6);
+    dtmfDrawerLabel_ = new QLabel(QStringLiteral("RFC 2833 DTMF:"), dtmfDrawer_);
+    dtmfDrawerLabel_->setProperty("role", "caption");
+    dtmfDrawerLabel_->setProperty("mono", true);
+    dtmfRow->addWidget(dtmfDrawerLabel_);
+    const QStringList dtmfKeys = {"1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"};
+    for (const auto& k : dtmfKeys) {
+        auto* kb = new QPushButton(k, dtmfDrawer_);
+        kb->setProperty("btnRole", "ghost");
+        kb->setFixedSize(34, 30);
+        connect(kb, &QPushButton::clicked, this, [this, k]() { onSendDtmf(k); });
+        dtmfRow->addWidget(kb);
+    }
+    activeCol->addWidget(dtmfDrawer_, 0, Qt::AlignHCenter);
+
+    // Collapsible Compact Audio Volume & Dual VU Drawer
+    audioDrawer_ = new QFrame(activeWrap);
+    audioDrawer_->setObjectName(QStringLiteral("CallPopoverCard"));
+    audioDrawer_->setVisible(false);
+    audioDrawer_->setMaximumWidth(720);
+    auto* audRow = new QHBoxLayout(audioDrawer_);
+    audRow->setContentsMargins(16, 9, 16, 9);
+    audRow->setSpacing(10);
+
+    auto* txLbl = new QLabel(QStringLiteral("麦克风 TX"), audioDrawer_);
     txLbl->setProperty("role", "caption");
-    txVuBar_ = new VuMeterBar(dock);
-    micVolSlider_ = new QSlider(Qt::Horizontal, dock);
+    txVuBar_ = new VuMeterBar(audioDrawer_);
+    micVolSlider_ = new QSlider(Qt::Horizontal, audioDrawer_);
     micVolSlider_->setRange(0, 200);
     micVolSlider_->setValue(100);
-    micVolSlider_->setFixedWidth(92);
-    micVolValLabel_ = new QLabel(QStringLiteral("100%"), dock);
+    micVolSlider_->setFixedWidth(96);
+    micVolValLabel_ = new QLabel(QStringLiteral("100%"), audioDrawer_);
     micVolValLabel_->setProperty("mono", true);
     micVolValLabel_->setProperty("role", "caption");
     micVolValLabel_->setFixedWidth(36);
@@ -584,15 +896,14 @@ QWidget* MainWindow::buildCenterPanel() {
         }
     });
 
-    // RX Speaker group
-    auto* rxLbl = new QLabel(QStringLiteral("扬声器 RX"), dock);
+    auto* rxLbl = new QLabel(QStringLiteral("扬声器 RX"), audioDrawer_);
     rxLbl->setProperty("role", "caption");
-    rxVuBar_ = new VuMeterBar(dock);
-    spkVolSlider_ = new QSlider(Qt::Horizontal, dock);
+    rxVuBar_ = new VuMeterBar(audioDrawer_);
+    spkVolSlider_ = new QSlider(Qt::Horizontal, audioDrawer_);
     spkVolSlider_->setRange(0, 200);
     spkVolSlider_->setValue(100);
-    spkVolSlider_->setFixedWidth(92);
-    spkVolValLabel_ = new QLabel(QStringLiteral("100%"), dock);
+    spkVolSlider_->setFixedWidth(96);
+    spkVolValLabel_ = new QLabel(QStringLiteral("100%"), audioDrawer_);
     spkVolValLabel_->setProperty("mono", true);
     spkVolValLabel_->setProperty("role", "caption");
     spkVolValLabel_->setFixedWidth(36);
@@ -603,105 +914,377 @@ QWidget* MainWindow::buildCenterPanel() {
         }
     });
 
-    audioRow->addWidget(txLbl);
-    audioRow->addWidget(txVuBar_, 1);
-    audioRow->addWidget(micVolSlider_);
-    audioRow->addWidget(micVolValLabel_);
-    audioRow->addSpacing(8);
-    audioRow->addWidget(rxLbl);
-    audioRow->addWidget(rxVuBar_, 1);
-    audioRow->addWidget(spkVolSlider_);
-    audioRow->addWidget(spkVolValLabel_);
-    dockLayout->addLayout(audioRow);
+    audRow->addWidget(txLbl);
+    audRow->addWidget(txVuBar_, 1);
+    audRow->addWidget(micVolSlider_);
+    audRow->addWidget(micVolValLabel_);
+    audRow->addSpacing(12);
+    audRow->addWidget(rxLbl);
+    audRow->addWidget(rxVuBar_, 1);
+    audRow->addWidget(spkVolSlider_);
+    audRow->addWidget(spkVolValLabel_);
+    activeCol->addWidget(audioDrawer_, 0, Qt::AlignHCenter);
 
-    col->addWidget(dock);
-    return centerWrap;
+    // Centered Floating Capsule Control Bar (FaceTime / Zoom style)
+    auto* capsule = new QFrame(activeWrap);
+    capsule->setObjectName(QStringLiteral("CallCapsuleDock"));
+    auto* capRow = new QHBoxLayout(capsule);
+    capRow->setContentsMargins(14, 8, 14, 8);
+    capRow->setSpacing(8);
+
+    micMuteBtn_ = new QPushButton(QStringLiteral("静音"), capsule);
+    micMuteBtn_->setProperty("btnRole", "capsule");
+    micMuteBtn_->setProperty("controlDanger", true);
+    micMuteBtn_->setCheckable(true);
+    connect(micMuteBtn_, &QPushButton::toggled, this, &MainWindow::onMicMuteToggled);
+
+    videoToggleBtn_ = new QPushButton(QStringLiteral("视频开"), capsule);
+    videoToggleBtn_->setProperty("btnRole", "capsule");
+    videoToggleBtn_->setCheckable(true);
+    videoToggleBtn_->setChecked(config_.enableVideo);
+    connect(videoToggleBtn_, &QPushButton::toggled, this, &MainWindow::onVideoToggleClicked);
+
+    sourceToggleBtn_ = new QPushButton(QStringLiteral("画面源"), capsule);
+    sourceToggleBtn_->setProperty("btnRole", "capsule");
+    connect(sourceToggleBtn_, &QPushButton::clicked, this, &MainWindow::onCycleVideoSource);
+
+    holdBtn_ = new QPushButton(QStringLiteral("保持"), capsule);
+    holdBtn_->setProperty("btnRole", "capsule");
+    holdBtn_->setProperty("controlWarn", true);
+    holdBtn_->setCheckable(true);
+    holdBtn_->setToolTip(QStringLiteral("发送 SIP re-INVITE (a=sendonly) 保持或恢复通话"));
+    connect(holdBtn_, &QPushButton::toggled, this, &MainWindow::onHoldToggled);
+
+    recordBtn_ = new QPushButton(QStringLiteral("录音"), capsule);
+    recordBtn_->setProperty("btnRole", "capsule");
+    recordBtn_->setProperty("controlDanger", true);
+    recordBtn_->setCheckable(true);
+    connect(recordBtn_, &QPushButton::toggled, this, &MainWindow::onRecordToggled);
+
+    dtmfDrawerBtn_ = new QPushButton(QStringLiteral("DTMF"), capsule);
+    dtmfDrawerBtn_->setProperty("btnRole", "capsule");
+    dtmfDrawerBtn_->setCheckable(true);
+    connect(dtmfDrawerBtn_, &QPushButton::toggled, this, [this](bool on) {
+        dtmfDrawer_->setVisible(on);
+        if (on) {
+            audioDrawerBtn_->setChecked(false);
+        }
+    });
+
+    audioDrawerBtn_ = new QPushButton(QStringLiteral("音量"), capsule);
+    audioDrawerBtn_->setProperty("btnRole", "capsule");
+    audioDrawerBtn_->setCheckable(true);
+    connect(audioDrawerBtn_, &QPushButton::toggled, this, [this](bool on) {
+        audioDrawer_->setVisible(on);
+        if (on) {
+            dtmfDrawerBtn_->setChecked(false);
+        }
+    });
+
+    hangupBtn_ = new QPushButton(QStringLiteral("挂断"), capsule);
+    hangupBtn_->setProperty("btnRole", "capsuleHangup");
+    connect(hangupBtn_, &QPushButton::clicked, this, &MainWindow::onHangupClicked);
+
+    capRow->addWidget(micMuteBtn_);
+    capRow->addWidget(videoToggleBtn_);
+    capRow->addWidget(sourceToggleBtn_);
+    capRow->addWidget(holdBtn_);
+    capRow->addWidget(recordBtn_);
+    capRow->addWidget(dtmfDrawerBtn_);
+    capRow->addWidget(audioDrawerBtn_);
+    capRow->addSpacing(4);
+    capRow->addWidget(hangupBtn_);
+
+    activeCol->addWidget(capsule, 0, Qt::AlignHCenter);
+
+    callStageStack_->addWidget(idleWrap);    // 0: idle
+    callStageStack_->addWidget(activeWrap);  // 1: in-call
+    callStageStack_->setCurrentIndex(0);
+    layout->addWidget(callStageStack_, 1);
+
+    return page;
 }
 
-QWidget* MainWindow::buildRightPanel() {
-    auto* rightWrap = new QWidget(this);
-    rightWrap->setMinimumWidth(405);
-    rightWrap->setMaximumWidth(455);
-    auto* col = new QVBoxLayout(rightWrap);
-    col->setContentsMargins(0, 0, 0, 0);
+QWidget* MainWindow::buildContactsDialPage() {
+    auto* page = new QWidget(this);
+    auto* row = new QHBoxLayout(page);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(20);
 
-    rightTabs_ = new QTabWidget(rightWrap);
-    rightTabs_->tabBar()->setElideMode(Qt::ElideNone);
-    rightTabs_->tabBar()->setUsesScrollButtons(false);
-    rightTabs_->tabBar()->setExpanding(false);
+    // Left Card (50%): Search + Segmented Toggle (Contacts / Call History) + Clean Rows
+    auto* leftCard = new QFrame(page);
+    leftCard->setProperty("card", true);
+    auto* leftCol = new QVBoxLayout(leftCard);
+    leftCol->setContentsMargins(18, 18, 18, 16);
+    leftCol->setSpacing(12);
 
-    dialPad_ = new DialPadWidget(rightTabs_);
+    auto* topControls = new QHBoxLayout();
+    topControls->setSpacing(10);
+
+    auto* segWrap = new QFrame(leftCard);
+    segWrap->setObjectName(QStringLiteral("SegmentWrap"));
+    auto* segRow = new QHBoxLayout(segWrap);
+    segRow->setContentsMargins(3, 3, 3, 3);
+    segRow->setSpacing(2);
+
+    auto* segGroup = new QButtonGroup(this);
+    segGroup->setExclusive(true);
+
+    segContactsBtn_ = new QPushButton(QStringLiteral("通讯录"), segWrap);
+    segContactsBtn_->setProperty("btnRole", "segment");
+    segContactsBtn_->setCheckable(true);
+    segContactsBtn_->setChecked(true);
+
+    segHistoryBtn_ = new QPushButton(QStringLiteral("通话记录"), segWrap);
+    segHistoryBtn_->setProperty("btnRole", "segment");
+    segHistoryBtn_->setCheckable(true);
+
+    segGroup->addButton(segContactsBtn_, 0);
+    segGroup->addButton(segHistoryBtn_, 1);
+    segRow->addWidget(segContactsBtn_);
+    segRow->addWidget(segHistoryBtn_);
+
+    contactSearchEdit_ = new QLineEdit(leftCard);
+    contactSearchEdit_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    contactSearchEdit_->setFixedHeight(34);
+    contactSearchEdit_->setClearButtonEnabled(true);
+    contactSearchEdit_->setPlaceholderText(QStringLiteral("搜索姓名或 SIP URI..."));
+    connect(contactSearchEdit_, &QLineEdit::textChanged, this, [this]() {
+        refreshContactsList();
+        refreshHistoryList();
+    });
+
+    topControls->addWidget(segWrap);
+    topControls->addWidget(contactSearchEdit_, 1);
+    leftCol->addLayout(topControls);
+
+    listModeStack_ = new QStackedWidget(leftCard);
+
+    contactsList_ = new QListWidget(listModeStack_);
+    contactsList_->setSpacing(4);
+    connect(contactsList_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
+        if (!item) {
+            return;
+        }
+        const QString uri = item->data(Qt::UserRole).toString();
+        dialPad_->setTargetUri(uri);
+        idleUriEdit_->setText(uri);
+    });
+    connect(contactsList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+        if (!item) {
+            return;
+        }
+        onStartCall(item->data(Qt::UserRole).toString(), config_.enableVideo);
+    });
+
+    historyList_ = new QListWidget(listModeStack_);
+    historyList_->setSpacing(4);
+    connect(historyList_, &QListWidget::itemDoubleClicked, this, [this](QListWidgetItem* item) {
+        if (!item) {
+            return;
+        }
+        onStartCall(item->data(Qt::UserRole).toString(), item->data(Qt::UserRole + 1).toBool());
+    });
+
+    listModeStack_->addWidget(contactsList_);
+    listModeStack_->addWidget(historyList_);
+    leftCol->addWidget(listModeStack_, 1);
+
+    // Bottom clean action row
+    auto* botRow = new QHBoxLayout();
+    botRow->setSpacing(8);
+
+    addContactBtn_ = new QPushButton(QStringLiteral("+ 添加联系人"), leftCard);
+    addContactBtn_->setProperty("btnRole", "ghost");
+    connect(addContactBtn_, &QPushButton::clicked, this, &MainWindow::onAddContactClicked);
+
+    delContactBtn_ = new QPushButton(QStringLiteral("删除选中"), leftCard);
+    delContactBtn_->setProperty("btnRole", "subtle");
+    connect(delContactBtn_, &QPushButton::clicked, this, &MainWindow::onDeleteContactClicked);
+
+    clearHistBtn_ = new QPushButton(QStringLiteral("清空通话记录"), leftCard);
+    clearHistBtn_->setProperty("btnRole", "subtle");
+    clearHistBtn_->setVisible(false);
+    connect(clearHistBtn_, &QPushButton::clicked, this, [this]() {
+        if (storage_) {
+            storage_->clearCallHistory();
+            storage_->save();
+        }
+        refreshHistoryList();
+    });
+
+    connect(segGroup, &QButtonGroup::idClicked, this, [this](int idx) {
+        listModeStack_->setCurrentIndex(idx);
+        addContactBtn_->setVisible(idx == 0);
+        delContactBtn_->setVisible(idx == 0);
+        clearHistBtn_->setVisible(idx == 1);
+    });
+
+    botRow->addWidget(addContactBtn_);
+    botRow->addWidget(delContactBtn_);
+    botRow->addWidget(clearHistBtn_);
+    botRow->addStretch(1);
+    leftCol->addLayout(botRow);
+
+    // Right Card (50%): Spacious Modern DialPad
+    auto* rightCard = new QFrame(page);
+    rightCard->setProperty("card", true);
+    auto* rightCol = new QVBoxLayout(rightCard);
+    rightCol->setContentsMargins(0, 0, 0, 0);
+
+    dialPad_ = new DialPadWidget(rightCard);
     connect(dialPad_, &DialPadWidget::voiceCallRequested, this,
             [this](const QString& uri) { onStartCall(uri, false); });
     connect(dialPad_, &DialPadWidget::videoCallRequested, this,
             [this](const QString& uri) { onStartCall(uri, true); });
     connect(dialPad_, &DialPadWidget::dtmfRequested, this, &MainWindow::onSendDtmf);
+    rightCol->addWidget(dialPad_);
 
-    qosChart_ = new QosChartWidget(rightTabs_);
-    sipInspector_ = new SipInspectorWidget(rightTabs_);
-
-    rightTabs_->addTab(dialPad_, QStringLiteral("拨号盘"));
-    rightTabs_->addTab(buildImTab(), QStringLiteral("即时消息"));
-    rightTabs_->addTab(qosChart_, QStringLiteral("QoS 监控"));
-    rightTabs_->addTab(sipInspector_, QStringLiteral("SIP 信令抓包"));
-
-    col->addWidget(rightTabs_);
-    return rightWrap;
+    row->addWidget(leftCard, 1);
+    row->addWidget(rightCard, 1);
+    return page;
 }
 
-QWidget* MainWindow::buildImTab() {
+QWidget* MainWindow::buildMessagesPage() {
     auto* page = new QWidget(this);
-    auto* layout = new QVBoxLayout(page);
-    layout->setContentsMargins(6, 8, 6, 6);
-    layout->setSpacing(8);
+    auto* row = new QHBoxLayout(page);
+    row->setContentsMargins(0, 0, 0, 0);
+    row->setSpacing(16);
 
-    auto* targetRow = new QHBoxLayout();
-    targetRow->setSpacing(6);
-    auto* targetLbl = new QLabel(QStringLiteral("接收方:"), page);
-    targetLbl->setProperty("role", "caption");
+    // Left Conversation List Card (280px)
+    auto* leftCard = new QFrame(page);
+    leftCard->setProperty("card", true);
+    leftCard->setFixedWidth(280);
+    auto* lCol = new QVBoxLayout(leftCard);
+    lCol->setContentsMargins(14, 16, 14, 14);
+    lCol->setSpacing(10);
 
-    imTargetEdit_ = new QLineEdit(page);
-    imTargetEdit_->setProperty("mono", true);
-    imTargetEdit_->setPlaceholderText(QStringLiteral("sip:3002@127.0.0.1:5060"));
-    imTargetEdit_->setText(QStringLiteral("sip:3002@%1:%2")
-                               .arg(config_.registrarHost)
-                               .arg(config_.registrarPort));
-
-    auto* clearImBtn = new QPushButton(QStringLiteral("清空"), page);
-    clearImBtn->setProperty("btnRole", "ghost");
-    connect(clearImBtn, &QPushButton::clicked, this, [this]() {
+    auto* lHead = new QHBoxLayout();
+    auto* lTitle = new QLabel(QStringLiteral("会话列表"), leftCard);
+    lTitle->setProperty("role", "sectionTitle");
+    auto* newConvBtn = new QPushButton(QStringLiteral("清空记录"), leftCard);
+    newConvBtn->setProperty("btnRole", "subtle");
+    connect(newConvBtn, &QPushButton::clicked, this, [this]() {
         if (storage_) {
             storage_->clearChatMessages();
             storage_->save();
         }
+        refreshConversationsList();
+        refreshChatView();
+    });
+    lHead->addWidget(lTitle);
+    lHead->addStretch(1);
+    lHead->addWidget(newConvBtn);
+    lCol->addLayout(lHead);
+
+    convList_ = new QListWidget(leftCard);
+    convList_->setSpacing(4);
+    connect(convList_, &QListWidget::itemClicked, this, [this](QListWidgetItem* item) {
+        if (!item) {
+            return;
+        }
+        const QString uri = item->data(Qt::UserRole).toString();
+        imTargetEdit_->setText(uri);
+        chatPeerTitleLabel_->setText(peerDisplayName(uri));
+        refreshChatView();
+    });
+    lCol->addWidget(convList_, 1);
+
+    // Right Wide Message Thread Card
+    auto* rightCard = new QFrame(page);
+    rightCard->setProperty("card", true);
+    auto* rCol = new QVBoxLayout(rightCard);
+    rCol->setContentsMargins(18, 14, 18, 16);
+    rCol->setSpacing(12);
+
+    auto* chatHeader = new QHBoxLayout();
+    chatHeader->setSpacing(10);
+    chatPeerTitleLabel_ = new QLabel(QStringLiteral("分机 3002"), rightCard);
+    chatPeerTitleLabel_->setProperty("role", "sectionTitle");
+
+    imTargetEdit_ = new QLineEdit(rightCard);
+    imTargetEdit_->setProperty("mono", true);
+    imTargetEdit_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    imTargetEdit_->setFixedHeight(32);
+    imTargetEdit_->setPlaceholderText(QStringLiteral("接收方 SIP URI，如 sip:3002@127.0.0.1:5060"));
+    imTargetEdit_->setText(QStringLiteral("sip:3002@%1:%2")
+                               .arg(config_.registrarHost)
+                               .arg(config_.registrarPort));
+    connect(imTargetEdit_, &QLineEdit::editingFinished, this, [this]() {
+        chatPeerTitleLabel_->setText(peerDisplayName(imTargetEdit_->text()));
         refreshChatView();
     });
 
-    targetRow->addWidget(targetLbl);
-    targetRow->addWidget(imTargetEdit_, 1);
-    targetRow->addWidget(clearImBtn);
-    layout->addLayout(targetRow);
+    auto* imVoiceBtn = new QPushButton(QStringLiteral("语音"), rightCard);
+    imVoiceBtn->setProperty("btnRole", "ghost");
+    imVoiceBtn->setFixedHeight(32);
+    connect(imVoiceBtn, &QPushButton::clicked, this, [this]() {
+        onStartCall(imTargetEdit_->text(), false);
+    });
 
-    chatView_ = new QTextBrowser(page);
+    auto* imVideoBtn = new QPushButton(QStringLiteral("视频"), rightCard);
+    imVideoBtn->setProperty("btnRole", "ghost");
+    imVideoBtn->setFixedHeight(32);
+    connect(imVideoBtn, &QPushButton::clicked, this, [this]() {
+        onStartCall(imTargetEdit_->text(), true);
+    });
+
+    chatHeader->addWidget(chatPeerTitleLabel_);
+    chatHeader->addWidget(imTargetEdit_, 1);
+    chatHeader->addWidget(imVoiceBtn);
+    chatHeader->addWidget(imVideoBtn);
+    rCol->addLayout(chatHeader);
+
+    auto* div = new QFrame(rightCard);
+    div->setProperty("divider", true);
+    rCol->addWidget(div);
+
+    chatView_ = new QTextBrowser(rightCard);
+    chatView_->setFrameShape(QFrame::NoFrame);
     chatView_->setOpenExternalLinks(false);
     chatView_->setReadOnly(true);
-    layout->addWidget(chatView_, 1);
+    rCol->addWidget(chatView_, 1);
 
     auto* composeRow = new QHBoxLayout();
-    composeRow->setSpacing(6);
-    imInputEdit_ = new QLineEdit(page);
-    imInputEdit_->setPlaceholderText(QStringLiteral("输入 SIP MESSAGE 文本消息，按 Enter 发送..."));
+    composeRow->setSpacing(10);
+    imInputEdit_ = new QLineEdit(rightCard);
+    imInputEdit_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    imInputEdit_->setFixedHeight(38);
+    imInputEdit_->setPlaceholderText(QStringLiteral("输入 SIP MESSAGE 消息内容，按 Enter 发送..."));
     connect(imInputEdit_, &QLineEdit::returnPressed, this, &MainWindow::onSendImClicked);
 
-    imSendBtn_ = new QPushButton(QStringLiteral("发送"), page);
+    imSendBtn_ = new QPushButton(QStringLiteral("发送"), rightCard);
     imSendBtn_->setProperty("btnRole", "primary");
+    imSendBtn_->setFixedSize(88, 38);
     connect(imSendBtn_, &QPushButton::clicked, this, &MainWindow::onSendImClicked);
 
     composeRow->addWidget(imInputEdit_, 1);
     composeRow->addWidget(imSendBtn_);
-    layout->addLayout(composeRow);
+    rCol->addLayout(composeRow);
 
+    row->addWidget(leftCard);
+    row->addWidget(rightCard, 1);
     return page;
+}
+
+QWidget* MainWindow::buildDiagnosticsPage() {
+    auto* page = new QWidget(this);
+    auto* col = new QVBoxLayout(page);
+    col->setContentsMargins(0, 0, 0, 0);
+    col->setSpacing(14);
+
+    qosChart_ = new QosChartWidget(page);
+    sipInspector_ = new SipInspectorWidget(page);
+
+    col->addWidget(qosChart_, 38);
+    col->addWidget(sipInspector_, 62);
+    return page;
+}
+
+QWidget* MainWindow::buildSettingsPage() {
+    settingsPage_ = new SettingsPageWidget(config_, engine_, this);
+    connect(settingsPage_, &SettingsPageWidget::configApplied, this, &MainWindow::applyNewConfig);
+    return settingsPage_;
 }
 
 void MainWindow::connectEngineSignals() {
@@ -717,7 +1300,50 @@ void MainWindow::connectEngineSignals() {
     connect(engine_, &SipEngine::audioLevelUpdated, this, &MainWindow::onAudioLevelUpdated);
     connect(engine_, &SipEngine::natProbeFinished, this, &MainWindow::onNatProbeFinished);
     connect(engine_, &SipEngine::remoteVideoFrame, videoStage_, &VideoStageWidget::setRemoteFrame);
-    connect(engine_, &SipEngine::localVideoFrame, videoStage_, &VideoStageWidget::setLocalFrame);
+    connect(engine_, &SipEngine::localVideoFrame, this, [this](const QImage& frame) {
+        if (videoStage_) {
+            videoStage_->setLocalFrame(frame);
+        }
+        if (idlePreviewWidget_) {
+            idlePreviewWidget_->setFrame(frame);
+        }
+    });
+}
+
+void MainWindow::selectPage(int index) {
+    if (index < 0 || index >= 5 || !pageStack_) {
+        return;
+    }
+    currentPage_ = index;
+    pageStack_->setCurrentIndex(index);
+    if (navButtons_[index]) {
+        navButtons_[index]->setChecked(true);
+    }
+    if (index == 2) {
+        unreadMessages_ = false;
+        navButtons_[2]->setHasBadge(false);
+    }
+
+    static const char* kTitles[5] = {
+        "音视频通话",
+        "联系人与拨号",
+        "即时消息",
+        "网络监控与信令诊断",
+        "账号与内网穿透设置",
+    };
+    static const char* kSubs[5] = {
+        "实时双向语音与 H.264 / VP8 视频通信",
+        "通讯录管理、历史记录与 RFC 2833 拨号盘",
+        "基于 RFC 3428 SIP MESSAGE 的点对点消息",
+        "实时 RTCP 质量曲线与 SIP / SDP 报文抓包",
+        "服务器预设、视频采集源与 ICE / STUN / TURN 配置",
+    };
+    if (pageTitleLabel_) {
+        pageTitleLabel_->setText(QString::fromUtf8(kTitles[index]));
+    }
+    if (pageSubtitleLabel_) {
+        pageSubtitleLabel_->setText(QString::fromUtf8(kSubs[index]));
+    }
 }
 
 void MainWindow::applyTheme(bool dark) {
@@ -726,8 +1352,9 @@ void MainWindow::applyTheme(bool dark) {
     if (!qss.isEmpty()) {
         qApp->setStyleSheet(qss);
     }
-    if (themeToggleBtn_) {
-        themeToggleBtn_->setText(dark ? QStringLiteral("浅色主题") : QStringLiteral("深色主题"));
+    if (themeRailBtn_) {
+        themeRailBtn_->setIconKind(dark ? NavRailButton::ThemeSun : NavRailButton::ThemeMoon,
+                                   dark ? QStringLiteral("浅色") : QStringLiteral("深色"));
     }
     if (videoStage_) {
         videoStage_->setDarkTheme(dark);
@@ -744,13 +1371,16 @@ void MainWindow::applyTheme(bool dark) {
     if (rxVuBar_) {
         rxVuBar_->setDarkTheme(dark);
     }
+    refreshContactsList();
+    refreshHistoryList();
+    refreshConversationsList();
     refreshChatView();
 }
 
 void MainWindow::onEngineReady(bool ok, const QString& message) {
     engineInitialized_ = ok;
     if (!ok) {
-        regStatusPill_->setText(QStringLiteral("引擎初始化失败"));
+        regStatusPill_->setText(QStringLiteral("● 引擎异常"));
         setPillStyle(regStatusPill_, "danger");
         videoStage_->setCallState(QStringLiteral("PJSIP 初始化异常: %1").arg(message),
                                   QString(), false, false, false);
@@ -777,9 +1407,9 @@ void MainWindow::onIncomingCall(int callId, const QString& remoteUri, bool hasVi
     incomingCallerLabel_->setText(remoteUri);
     incomingTypeLabel_->setText(hasVideo ? QStringLiteral("视频来电振铃") : QStringLiteral("语音来电振铃"));
     incomingBanner_->setVisible(true);
+    selectPage(0);
 
-    videoStage_->setCallState(hasVideo ? QStringLiteral("收到视频来电 · 请接听")
-                                       : QStringLiteral("收到语音来电 · 请接听"),
+    videoStage_->setCallState(hasVideo ? QStringLiteral("收到视频来电") : QStringLiteral("收到语音来电"),
                               remoteUri, true, hasVideo, false);
     imTargetEdit_->setText(remoteUri);
     updateCallControlStates();
@@ -835,27 +1465,31 @@ void MainWindow::onCallStateChanged(int callId,
         callVideoActive_ = false;
         callOnHold_ = false;
         incomingBanner_->setVisible(false);
+        callStageStack_->setCurrentIndex(0);
+        dtmfDrawer_->setVisible(false);
+        audioDrawer_->setVisible(false);
+        dtmfDrawerBtn_->setChecked(false);
+        audioDrawerBtn_->setChecked(false);
         videoStage_->stopCallTimer();
         videoStage_->resetCallTimer();
         videoStage_->clearRemoteFrame();
         videoStage_->setRecording(false);
-        videoStage_->setCallState(QStringLiteral("待机中 · 上次通话已结束"),
-                                  QString(), false, false, false);
-        videoStage_->setHudInfo(QStringLiteral("待机 · H.264 / VP8 | %1")
-                                    .arg(config_.enableIce ? QStringLiteral("ICE 就绪")
-                                                           : QStringLiteral("UDP RTP")));
+        videoStage_->setHudInfo(QStringLiteral("H.264 / VP8 · 就绪"));
         dialPad_->setInCall(false);
+
         holdBtn_->blockSignals(true);
         holdBtn_->setChecked(false);
         holdBtn_->blockSignals(false);
         recordBtn_->blockSignals(true);
         recordBtn_->setChecked(false);
+        recordBtn_->setText(QStringLiteral("录音"));
         recordBtn_->blockSignals(false);
         txVuBar_->setLevel(0.0f);
         rxVuBar_->setLevel(0.0f);
     } else {
         activeCallId_ = callId;
         inCall_ = true;
+        callStageStack_->setCurrentIndex(1);
         if (active) {
             activeCallConnected_ = true;
             incomingCallId_ = -1;
@@ -864,8 +1498,8 @@ void MainWindow::onCallStateChanged(int callId,
         }
         dialPad_->setInCall(active);
         const QString displayState =
-            callOnHold_ ? QStringLiteral("通话已保持 (Hold · re-INVITE)")
-                        : (active ? (callVideoActive_ ? QStringLiteral("高清视频通话中")
+            callOnHold_ ? QStringLiteral("通话已保持 (Hold)")
+                        : (active ? (callVideoActive_ ? QStringLiteral("视频通话中")
                                                       : QStringLiteral("语音通话中"))
                                   : QStringLiteral("%1 (%2)").arg(stateText).arg(sipStatusCode));
         videoStage_->setCallState(displayState, activePeerUri_, true, callVideoActive_, callOnHold_);
@@ -890,8 +1524,8 @@ void MainWindow::onCallMediaStateChanged(int callId, bool audioActive, bool vide
     holdBtn_->blockSignals(false);
 
     if (inCall_) {
-        const QString st = onHold ? QStringLiteral("通话已保持 (Hold · re-INVITE)")
-                                  : (videoActive ? QStringLiteral("高清视频通话中")
+        const QString st = onHold ? QStringLiteral("通话已保持 (Hold)")
+                                  : (videoActive ? QStringLiteral("视频通话中")
                                                  : QStringLiteral("语音通话中"));
         videoStage_->setCallState(st, activePeerUri_, true, videoActive, onHold);
     }
@@ -916,7 +1550,13 @@ void MainWindow::onInstantMessageReceived(const QString& fromUri,
     }
     if (!fromUri.isEmpty()) {
         imTargetEdit_->setText(fromUri);
+        chatPeerTitleLabel_->setText(peerDisplayName(fromUri));
     }
+    if (currentPage_ != 2 && navButtons_[2]) {
+        unreadMessages_ = true;
+        navButtons_[2]->setHasBadge(true);
+    }
+    refreshConversationsList();
     refreshChatView();
 }
 
@@ -937,36 +1577,22 @@ void MainWindow::onQosUpdated(const bupt::QosSnapshot& stats) {
     if (videoStage_) {
         QStringList parts;
         if (!stats.videoCodec.isEmpty()) {
-            parts << stats.videoCodec;
-            parts << (stats.videoResolution.isEmpty() ? QStringLiteral("640x480")
-                                                      : stats.videoResolution);
+            const QString res = stats.videoResolution.isEmpty() ? QStringLiteral("640×480")
+                                                                : stats.videoResolution;
+            parts << QStringLiteral("%1 %2").arg(stats.videoCodec, res);
             if (stats.videoFps > 0.1) {
-                parts << QStringLiteral("%1 fps").arg(stats.videoFps, 0, 'f', 1);
+                parts << QStringLiteral("%1fps").arg(stats.videoFps, 0, 'f', 0);
             }
         } else if (!stats.audioCodec.isEmpty()) {
             parts << stats.audioCodec;
         }
         parts << QStringLiteral("RTT %1ms").arg(stats.rttMs, 0, 'f', 1);
         if (stats.iceActive) {
-            QString iceStr = stats.icePairInfo.trimmed();
-            if (iceStr.isEmpty()) {
-                parts << QStringLiteral("ICE: Active");
-            } else {
-                // Compact verbose "ICE Connected (Controlling): srflx <-> srflx" for crisp HUD display
-                const int colonIdx = iceStr.indexOf(QLatin1Char(':'));
-                if (iceStr.startsWith(QStringLiteral("ICE"), Qt::CaseInsensitive) && colonIdx > 0) {
-                    const QString pairPart = iceStr.mid(colonIdx + 1).trimmed();
-                    parts << (pairPart.isEmpty() ? iceStr : (QStringLiteral("ICE: ") + pairPart));
-                } else if (iceStr.startsWith(QStringLiteral("ICE"), Qt::CaseInsensitive)) {
-                    parts << iceStr;
-                } else {
-                    parts << QStringLiteral("ICE: ") + iceStr;
-                }
-            }
-        } else {
-            parts << (config_.p2pMode ? QStringLiteral("P2P Direct") : QStringLiteral("UDP RTP"));
+            parts << QStringLiteral("ICE");
+        } else if (config_.p2pMode) {
+            parts << QStringLiteral("P2P");
         }
-        videoStage_->setHudInfo(parts.join(QStringLiteral(" | ")));
+        videoStage_->setHudInfo(parts.join(QStringLiteral(" · ")));
     }
 }
 
@@ -985,13 +1611,13 @@ void MainWindow::onAudioLevelUpdated(float txLevel, float rxLevel) {
 void MainWindow::onNatProbeFinished(const bupt::NatProbeResult& result) {
     lastNatResult_ = result;
     refreshHeaderBadges();
-    if (settingsDialog_) {
-        settingsDialog_->updateNatProbeResult(result);
+    if (settingsPage_) {
+        settingsPage_->updateNatProbeResult(result);
     }
 }
 
-void MainWindow::onApplyQuickPreset() {
-    const QString key = presetCombo_->currentData().toString();
+void MainWindow::onHeaderPresetActivated(int comboIdx) {
+    const QString key = presetCombo_->itemData(comboIdx).toString();
     AccountConfig nextCfg;
     const QString user = config_.username.isEmpty() ? QStringLiteral("3001") : config_.username;
     const QString pass = config_.password.isEmpty() ? QStringLiteral("bupt3001") : config_.password;
@@ -1004,6 +1630,7 @@ void MainWindow::onApplyQuickPreset() {
         nextCfg = AccountConfig::localServerPreset(user, pass, config_.localUdpPort);
     }
     nextCfg.profileName = config_.profileName;
+    nextCfg.videoSourceMode = config_.videoSourceMode;
     nextCfg.useColorbarSource = config_.useColorbarSource;
     nextCfg.useNullAudio = config_.useNullAudio;
     applyNewConfig(nextCfg);
@@ -1022,12 +1649,15 @@ void MainWindow::onStartCall(const QString& rawUri, bool withVideo) {
     activeCallIsVideo_ = withVideo;
     activeCallConnected_ = false;
     imTargetEdit_->setText(uri);
+    chatPeerTitleLabel_->setText(peerDisplayName(uri));
     qosChart_->clear();
 
     const int cid = engine_->makeCall(uri, withVideo);
     if (cid >= 0) {
         activeCallId_ = cid;
         inCall_ = true;
+        selectPage(0);
+        callStageStack_->setCurrentIndex(1);
         videoStage_->setCallState(withVideo ? QStringLiteral("正在发起视频呼叫...")
                                             : QStringLiteral("正在发起语音呼叫..."),
                                   uri, true, withVideo, false);
@@ -1041,6 +1671,7 @@ void MainWindow::onAnswerIncoming(bool withVideo) {
     }
     activeCallIsVideo_ = withVideo;
     incomingBanner_->setVisible(false);
+    callStageStack_->setCurrentIndex(1);
     engine_->answerCall(incomingCallId_, withVideo);
     incomingCallId_ = -1;
 }
@@ -1080,12 +1711,12 @@ void MainWindow::onMicMuteToggled(bool checked) {
     if (engine_) {
         engine_->setMicMuted(checked);
     }
-    micMuteBtn_->setText(checked ? QStringLiteral("已静音") : QStringLiteral("麦克风静音"));
+    micMuteBtn_->setText(checked ? QStringLiteral("已静音") : QStringLiteral("静音"));
 }
 
 void MainWindow::onVideoToggleClicked(bool checked) {
     localVideoSending_ = checked;
-    videoToggleBtn_->setText(checked ? QStringLiteral("视频开启") : QStringLiteral("视频已关"));
+    videoToggleBtn_->setText(checked ? QStringLiteral("视频开") : QStringLiteral("视频关"));
     if (engine_) {
         if (activeCallId_ >= 0) {
             engine_->setVideoSending(activeCallId_, checked);
@@ -1093,15 +1724,27 @@ void MainWindow::onVideoToggleClicked(bool checked) {
         engine_->togglePreview(checked);
     }
     videoStage_->setPreviewActive(checked);
+    idlePreviewWidget_->setPreviewEnabled(checked);
 }
 
-void MainWindow::onSourceToggleClicked(bool checked) {
-    config_.useColorbarSource = checked;
-    sourceToggleBtn_->setText(checked ? QStringLiteral("源: 彩条") : QStringLiteral("源: 摄像头"));
-    videoStage_->setLocalSourceLabel(checked ? QStringLiteral("本地预览 (Colorbar)")
-                                             : QStringLiteral("本地预览 (Camera)"));
+void MainWindow::onCycleVideoSource() {
+    const QString cur = config_.videoSourceMode.trimmed().toLower();
+    QString next;
+    if (cur == QStringLiteral("studio") || (cur == QStringLiteral("auto") && config_.useColorbarSource)) {
+        next = QStringLiteral("camera");
+    } else if (cur == QStringLiteral("camera") || cur == QStringLiteral("auto")) {
+        next = QStringLiteral("colorbar");
+    } else {
+        next = QStringLiteral("studio");
+    }
+    config_.videoSourceMode = next;
+    config_.useColorbarSource = (next != QStringLiteral("camera"));
+    refreshVideoSourceLabels();
     if (engine_) {
-        engine_->setUseColorbarVideo(checked);
+        engine_->setVideoSourceMode(next);
+    }
+    if (settingsPage_) {
+        settingsPage_->loadConfig(config_);
     }
     if (storage_) {
         storage_->setAccountConfig(config_);
@@ -1128,12 +1771,12 @@ void MainWindow::onRecordToggled(bool checked) {
             recordBtn_->setChecked(false);
             recordBtn_->blockSignals(false);
         } else {
-            recordBtn_->setText(QStringLiteral("■ 停止录音"));
+            recordBtn_->setText(QStringLiteral("停止录音"));
         }
     } else {
         engine_->stopCallRecording();
         videoStage_->setRecording(false);
-        recordBtn_->setText(QStringLiteral("● 录音 WAV"));
+        recordBtn_->setText(QStringLiteral("录音"));
     }
 }
 
@@ -1141,7 +1784,14 @@ void MainWindow::onSendDtmf(const QString& digits) {
     if (!engine_ || activeCallId_ < 0 || digits.isEmpty()) {
         return;
     }
-    engine_->sendDtmf(activeCallId_, digits);
+    if (engine_->sendDtmf(activeCallId_, digits)) {
+        if (dialPad_) {
+            dialPad_->showDtmfFeedback(digits);
+        }
+        if (dtmfDrawerLabel_) {
+            dtmfDrawerLabel_->setText(QStringLiteral("已发送 DTMF: %1").arg(digits));
+        }
+    }
 }
 
 void MainWindow::onSendImClicked() {
@@ -1167,16 +1817,21 @@ bool MainWindow::sendInstantMessageTo(const QString& rawUri, const QString& rawT
         storage_->addChatMessage(item);
         storage_->save();
     }
+    chatPeerTitleLabel_->setText(peerDisplayName(target));
+    refreshConversationsList();
     refreshChatView();
     return ok;
 }
 
 void MainWindow::onAddContactClicked() {
     QDialog dlg(this);
-    dlg.setWindowTitle(QStringLiteral("新增 SIP 联系人"));
-    dlg.setMinimumWidth(380);
+    dlg.setWindowTitle(QStringLiteral("添加联系人"));
+    dlg.setMinimumWidth(400);
     auto* root = new QVBoxLayout(&dlg);
+    root->setContentsMargins(20, 18, 20, 18);
+    root->setSpacing(14);
     auto* form = new QFormLayout();
+    form->setVerticalSpacing(10);
 
     auto* nameEdit = new QLineEdit(&dlg);
     nameEdit->setPlaceholderText(QStringLiteral("例如: 分机 3003"));
@@ -1197,6 +1852,7 @@ void MainWindow::onAddContactClicked() {
     auto* btnRow = new QHBoxLayout();
     btnRow->addStretch(1);
     auto* cancelBtn = new QPushButton(QStringLiteral("取消"), &dlg);
+    cancelBtn->setProperty("btnRole", "ghost");
     auto* okBtn = new QPushButton(QStringLiteral("保存"), &dlg);
     okBtn->setProperty("btnRole", "primary");
     connect(cancelBtn, &QPushButton::clicked, &dlg, &QDialog::reject);
@@ -1217,55 +1873,224 @@ void MainWindow::onAddContactClicked() {
             storage_->addContact(c);
             storage_->save();
             refreshContactsList();
+            refreshConversationsList();
         }
     }
 }
 
 void MainWindow::onDeleteContactClicked() {
-    const int row = contactsList_->currentRow();
-    if (row < 0 || !storage_) {
+    auto* item = contactsList_->currentItem();
+    if (!item || !storage_) {
         return;
     }
-    if (storage_->removeContactAt(row)) {
+    const int storageIdx = item->data(Qt::UserRole + 2).toInt();
+    if (storage_->removeContactAt(storageIdx)) {
         storage_->save();
         refreshContactsList();
+        refreshConversationsList();
     }
 }
 
 void MainWindow::refreshContactsList() {
-    contactsList_->clear();
-    if (!storage_) {
+    if (!contactsList_ || !storage_) {
         return;
     }
-    for (const auto& c : storage_->contacts()) {
-        const QString groupTag = c.group.isEmpty() ? QString() : QStringLiteral("  [%1]").arg(c.group);
-        auto* item = new QListWidgetItem(QStringLiteral("%1%2\n%3").arg(c.name, groupTag, c.sipUri));
+    contactsList_->clear();
+    const QString query = contactSearchEdit_ ? contactSearchEdit_->text().trimmed() : QString();
+    const auto contacts = storage_->contacts();
+
+    const QColor avBg = darkTheme_ ? QColor(30, 58, 138, 130) : QColor(238, 243, 251);
+    const QColor avFg = darkTheme_ ? QColor(147, 197, 253) : QColor(27, 75, 156);
+
+    for (int i = 0; i < contacts.size(); ++i) {
+        const auto& c = contacts[i];
+        if (!query.isEmpty() && !c.name.contains(query, Qt::CaseInsensitive) &&
+            !c.sipUri.contains(query, Qt::CaseInsensitive) &&
+            !c.group.contains(query, Qt::CaseInsensitive)) {
+            continue;
+        }
+        auto* item = new QListWidgetItem(contactsList_);
         item->setData(Qt::UserRole, c.sipUri);
-        item->setToolTip(c.note.isEmpty() ? c.sipUri : c.note);
+        item->setData(Qt::UserRole + 2, i);
+        item->setSizeHint(QSize(0, 56));
+
+        auto* rowW = new QWidget(contactsList_);
+        auto* h = new QHBoxLayout(rowW);
+        h->setContentsMargins(10, 6, 10, 6);
+        h->setSpacing(10);
+
+        h->addWidget(new AvatarCircle(makeInitials(c.name), avBg, avFg, rowW));
+
+        auto* info = new QVBoxLayout();
+        info->setSpacing(1);
+        auto* nameLbl = new QLabel(c.name, rowW);
+        QFont nf = nameLbl->font();
+        nf.setBold(true);
+        nameLbl->setFont(nf);
+        auto* uriLbl = new QLabel(c.sipUri, rowW);
+        uriLbl->setProperty("mono", true);
+        uriLbl->setProperty("role", "caption");
+        info->addWidget(nameLbl);
+        info->addWidget(uriLbl);
+        h->addLayout(info, 1);
+
+        auto* vBtn = new QPushButton(QStringLiteral("语音"), rowW);
+        vBtn->setProperty("btnRole", "subtle");
+        vBtn->setFixedHeight(28);
+        connect(vBtn, &QPushButton::clicked, this, [this, uri = c.sipUri]() { onStartCall(uri, false); });
+
+        auto* vidBtn = new QPushButton(QStringLiteral("视频"), rowW);
+        vidBtn->setProperty("btnRole", "chip");
+        vidBtn->setFixedHeight(28);
+        connect(vidBtn, &QPushButton::clicked, this, [this, uri = c.sipUri]() { onStartCall(uri, true); });
+
+        h->addWidget(vBtn);
+        h->addWidget(vidBtn);
+
         contactsList_->addItem(item);
+        contactsList_->setItemWidget(item, rowW);
     }
 }
 
 void MainWindow::refreshHistoryList() {
-    historyList_->clear();
-    if (!storage_) {
+    if (!historyList_ || !storage_) {
         return;
     }
+    historyList_->clear();
+    const QString query = contactSearchEdit_ ? contactSearchEdit_->text().trimmed() : QString();
     const auto list = storage_->callHistory();
+
     for (int i = list.size() - 1; i >= 0; --i) {
         const auto& h = list[i];
-        const QString icon = (h.direction == QStringLiteral("呼出"))
-                                 ? QStringLiteral("↗")
-                                 : (h.direction == QStringLiteral("呼入") ? QStringLiteral("↙")
-                                                                          : QStringLiteral("✕"));
-        const QString media = h.isVideo ? QStringLiteral("视频") : QStringLiteral("语音");
-        const QString text = QStringLiteral("%1 %2 [%3]  %4\n%5  ·  %6")
-                                 .arg(icon, h.direction, media, formatDurationSec(h.durationSec),
-                                      h.peerUri, h.timestamp);
-        auto* item = new QListWidgetItem(text);
+        if (!query.isEmpty() && !h.peerUri.contains(query, Qt::CaseInsensitive)) {
+            continue;
+        }
+        auto* item = new QListWidgetItem(historyList_);
         item->setData(Qt::UserRole, h.peerUri);
         item->setData(Qt::UserRole + 1, h.isVideo);
+        item->setSizeHint(QSize(0, 56));
+
+        auto* rowW = new QWidget(historyList_);
+        auto* lay = new QHBoxLayout(rowW);
+        lay->setContentsMargins(10, 6, 10, 6);
+        lay->setSpacing(10);
+
+        const QString badgeTxt = (h.direction == QStringLiteral("呼出"))
+                                     ? QStringLiteral("呼出")
+                                     : (h.direction == QStringLiteral("呼入") ? QStringLiteral("呼入")
+                                                                              : QStringLiteral("未接"));
+        auto* dirPill = new QLabel(badgeTxt, rowW);
+        setPillStyle(dirPill, h.direction == QStringLiteral("未接") ? "danger"
+                                                                     : (h.direction == QStringLiteral("呼入") ? "online" : "info"));
+
+        auto* info = new QVBoxLayout();
+        info->setSpacing(1);
+        auto* peerLbl = new QLabel(h.peerUri, rowW);
+        peerLbl->setProperty("mono", true);
+        auto* metaLbl = new QLabel(QStringLiteral("%1 · 时长 %2 · %3")
+                                       .arg(h.isVideo ? QStringLiteral("视频通话") : QStringLiteral("语音通话"),
+                                            formatDurationSec(h.durationSec),
+                                            h.timestamp),
+                                   rowW);
+        metaLbl->setProperty("role", "caption");
+        info->addWidget(peerLbl);
+        info->addWidget(metaLbl);
+
+        auto* redialBtn = new QPushButton(QStringLiteral("回拨"), rowW);
+        redialBtn->setProperty("btnRole", "ghost");
+        redialBtn->setFixedHeight(28);
+        connect(redialBtn, &QPushButton::clicked, this,
+                [this, uri = h.peerUri, isVid = h.isVideo]() { onStartCall(uri, isVid); });
+
+        lay->addWidget(dirPill);
+        lay->addLayout(info, 1);
+        lay->addWidget(redialBtn);
+
         historyList_->addItem(item);
+        historyList_->setItemWidget(item, rowW);
+    }
+}
+
+void MainWindow::refreshConversationsList() {
+    if (!convList_ || !storage_) {
+        return;
+    }
+    convList_->clear();
+
+    // Gather unique conversation peers from messages + contacts
+    struct ConvEntry {
+        QString key;
+        QString uri;
+        QString name;
+        QString preview;
+        QString time;
+    };
+    QList<ConvEntry> entries;
+    auto findIdx = [&](const QString& key) -> int {
+        for (int i = 0; i < entries.size(); ++i) {
+            if (entries[i].key == key) {
+                return i;
+            }
+        }
+        return -1;
+    };
+
+    const auto msgs = storage_->chatMessages();
+    for (int i = msgs.size() - 1; i >= 0; --i) {
+        const auto& m = msgs[i];
+        const QString key = extractPeerKey(m.peerUri);
+        if (findIdx(key) < 0) {
+            entries.push_back({key, m.peerUri, peerDisplayName(m.peerUri), m.text, m.timestamp});
+        }
+    }
+    for (const auto& c : storage_->contacts()) {
+        const QString key = extractPeerKey(c.sipUri);
+        if (findIdx(key) < 0) {
+            entries.push_back({key, c.sipUri, c.name, c.sipUri, QString()});
+        }
+    }
+
+    const QColor avBg = darkTheme_ ? QColor(30, 58, 138, 130) : QColor(238, 243, 251);
+    const QColor avFg = darkTheme_ ? QColor(147, 197, 253) : QColor(27, 75, 156);
+    const QString activeKey = extractPeerKey(imTargetEdit_ ? imTargetEdit_->text() : QString());
+
+    for (const auto& e : entries) {
+        auto* item = new QListWidgetItem(convList_);
+        item->setData(Qt::UserRole, e.uri);
+        item->setSizeHint(QSize(0, 58));
+
+        auto* rowW = new QWidget(convList_);
+        auto* h = new QHBoxLayout(rowW);
+        h->setContentsMargins(8, 6, 8, 6);
+        h->setSpacing(10);
+
+        h->addWidget(new AvatarCircle(makeInitials(e.name), avBg, avFg, rowW));
+
+        auto* col = new QVBoxLayout();
+        col->setSpacing(2);
+        auto* top = new QHBoxLayout();
+        auto* nLbl = new QLabel(e.name, rowW);
+        QFont nf = nLbl->font();
+        nf.setBold(true);
+        nLbl->setFont(nf);
+        auto* tLbl = new QLabel(e.time, rowW);
+        tLbl->setProperty("role", "caption");
+        top->addWidget(nLbl, 1);
+        top->addWidget(tLbl);
+
+        auto* prevLbl = new QLabel(e.preview, rowW);
+        prevLbl->setProperty("role", "caption");
+        prevLbl->setMaximumWidth(180);
+
+        col->addLayout(top);
+        col->addWidget(prevLbl);
+        h->addLayout(col, 1);
+
+        convList_->addItem(item);
+        convList_->setItemWidget(item, rowW);
+        if (e.key == activeKey) {
+            convList_->setCurrentItem(item);
+        }
     }
 }
 
@@ -1273,48 +2098,50 @@ void MainWindow::refreshChatView() {
     if (!chatView_) {
         return;
     }
-    const QString bgText = darkTheme_ ? QStringLiteral("#E2E8F0") : QStringLiteral("#0F172A");
-    const QString mutedCol = darkTheme_ ? QStringLiteral("#94A3B8") : QStringLiteral("#64748B");
-    const QString inBubbleBg = darkTheme_ ? QStringLiteral("#1E293B") : QStringLiteral("#F1F5F9");
-    const QString inBubbleBorder = darkTheme_ ? QStringLiteral("#334155") : QStringLiteral("#CBD5E1");
-    const QString outBubbleBg = darkTheme_ ? QStringLiteral("#1D4ED8") : QStringLiteral("#2563EB");
+    const QString textCol = darkTheme_ ? QStringLiteral("#F1F5F9") : QStringLiteral("#111827");
+    const QString mutedCol = darkTheme_ ? QStringLiteral("#94A3B8") : QStringLiteral("#6B7280");
+    const QString inBg = darkTheme_ ? QStringLiteral("#1F2D45") : QStringLiteral("#EDF2F7");
+    const QString outBg = darkTheme_ ? QStringLiteral("#2563EB") : QStringLiteral("#1B4B9C");
 
     QString html = QStringLiteral(
-                       "<html><body style='font-family:PingFang SC,Microsoft YaHei,sans-serif;"
-                       "font-size:12px;color:%1;margin:4px;'>")
-                       .arg(bgText);
+                       "<html><body style='font-family:PingFang SC,Microsoft YaHei UI,sans-serif;"
+                       "font-size:13px;color:%1;margin:8px;'>")
+                       .arg(textCol);
 
     const auto msgs = storage_ ? storage_->chatMessages() : QList<ChatMessageItem>{};
     if (msgs.isEmpty()) {
         html += QStringLiteral(
-                    "<div style='text-align:center;color:%1;margin-top:42px;'>"
-                    "暂无即时消息 · 基于 RFC 3428 SIP MESSAGE 协议收发</div>")
+                    "<div style='text-align:center;color:%1;margin-top:64px;'>"
+                    "暂无消息记录 · 可直接向分机发送 RFC 3428 SIP MESSAGE</div>")
                     .arg(mutedCol);
     } else {
         for (const auto& m : msgs) {
-            const QString escaped = m.text.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br/>"));
+            const QString escaped =
+                m.text.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br/>"));
             const QString peerEsc = m.peerUri.toHtmlEscaped();
             if (m.outgoing) {
                 html += QStringLiteral(
-                            "<table width='100%' cellspacing='0' cellpadding='3'><tr>"
-                            "<td width='14%'></td>"
+                            "<table width='100%' cellspacing='0' cellpadding='4'><tr>"
+                            "<td width='18%'></td>"
                             "<td align='right'>"
-                            "<div style='font-size:10px;color:%1;margin-bottom:3px;'>我 → %2 · %3</div>"
-                            "<table cellspacing='0' cellpadding='8'><tr>"
-                            "<td style='background-color:%4;color:#FFFFFF;'>%5</td>"
+                            "<div style='font-size:11px;color:%1;margin-bottom:4px;'>我 → %2 · %3 · %4</div>"
+                            "<table cellspacing='0' cellpadding='9'><tr>"
+                            "<td style='background-color:%5;color:#FFFFFF;'>%6</td>"
                             "</tr></table>"
                             "</td></tr></table>")
-                            .arg(mutedCol, peerEsc, m.timestamp, outBubbleBg, escaped);
+                            .arg(mutedCol, peerEsc, m.timestamp,
+                                 m.delivered ? QStringLiteral("已发送") : QStringLiteral("发送中"),
+                                 outBg, escaped);
             } else {
                 html += QStringLiteral(
-                            "<table width='100%' cellspacing='0' cellpadding='3'><tr>"
+                            "<table width='100%' cellspacing='0' cellpadding='4'><tr>"
                             "<td align='left'>"
-                            "<div style='font-size:10px;color:%1;margin-bottom:3px;'>%2 · %3</div>"
-                            "<table cellspacing='0' cellpadding='8'><tr>"
-                            "<td style='background-color:%4;border:1px solid %5;color:%6;'>%7</td>"
+                            "<div style='font-size:11px;color:%1;margin-bottom:4px;'>%2 · %3</div>"
+                            "<table cellspacing='0' cellpadding='9'><tr>"
+                            "<td style='background-color:%4;color:%5;'>%6</td>"
                             "</tr></table>"
-                            "</td><td width='14%'></td></tr></table>")
-                            .arg(mutedCol, peerEsc, m.timestamp, inBubbleBg, inBubbleBorder, bgText, escaped);
+                            "</td><td width='18%'></td></tr></table>")
+                            .arg(mutedCol, peerEsc, m.timestamp, inBg, textCol, escaped);
             }
         }
     }
@@ -1326,54 +2153,68 @@ void MainWindow::refreshChatView() {
 }
 
 void MainWindow::refreshHeaderBadges() {
+    const QString localUri = engine_ ? engine_->localSipUri() : QString();
+    const int port = engine_ ? engine_->boundUdpPort() : config_.localUdpPort;
+
     if (config_.p2pMode) {
-        regStatusPill_->setText(QStringLiteral("P2P 直连模式"));
+        regStatusPill_->setText(QStringLiteral("● P2P 直连 · %1:%2").arg(config_.username).arg(port));
         setPillStyle(regStatusPill_, "p2p");
     } else if (registered_) {
-        regStatusPill_->setText(QStringLiteral("已注册 %1@%2")
-                                    .arg(config_.username, config_.registrarHost));
+        regStatusPill_->setText(QStringLiteral("● 已注册 %1@%2").arg(config_.username, config_.registrarHost));
         setPillStyle(regStatusPill_, "online");
     } else if (lastRegStatusCode_ >= 400) {
-        regStatusPill_->setText(QStringLiteral("注册失败 (%1)").arg(lastRegStatusCode_));
+        regStatusPill_->setText(QStringLiteral("● 注册失败 (%1)").arg(lastRegStatusCode_));
         setPillStyle(regStatusPill_, "danger");
     } else if (engineInitialized_) {
-        regStatusPill_->setText(QStringLiteral("未注册 · %1").arg(config_.username));
+        regStatusPill_->setText(QStringLiteral("● 未注册 · %1").arg(config_.username));
         setPillStyle(regStatusPill_, "offline");
     } else {
-        regStatusPill_->setText(QStringLiteral("初始化中..."));
+        regStatusPill_->setText(QStringLiteral("● 初始化中"));
         setPillStyle(regStatusPill_, "ringing");
     }
 
-    const QString localUri = engine_ ? engine_->localSipUri() : QString();
-    localUriPill_->setText(localUri.isEmpty() ? QStringLiteral("本机: sip:%1@127.0.0.1").arg(config_.username)
-                                              : QStringLiteral("本机: %1").arg(localUri));
-    videoStage_->setLocalEndpointHint(localUri);
-
-    if (!lastNatResult_.natType.isEmpty()) {
-        natIcePill_->setText(QStringLiteral("NAT: %1%2")
-                                 .arg(lastNatResult_.natType,
-                                      config_.enableIce ? QStringLiteral(" · ICE") : QString()));
-        setPillStyle(natIcePill_, lastNatResult_.success ? "online" : "warn");
-    } else {
-        QStringList natTags;
-        if (config_.enableIce) {
-            natTags << QStringLiteral("ICE");
-        }
-        if (!config_.stunServer.isEmpty()) {
-            natTags << QStringLiteral("STUN");
-        }
-        if (config_.enableTurn) {
-            natTags << QStringLiteral("TURN");
-        }
-        if (config_.enableRport) {
-            natTags << QStringLiteral("rport");
-        }
-        natIcePill_->setText(natTags.isEmpty() ? QStringLiteral("NAT: 直连")
-                                               : natTags.join(QStringLiteral(" · ")));
-        setPillStyle(natIcePill_, config_.enableIce ? "p2p" : "info");
+    const QString uriText = localUri.isEmpty()
+                                ? QStringLiteral("sip:%1@127.0.0.1:%2").arg(config_.username).arg(port)
+                                : localUri;
+    regStatusPill_->setToolTip(QStringLiteral("本机 SIP URI: %1").arg(uriText));
+    if (idleLocalUriLabel_) {
+        idleLocalUriLabel_->setText(QStringLiteral("本机: %1").arg(uriText));
     }
+    if (videoStage_) {
+        videoStage_->setLocalEndpointHint(uriText);
+    }
+    if (reregisterBtn_) {
+        reregisterBtn_->setEnabled(!config_.p2pMode);
+    }
+}
 
-    reregisterBtn_->setEnabled(!config_.p2pMode);
+QString MainWindow::currentSourceDisplayName() const {
+    const QString m = config_.videoSourceMode.trimmed().toLower();
+    if (m == QStringLiteral("studio") || (m == QStringLiteral("auto") && config_.useColorbarSource)) {
+        return QStringLiteral("BUPT Studio Cam");
+    }
+    if (m == QStringLiteral("colorbar")) {
+        return QStringLiteral("Colorbar 彩条");
+    }
+    return QStringLiteral("真实摄像头");
+}
+
+void MainWindow::refreshVideoSourceLabels() {
+    const QString name = currentSourceDisplayName();
+    if (videoStage_) {
+        videoStage_->setLocalSourceLabel(QStringLiteral("本地 · %1").arg(name));
+    }
+    if (idleSourceLabel_) {
+        idleSourceLabel_->setText(QStringLiteral("当前视频源: %1").arg(name));
+    }
+    if (sourceToggleBtn_) {
+        const QString shortTag = (name.startsWith(QStringLiteral("BUPT")))
+                                     ? QStringLiteral("Studio")
+                                     : (name.startsWith(QStringLiteral("Colorbar"))
+                                            ? QStringLiteral("彩条")
+                                            : QStringLiteral("摄像头"));
+        sourceToggleBtn_->setText(QStringLiteral("源: %1").arg(shortTag));
+    }
 }
 
 void MainWindow::updateCallControlStates() {
@@ -1396,6 +2237,9 @@ void MainWindow::updatePresetComboFromConfig() {
 
 QString MainWindow::normalizeSipUri(const QString& raw) const {
     QString s = raw.trimmed();
+    if (s.startsWith(QLatin1Char('<')) && s.endsWith(QLatin1Char('>'))) {
+        s = s.mid(1, s.size() - 2).trimmed();
+    }
     if (s.isEmpty()) {
         return s;
     }
@@ -1412,6 +2256,34 @@ QString MainWindow::normalizeSipUri(const QString& raw) const {
     return QStringLiteral("sip:%1@%2:%3").arg(s, host).arg(port);
 }
 
+QString MainWindow::extractPeerKey(const QString& uri) const {
+    QString s = uri.trimmed().toLower();
+    if (s.startsWith(QLatin1Char('<')) && s.endsWith(QLatin1Char('>'))) {
+        s = s.mid(1, s.size() - 2);
+    }
+    if (s.startsWith(QStringLiteral("sip:"))) {
+        s = s.mid(4);
+    }
+    const int semi = s.indexOf(QLatin1Char(';'));
+    if (semi > 0) {
+        s = s.left(semi);
+    }
+    const int at = s.indexOf(QLatin1Char('@'));
+    return (at > 0) ? s.left(at) : s;
+}
+
+QString MainWindow::peerDisplayName(const QString& uri) const {
+    const QString key = extractPeerKey(uri);
+    if (storage_) {
+        for (const auto& c : storage_->contacts()) {
+            if (extractPeerKey(c.sipUri) == key) {
+                return c.name;
+            }
+        }
+    }
+    return key.isEmpty() ? uri : (QStringLiteral("分机 ") + key);
+}
+
 QString MainWindow::defaultRecordingPath() const {
     const QString baseDir = storage_ ? storage_->dataDirectory()
                                      : (QDir::homePath() + QStringLiteral("/.bupt_sipphone"));
@@ -1421,58 +2293,25 @@ QString MainWindow::defaultRecordingPath() const {
                                .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))));
 }
 
-void MainWindow::openSettingsDialog(int tabIndex, bool modal) {
-    if (!settingsDialog_) {
-        settingsDialog_ = new SettingsDialog(config_, engine_, this);
-        settingsDialog_->setAttribute(Qt::WA_DeleteOnClose, true);
-        if (!lastNatResult_.natType.isEmpty()) {
-            settingsDialog_->updateNatProbeResult(lastNatResult_);
-        }
-        connect(settingsDialog_, &QDialog::accepted, this, [this]() {
-            if (settingsDialog_) {
-                applyNewConfig(settingsDialog_->config());
-            }
-        });
-    } else {
-        settingsDialog_->loadConfig(config_);
-    }
-
-    settingsDialog_->selectTab(tabIndex);
-    settingsDialog_->setModal(modal);
-    settingsDialog_->show();
-    settingsDialog_->raise();
-    settingsDialog_->activateWindow();
-}
-
-void MainWindow::closeSettingsDialog() {
-    if (settingsDialog_) {
-        settingsDialog_->close();
-    }
-}
-
 bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
     config_ = cfg;
     if (storage_) {
         storage_->setAccountConfig(config_);
         storage_->save();
     }
+    if (settingsPage_) {
+        settingsPage_->loadConfig(config_);
+    }
     updatePresetComboFromConfig();
     dialPad_->setServerContext(config_.registrarHost, config_.registrarPort);
-
-    sourceToggleBtn_->blockSignals(true);
-    sourceToggleBtn_->setChecked(config_.useColorbarSource);
-    sourceToggleBtn_->setText(config_.useColorbarSource ? QStringLiteral("源: 彩条")
-                                                        : QStringLiteral("源: 摄像头"));
-    sourceToggleBtn_->blockSignals(false);
-    videoStage_->setLocalSourceLabel(config_.useColorbarSource
-                                         ? QStringLiteral("本地预览 (Colorbar)")
-                                         : QStringLiteral("本地预览 (Camera)"));
+    refreshVideoSourceLabels();
 
     const bool ok = engine_ ? engine_->applyAccountConfig(config_) : false;
     refreshHeaderBadges();
     if (ok && config_.enableVideo) {
         engine_->togglePreview(true);
         videoStage_->setPreviewActive(true);
+        idlePreviewWidget_->setPreviewEnabled(true);
     }
     return ok;
 }
@@ -1480,7 +2319,6 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
 // ============================================================================
 // Local Loopback JSON-Line Automation Server (--control-port)
 // ============================================================================
-
 void MainWindow::startControlServer(int port) {
     controlServer_ = new QTcpServer(this);
     connect(controlServer_, &QTcpServer::newConnection, this, &MainWindow::onControlNewConnection);
@@ -1546,6 +2384,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("p2pMode")] = config_.p2pMode;
         res[QStringLiteral("localUri")] = engine_ ? engine_->localSipUri() : QString();
         res[QStringLiteral("boundPort")] = engine_ ? engine_->boundUdpPort() : 0;
+        res[QStringLiteral("currentPage")] = currentPage_;
         res[QStringLiteral("currentCallId")] = engine_ ? engine_->currentCallId() : activeCallId_;
         res[QStringLiteral("incomingCallId")] = incomingCallId_;
         res[QStringLiteral("inCall")] = inCall_;
@@ -1561,6 +2400,40 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("lastNatType")] = lastNatResult_.natType;
         res[QStringLiteral("lastNatMapped")] = lastNatResult_.mappedAddress;
         res[QStringLiteral("darkTheme")] = darkTheme_;
+        return res;
+    }
+
+    if (cmd == QStringLiteral("select_page")) {
+        const int idx = obj.value(QStringLiteral("index")).toInt(0);
+        if (idx >= 0 && idx < 5) {
+            selectPage(idx);
+            res[QStringLiteral("ok")] = true;
+            res[QStringLiteral("currentPage")] = currentPage_;
+        } else {
+            res[QStringLiteral("ok")] = false;
+        }
+        return res;
+    }
+
+    // Backward-compatible mapping for older select_tab scripts
+    if (cmd == QStringLiteral("select_tab")) {
+        const int tab = obj.value(QStringLiteral("index")).toInt(0);
+        const int mappedPage = (tab == 0) ? 1 : (tab == 1 ? 2 : 3);
+        selectPage(mappedPage);
+        res[QStringLiteral("ok")] = true;
+        res[QStringLiteral("currentPage")] = currentPage_;
+        return res;
+    }
+
+    if (cmd == QStringLiteral("open_settings")) {
+        selectPage(4);
+        res[QStringLiteral("ok")] = true;
+        return res;
+    }
+
+    if (cmd == QStringLiteral("close_settings")) {
+        selectPage(0);
+        res[QStringLiteral("ok")] = true;
         return res;
     }
 
@@ -1594,6 +2467,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
             nextCfg = AccountConfig::localServerPreset(user, pass, port);
         }
         nextCfg.profileName = config_.profileName;
+        nextCfg.videoSourceMode = config_.videoSourceMode;
         nextCfg.useColorbarSource = config_.useColorbarSource;
         nextCfg.useNullAudio = config_.useNullAudio;
         res[QStringLiteral("ok")] = applyNewConfig(nextCfg);
@@ -1604,6 +2478,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         const QString uri = obj.value(QStringLiteral("uri")).toString();
         const bool video = obj.value(QStringLiteral("video")).toBool(true);
         dialPad_->setTargetUri(uri);
+        idleUriEdit_->setText(uri);
         onStartCall(uri, video);
         res[QStringLiteral("ok")] = (activeCallId_ >= 0);
         res[QStringLiteral("callId")] = activeCallId_;
@@ -1617,6 +2492,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
             res[QStringLiteral("ok")] = true;
         } else if (engine_ && engine_->currentCallId() >= 0) {
             engine_->answerCall(engine_->currentCallId(), video);
+            callStageStack_->setCurrentIndex(1);
             res[QStringLiteral("ok")] = true;
         } else {
             res[QStringLiteral("ok")] = false;
@@ -1673,7 +2549,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
             videoStage_->setRecording(ok);
             recordBtn_->blockSignals(true);
             recordBtn_->setChecked(ok);
-            recordBtn_->setText(ok ? QStringLiteral("■ 停止录音") : QStringLiteral("● 录音 WAV"));
+            recordBtn_->setText(ok ? QStringLiteral("停止录音") : QStringLiteral("录音"));
             recordBtn_->blockSignals(false);
             res[QStringLiteral("ok")] = ok;
             res[QStringLiteral("path")] = targetPath;
@@ -1682,7 +2558,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
             videoStage_->setRecording(false);
             recordBtn_->blockSignals(true);
             recordBtn_->setChecked(false);
-            recordBtn_->setText(QStringLiteral("● 录音 WAV"));
+            recordBtn_->setText(QStringLiteral("录音"));
             recordBtn_->blockSignals(false);
             res[QStringLiteral("ok")] = true;
         }
@@ -1690,8 +2566,8 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
     }
 
     if (cmd == QStringLiteral("nat_probe")) {
-        if (settingsDialog_) {
-            settingsDialog_->triggerNatProbe();
+        if (settingsPage_) {
+            settingsPage_->triggerNatProbe();
         } else if (engine_) {
             engine_->runNatDetection();
         }
@@ -1699,33 +2575,9 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         return res;
     }
 
-    if (cmd == QStringLiteral("select_tab")) {
-        const int index = obj.value(QStringLiteral("index")).toInt(0);
-        if (rightTabs_ && index >= 0 && index < rightTabs_->count()) {
-            rightTabs_->setCurrentIndex(index);
-            res[QStringLiteral("ok")] = true;
-        } else {
-            res[QStringLiteral("ok")] = false;
-        }
-        return res;
-    }
-
     if (cmd == QStringLiteral("theme")) {
-        const bool dark = obj.value(QStringLiteral("dark")).toBool(true);
+        const bool dark = obj.value(QStringLiteral("dark")).toBool(false);
         applyTheme(dark);
-        res[QStringLiteral("ok")] = true;
-        return res;
-    }
-
-    if (cmd == QStringLiteral("open_settings")) {
-        const int tab = obj.value(QStringLiteral("tab")).toInt(0);
-        openSettingsDialog(tab, false);
-        res[QStringLiteral("ok")] = true;
-        return res;
-    }
-
-    if (cmd == QStringLiteral("close_settings")) {
-        closeSettingsDialog();
         res[QStringLiteral("ok")] = true;
         return res;
     }
@@ -1733,19 +2585,19 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
     if (cmd == QStringLiteral("screenshot")) {
         const QString path = obj.value(QStringLiteral("path")).toString();
         const QString target = obj.value(QStringLiteral("target")).toString(QStringLiteral("main"));
-        QWidget* widget = (target == QStringLiteral("settings") && settingsDialog_)
-                              ? static_cast<QWidget*>(settingsDialog_.data())
-                              : static_cast<QWidget*>(this);
-        if (path.isEmpty() || !widget) {
+        if (target == QStringLiteral("settings")) {
+            selectPage(4);
+        }
+        if (path.isEmpty()) {
             res[QStringLiteral("ok")] = false;
-            res[QStringLiteral("error")] = QStringLiteral("invalid_path_or_target");
+            res[QStringLiteral("error")] = QStringLiteral("invalid_path");
             return res;
         }
         QFileInfo fi(path);
         QDir().mkpath(fi.absolutePath());
-        widget->repaint();
+        repaint();
         QApplication::processEvents();
-        const QPixmap pm = widget->grab();
+        const QPixmap pm = grab();
         const bool saved = pm.save(path, "PNG");
         res[QStringLiteral("ok")] = saved;
         res[QStringLiteral("path")] = path;

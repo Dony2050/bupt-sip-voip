@@ -5,6 +5,8 @@
 #include <QDateTime>
 #include <QFile>
 #include <QFileDialog>
+#include <QFontDatabase>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QHeaderView>
 #include <QMessageBox>
@@ -20,28 +22,28 @@ namespace bupt {
 class SipSdpSyntaxHighlighter : public QSyntaxHighlighter {
 public:
     explicit SipSdpSyntaxHighlighter(QTextDocument* parent) : QSyntaxHighlighter(parent) {
-        updatePalette(true);
+        updatePalette(false);
     }
 
     void updatePalette(bool dark) {
-        startLineFmt_.setForeground(dark ? QColor(56, 189, 248) : QColor(2, 132, 199));
+        startLineFmt_.setForeground(dark ? QColor(96, 165, 250) : QColor(27, 75, 156));
         startLineFmt_.setFontWeight(QFont::Bold);
 
         statusOkFmt_.setForeground(dark ? QColor(52, 211, 153) : QColor(5, 150, 105));
         statusOkFmt_.setFontWeight(QFont::Bold);
 
-        statusWarnFmt_.setForeground(dark ? QColor(251, 191, 36) : QColor(217, 119, 6));
+        statusWarnFmt_.setForeground(dark ? QColor(251, 191, 36) : QColor(180, 83, 9));
         statusWarnFmt_.setFontWeight(QFont::Bold);
 
-        headerNameFmt_.setForeground(dark ? QColor(147, 197, 253) : QColor(37, 99, 235));
+        headerNameFmt_.setForeground(dark ? QColor(147, 197, 253) : QColor(30, 64, 175));
         headerNameFmt_.setFontWeight(QFont::Bold);
 
-        uriFmt_.setForeground(dark ? QColor(45, 212, 191) : QColor(13, 148, 136));
+        uriFmt_.setForeground(dark ? QColor(45, 212, 191) : QColor(15, 118, 110));
 
-        sdpKeyFmt_.setForeground(dark ? QColor(192, 132, 252) : QColor(124, 58, 237));
+        sdpKeyFmt_.setForeground(dark ? QColor(192, 132, 252) : QColor(109, 40, 217));
         sdpKeyFmt_.setFontWeight(QFont::Bold);
 
-        sdpMediaFmt_.setForeground(dark ? QColor(52, 211, 153) : QColor(5, 150, 105));
+        sdpMediaFmt_.setForeground(dark ? QColor(52, 211, 153) : QColor(4, 120, 87));
         sdpMediaFmt_.setFontWeight(QFont::Bold);
 
         sdpIceFmt_.setForeground(dark ? QColor(251, 191, 36) : QColor(180, 83, 9));
@@ -54,8 +56,6 @@ protected:
         if (text.isEmpty()) {
             return;
         }
-
-        // SIP Status line: SIP/2.0 200 OK
         if (text.startsWith(QStringLiteral("SIP/2.0 "))) {
             const bool is4xxPlus = text.size() > 8 && (text[8] == QLatin1Char('4') ||
                                                       text[8] == QLatin1Char('5') ||
@@ -65,7 +65,6 @@ protected:
             return;
         }
 
-        // SIP Request line: INVITE sip:... SIP/2.0
         static const QRegularExpression kReqLineRe(
             QStringLiteral("^(INVITE|REGISTER|ACK|BYE|CANCEL|OPTIONS|MESSAGE|INFO|UPDATE|REFER|SUBSCRIBE|NOTIFY|PRACK)\\s+.*SIP/2\\.0$"));
         if (kReqLineRe.match(text).hasMatch()) {
@@ -73,10 +72,8 @@ protected:
             return;
         }
 
-        // SDP lines: single lowercase letter followed by '='
         static const QRegularExpression kSdpLineRe(QStringLiteral("^([a-z])=(.*)$"));
-        const auto sdpMatch = kSdpLineRe.match(text);
-        if (sdpMatch.hasMatch()) {
+        if (kSdpLineRe.match(text).hasMatch()) {
             setFormat(0, 2, sdpKeyFmt_);
             if (text.startsWith(QStringLiteral("m=")) || text.startsWith(QStringLiteral("c="))) {
                 setFormat(2, text.size() - 2, sdpMediaFmt_);
@@ -90,13 +87,11 @@ protected:
             return;
         }
 
-        // Standard SIP Header: Name: value
         const int colon = text.indexOf(QLatin1Char(':'));
         if (colon > 0 && colon < 36) {
             setFormat(0, colon + 1, headerNameFmt_);
         }
 
-        // Highlight sip:/sips: URIs inside headers
         static const QRegularExpression kUriRe(QStringLiteral("sips?:[^\\s>;\"']+"));
         auto it = kUriRe.globalMatch(text);
         while (it.hasNext()) {
@@ -122,115 +117,122 @@ bool hasRealSdpBody(const SipPacketRecord& rec) {
            rec.rawMessage.contains(QStringLiteral("\r\nv=0"));
 }
 
+// Restrained Wireshark-inspired subtle row tint palette (crisp in both Light and Dark)
 QPair<QColor, QColor> colorForPacket(const SipPacketRecord& rec, bool dark) {
     const QString m = rec.methodOrStatus.toUpper();
     if (m.startsWith(QStringLiteral("INVITE")) || m.startsWith(QStringLiteral("ACK")) ||
         m.startsWith(QStringLiteral("BYE")) || m.startsWith(QStringLiteral("CANCEL")) ||
         m.startsWith(QStringLiteral("UPDATE"))) {
-        return dark ? qMakePair(QColor(147, 197, 253), QColor(30, 58, 138, 65))
-                    : qMakePair(QColor(29, 78, 216), QColor(219, 234, 254));
+        return dark ? qMakePair(QColor(147, 197, 253), QColor(30, 58, 138, 45))
+                    : qMakePair(QColor(27, 75, 156), QColor(239, 246, 255));
     }
     if (m.startsWith(QStringLiteral("200")) || m.startsWith(QStringLiteral("202"))) {
-        return dark ? qMakePair(QColor(52, 211, 153), QColor(6, 78, 59, 65))
-                    : qMakePair(QColor(4, 120, 87), QColor(209, 250, 229));
+        return dark ? qMakePair(QColor(52, 211, 153), QColor(6, 78, 59, 45))
+                    : qMakePair(QColor(6, 95, 70), QColor(236, 253, 245));
     }
     if (m.startsWith(QStringLiteral("100")) || m.startsWith(QStringLiteral("180")) ||
         m.startsWith(QStringLiteral("183"))) {
-        return dark ? qMakePair(QColor(56, 189, 248), QColor(12, 74, 110, 55))
-                    : qMakePair(QColor(3, 105, 161), QColor(224, 242, 254));
+        return dark ? qMakePair(QColor(125, 211, 252), QColor(12, 74, 110, 38))
+                    : qMakePair(QColor(3, 105, 161), QColor(240, 249, 255));
     }
     if (m.startsWith(QStringLiteral("401")) || m.startsWith(QStringLiteral("407"))) {
-        return dark ? qMakePair(QColor(251, 191, 36), QColor(120, 53, 15, 70))
-                    : qMakePair(QColor(180, 83, 9), QColor(254, 243, 199));
+        return dark ? qMakePair(QColor(251, 191, 36), QColor(120, 53, 15, 50))
+                    : qMakePair(QColor(146, 64, 14), QColor(255, 251, 235));
     }
     if (m.startsWith(QChar('4')) || m.startsWith(QChar('5')) || m.startsWith(QChar('6'))) {
-        return dark ? qMakePair(QColor(248, 113, 113), QColor(127, 29, 29, 75))
-                    : qMakePair(QColor(185, 28, 28), QColor(254, 226, 226));
+        return dark ? qMakePair(QColor(248, 113, 113), QColor(127, 29, 29, 50))
+                    : qMakePair(QColor(153, 27, 27), QColor(254, 242, 242));
     }
     if (m.startsWith(QStringLiteral("MESSAGE"))) {
-        return dark ? qMakePair(QColor(192, 132, 252), QColor(88, 28, 135, 65))
-                    : qMakePair(QColor(109, 40, 217), QColor(243, 232, 255));
+        return dark ? qMakePair(QColor(196, 181, 253), QColor(76, 29, 149, 45))
+                    : qMakePair(QColor(91, 33, 182), QColor(245, 243, 255));
     }
     if (m.startsWith(QStringLiteral("REGISTER"))) {
-        return dark ? qMakePair(QColor(45, 212, 191), QColor(19, 78, 74, 55))
-                    : qMakePair(QColor(15, 118, 110), QColor(204, 251, 241));
+        return dark ? qMakePair(QColor(94, 234, 212), QColor(19, 78, 74, 40))
+                    : qMakePair(QColor(15, 118, 110), QColor(240, 253, 250));
     }
     if (m.startsWith(QStringLiteral("OPTIONS"))) {
-        return dark ? qMakePair(QColor(148, 163, 184), QColor(30, 41, 59, 40))
-                    : qMakePair(QColor(100, 116, 139), QColor(241, 245, 249));
+        return dark ? qMakePair(QColor(148, 163, 184), QColor(30, 41, 59, 30))
+                    : qMakePair(QColor(107, 114, 128), QColor(249, 250, 251));
     }
     return dark ? qMakePair(QColor(226, 232, 240), QColor(15, 23, 42, 0))
-                : qMakePair(QColor(30, 41, 59), QColor(255, 255, 255, 0));
+                : qMakePair(QColor(17, 24, 39), QColor(255, 255, 255, 0));
 }
 }  // namespace
 
 SipInspectorWidget::SipInspectorWidget(QWidget* parent) : QWidget(parent) {
     auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(6, 8, 6, 6);
-    root->setSpacing(6);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(0);
 
-    // Filter Toolbar Row 1
+    auto* card = new QFrame(this);
+    card->setProperty("card", true);
+    auto* cardLayout = new QVBoxLayout(card);
+    cardLayout->setContentsMargins(14, 12, 14, 12);
+    cardLayout->setSpacing(10);
+
+    // Unified clean top toolbar
     auto* topBar = new QHBoxLayout();
-    topBar->setSpacing(6);
+    topBar->setSpacing(10);
 
-    filterEdit_ = new QLineEdit(this);
+    auto* titleLbl = new QLabel(QStringLiteral("SIP / SDP 实时信令抓包"), card);
+    titleLbl->setProperty("role", "sectionTitle");
+
+    filterEdit_ = new QLineEdit(card);
     filterEdit_->setProperty("mono", true);
-    filterEdit_->setPlaceholderText(QStringLiteral("过滤: INVITE / REGISTER / 200 / MESSAGE ..."));
+    filterEdit_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    filterEdit_->setFixedHeight(32);
+    filterEdit_->setPlaceholderText(QStringLiteral("按方法/状态码/摘要过滤 (INVITE, REGISTER, 200, MESSAGE)..."));
     filterEdit_->setClearButtonEnabled(true);
     connect(filterEdit_, &QLineEdit::textChanged, this, [this]() { rebuildTable(); });
 
-    topBar->addWidget(filterEdit_, 1);
-    root->addLayout(topBar);
-
-    // Toolbar Row 2
-    auto* toolBar = new QHBoxLayout();
-    toolBar->setSpacing(6);
-
-    sdpOnlyCheck_ = new QCheckBox(QStringLiteral("仅显示含 SDP"), this);
+    sdpOnlyCheck_ = new QCheckBox(QStringLiteral("仅显示含 SDP"), card);
     connect(sdpOnlyCheck_, &QCheckBox::toggled, this, [this]() { rebuildTable(); });
 
-    countLabel_ = new QLabel(QStringLiteral("0 条"), this);
+    countLabel_ = new QLabel(QStringLiteral("0 条信令"), card);
     countLabel_->setProperty("pill", "info");
     countLabel_->setProperty("mono", true);
 
-    clearBtn_ = new QPushButton(QStringLiteral("清空"), this);
+    clearBtn_ = new QPushButton(QStringLiteral("清空"), card);
     clearBtn_->setProperty("btnRole", "ghost");
     connect(clearBtn_, &QPushButton::clicked, this, &SipInspectorWidget::clear);
 
-    exportBtn_ = new QPushButton(QStringLiteral("导出日志"), this);
+    exportBtn_ = new QPushButton(QStringLiteral("导出日志"), card);
     exportBtn_->setProperty("btnRole", "ghost");
     connect(exportBtn_, &QPushButton::clicked, this, &SipInspectorWidget::exportLogs);
 
-    toolBar->addWidget(sdpOnlyCheck_);
-    toolBar->addStretch(1);
-    toolBar->addWidget(countLabel_);
-    toolBar->addWidget(clearBtn_);
-    toolBar->addWidget(exportBtn_);
-    root->addLayout(toolBar);
+    topBar->addWidget(titleLbl);
+    topBar->addWidget(filterEdit_, 1);
+    topBar->addWidget(sdpOnlyCheck_);
+    topBar->addWidget(countLabel_);
+    topBar->addWidget(clearBtn_);
+    topBar->addWidget(exportBtn_);
+    cardLayout->addLayout(topBar);
 
-    // Splitter: Packet Table (top) + Raw SIP/SDP Viewer (bottom)
-    auto* splitter = new QSplitter(Qt::Vertical, this);
+    // Wide horizontal split: Left (54%) Packet Table | Right (46%) Raw SIP/SDP Inspector
+    auto* splitter = new QSplitter(Qt::Horizontal, card);
     splitter->setChildrenCollapsible(false);
+    splitter->setHandleWidth(10);
 
     packetTable_ = new QTableWidget(0, 6, splitter);
     packetTable_->setHorizontalHeaderLabels({
-        QStringLiteral("序号"),
+        QStringLiteral("#"),
         QStringLiteral("时间"),
         QStringLiteral("方向"),
         QStringLiteral("协议"),
-        QStringLiteral("方法/状态"),
+        QStringLiteral("方法 / 状态"),
         QStringLiteral("摘要"),
     });
     packetTable_->setSelectionBehavior(QAbstractItemView::SelectRows);
     packetTable_->setSelectionMode(QAbstractItemView::SingleSelection);
     packetTable_->setEditTriggers(QAbstractItemView::NoEditTriggers);
     packetTable_->verticalHeader()->setVisible(false);
-    packetTable_->verticalHeader()->setDefaultSectionSize(24);
+    packetTable_->verticalHeader()->setDefaultSectionSize(26);
     packetTable_->setShowGrid(false);
     packetTable_->setWordWrap(false);
 
     auto* hdr = packetTable_->horizontalHeader();
-    hdr->setMinimumSectionSize(24);
+    hdr->setMinimumSectionSize(30);
     hdr->setSectionResizeMode(0, QHeaderView::ResizeToContents);
     hdr->setSectionResizeMode(1, QHeaderView::ResizeToContents);
     hdr->setSectionResizeMode(2, QHeaderView::ResizeToContents);
@@ -250,18 +252,18 @@ SipInspectorWidget::SipInspectorWidget(QWidget* parent) : QWidget(parent) {
                 showPacketDetails(idItem->data(Qt::UserRole).toInt());
             });
 
-    // Bottom detail panel
+    // Right raw SIP/SDP detail viewer
     auto* detailWrap = new QWidget(splitter);
     auto* detailLayout = new QVBoxLayout(detailWrap);
-    detailLayout->setContentsMargins(0, 4, 0, 0);
-    detailLayout->setSpacing(4);
+    detailLayout->setContentsMargins(0, 0, 0, 0);
+    detailLayout->setSpacing(6);
 
     auto* detailHeader = new QHBoxLayout();
-    detailMetaLabel_ = new QLabel(QStringLiteral("点击上方信令行查看完整 SIP Headers + SDP 载荷"), detailWrap);
+    detailMetaLabel_ = new QLabel(QStringLiteral("点击左侧信令查看完整 SIP 头部与 SDP 载荷"), detailWrap);
     detailMetaLabel_->setProperty("role", "caption");
     detailMetaLabel_->setProperty("mono", true);
 
-    copyBtn_ = new QPushButton(QStringLiteral("复制报文"), detailWrap);
+    copyBtn_ = new QPushButton(QStringLiteral("复制原文"), detailWrap);
     copyBtn_->setProperty("btnRole", "ghost");
     connect(copyBtn_, &QPushButton::clicked, this, &SipInspectorWidget::copySelectedRaw);
 
@@ -270,29 +272,31 @@ SipInspectorWidget::SipInspectorWidget(QWidget* parent) : QWidget(parent) {
     detailLayout->addLayout(detailHeader);
 
     detailText_ = new QPlainTextEdit(detailWrap);
+    detailText_->setObjectName(QStringLiteral("RawSipText"));
     detailText_->setReadOnly(true);
     detailText_->setProperty("mono", true);
     detailText_->setLineWrapMode(QPlainTextEdit::NoWrap);
-    QFont mf(QStringLiteral("Menlo"));
-    mf.setStyleHint(QFont::Monospace);
+    QFont mf = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     mf.setPointSize(11);
     detailText_->setFont(mf);
-    detailText_->setPlaceholderText(QStringLiteral("实时捕获的原始 SIP / SDP 信令报文将在此高亮展示..."));
+    detailText_->setPlaceholderText(QStringLiteral("原始 SIP Headers + SDP Body 报文将在此实时语法高亮显示..."));
 
     highlighter_ = new SipSdpSyntaxHighlighter(detailText_->document());
     detailLayout->addWidget(detailText_, 1);
 
     splitter->addWidget(packetTable_);
     splitter->addWidget(detailWrap);
-    splitter->setStretchFactor(0, 5);
-    splitter->setStretchFactor(1, 5);
-    root->addWidget(splitter, 1);
+    splitter->setStretchFactor(0, 54);
+    splitter->setStretchFactor(1, 46);
+    cardLayout->addWidget(splitter, 1);
+
+    root->addWidget(card);
 }
 
 void SipInspectorWidget::appendPacket(const bupt::SipPacketRecord& record) {
     const int storageIdx = packets_.size();
     packets_.push_back(record);
-    countLabel_->setText(QStringLiteral("%1 条").arg(packets_.size()));
+    countLabel_->setText(QStringLiteral("%1 条信令").arg(packets_.size()));
 
     if (matchesFilter(record)) {
         auto* sb = packetTable_->verticalScrollBar();
@@ -321,8 +325,8 @@ void SipInspectorWidget::clear() {
     selectedStorageIndex_ = -1;
     packetTable_->setRowCount(0);
     detailText_->clear();
-    detailMetaLabel_->setText(QStringLiteral("已清空 · 等待新的 SIP / SDP 信令报文"));
-    countLabel_->setText(QStringLiteral("0 条"));
+    detailMetaLabel_->setText(QStringLiteral("已清空 · 等待新的 SIP / SDP 报文"));
+    countLabel_->setText(QStringLiteral("0 条信令"));
 }
 
 void SipInspectorWidget::setDarkTheme(bool dark) {
@@ -357,21 +361,19 @@ void SipInspectorWidget::addRowForPacket(const bupt::SipPacketRecord& record, in
     const bool realSdp = hasRealSdpBody(record);
     const QString methodDisplay =
         realSdp ? (record.methodOrStatus + QStringLiteral(" [SDP]")) : record.methodOrStatus;
-    const QString dirDisplay = record.outgoing ? QStringLiteral("TX→") : QStringLiteral("RX←");
-    const QString shortTime = record.timestamp.size() >= 8 ? record.timestamp.left(8) : record.timestamp;
+    const QString dirDisplay = record.outgoing ? QStringLiteral("TX →") : QStringLiteral("RX ←");
 
     const QStringList cols = {
         QString::number(record.id > 0 ? record.id : (storageIndex + 1)),
-        shortTime,
+        record.timestamp,
         dirDisplay,
         record.protocol.isEmpty() ? QStringLiteral("UDP") : record.protocol,
         methodDisplay,
         record.summary,
     };
 
-    QFont mono(QStringLiteral("Menlo"));
-    mono.setStyleHint(QFont::Monospace);
-    mono.setPointSize(10);
+    QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    mono.setPointSize(11);
 
     for (int c = 0; c < cols.size(); ++c) {
         auto* item = new QTableWidgetItem(cols[c]);
@@ -414,11 +416,11 @@ void SipInspectorWidget::showPacketDetails(int storageIndex) {
     }
     selectedStorageIndex_ = storageIndex;
     const auto& rec = packets_[storageIndex];
-    const QString dir = rec.outgoing ? QStringLiteral("TX 发送") : QStringLiteral("RX 接收");
+    const QString dir = rec.outgoing ? QStringLiteral("TX") : QStringLiteral("RX");
     const QString endpoints = (!rec.srcAddr.isEmpty() || !rec.dstAddr.isEmpty())
                                   ? QStringLiteral("%1 → %2").arg(rec.srcAddr, rec.dstAddr)
                                   : QStringLiteral("SIP Transport");
-    detailMetaLabel_->setText(QStringLiteral("#%1 [%2 %3] %4  |  %5")
+    detailMetaLabel_->setText(QStringLiteral("#%1 [%2 %3] %4 · %5")
                                   .arg(rec.id > 0 ? rec.id : (storageIndex + 1))
                                   .arg(dir, rec.protocol, endpoints, rec.methodOrStatus));
     detailText_->setPlainText(rec.rawMessage);

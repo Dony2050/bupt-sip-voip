@@ -1,7 +1,7 @@
 #pragma once
 
-#include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QPushButton>
 #include <QTimer>
 #include <QWidget>
@@ -32,7 +32,7 @@ private:
     void handleBackspace();
     void appendDigitToTarget(const QString& digit);
 
-    QComboBox* uriCombo_ = nullptr;
+    QLineEdit* uriEdit_ = nullptr;
     QPushButton* backspaceBtn_ = nullptr;
     QPushButton* chipExt3002_ = nullptr;
     QPushButton* chipIvr_ = nullptr;

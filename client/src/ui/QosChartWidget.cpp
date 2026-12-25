@@ -1,11 +1,11 @@
 #include "QosChartWidget.h"
 
+#include <QFontDatabase>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QPainter>
 #include <QPainterPath>
-#include <QStyle>
 #include <QVBoxLayout>
 #include <algorithm>
 #include <cmath>
@@ -15,26 +15,37 @@ namespace bupt {
 namespace {
 constexpr int kMaxSamples = 90;
 
-QFrame* makeKpiCard(const QString& title, QLabel** valueOut, QWidget* parent) {
+QFrame* makeMetricTile(const QString& title,
+                       QLabel** valueOut,
+                       QLabel** subOut,
+                       QWidget* parent) {
     auto* card = new QFrame(parent);
     card->setProperty("card", true);
     auto* layout = new QVBoxLayout(card);
-    layout->setContentsMargins(10, 7, 10, 7);
-    layout->setSpacing(2);
+    layout->setContentsMargins(14, 10, 14, 10);
+    layout->setSpacing(3);
 
     auto* lbl = new QLabel(title, card);
     lbl->setProperty("role", "caption");
 
     auto* val = new QLabel(QStringLiteral("--"), card);
     val->setProperty("mono", true);
-    QFont vf = val->font();
-    vf.setPointSize(13);
+    QFont vf = QFontDatabase::systemFont(QFontDatabase::FixedFont);
+    vf.setPointSize(16);
     vf.setBold(true);
     val->setFont(vf);
 
+    auto* sub = new QLabel(QStringLiteral("等待媒体流"), card);
+    sub->setProperty("role", "caption");
+    sub->setWordWrap(false);
+
     layout->addWidget(lbl);
     layout->addWidget(val);
+    layout->addWidget(sub);
+    layout->addStretch(1);
+
     *valueOut = val;
+    *subOut = sub;
     return card;
 }
 }  // namespace
@@ -43,7 +54,7 @@ class QosPlotCanvas : public QWidget {
 public:
     explicit QosPlotCanvas(QWidget* parent = nullptr) : QWidget(parent) {
         setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Expanding);
-        setMinimumHeight(260);
+        setMinimumHeight(200);
     }
 
     void setData(const QVector<QosSnapshot>* data) {
@@ -62,14 +73,14 @@ protected:
         p.setRenderHint(QPainter::Antialiasing, true);
         p.setRenderHint(QPainter::TextAntialiasing, true);
 
-        const QRectF full = rect().adjusted(2, 2, -2, -2);
-        const qreal gap = 12.0;
-        const qreal plotH = (full.height() - gap) / 2.0;
-        const QRectF topRect(full.left(), full.top(), full.width(), plotH);
-        const QRectF botRect(full.left(), full.top() + plotH + gap, full.width(), plotH);
+        const QRectF full = QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5);
+        const qreal gap = 14.0;
+        const qreal halfW = (full.width() - gap) / 2.0;
+        const QRectF leftRect(full.left(), full.top(), halfW, full.height());
+        const QRectF rightRect(full.left() + halfW + gap, full.top(), halfW, full.height());
 
-        drawNetworkPlot(p, topRect);
-        drawBitratePlot(p, botRect);
+        drawNetworkPlot(p, leftRect);
+        drawBitratePlot(p, rightRect);
     }
 
 private:
@@ -77,41 +88,39 @@ private:
                        const QRectF& box,
                        const QString& title,
                        const QVector<QPair<QString, QColor>>& legend) {
-        const QColor bg = dark_ ? QColor(15, 23, 42) : QColor(248, 250, 252);
-        const QColor border = dark_ ? QColor(51, 65, 85) : QColor(203, 213, 225);
-        const QColor titleCol = dark_ ? QColor(226, 232, 240) : QColor(15, 23, 42);
+        const QColor bg = dark_ ? QColor(22, 32, 51) : QColor(255, 255, 255);
+        const QColor border = dark_ ? QColor(36, 50, 71) : QColor(229, 231, 235);
+        const QColor titleCol = dark_ ? QColor(241, 245, 249) : QColor(17, 24, 39);
 
         p.setBrush(bg);
         p.setPen(QPen(border, 1.0));
         p.drawRoundedRect(box, 10.0, 10.0);
 
         QFont tf = font();
-        tf.setPointSize(11);
+        tf.setPointSize(12);
         tf.setBold(true);
         p.setFont(tf);
         p.setPen(titleCol);
-        p.drawText(QRectF(box.left() + 12, box.top() + 5, box.width() - 24, 17),
+        p.drawText(QRectF(box.left() + 14, box.top() + 9, box.width() - 28, 18),
                    Qt::AlignVCenter | Qt::AlignLeft,
                    title);
 
-        // Legend cleanly placed on a dedicated sub-header row (zero overlap at any width)
+        // Clean horizontal legend on dedicated row 2 (zero overlap!)
         QFont lf = font();
-        lf.setPointSize(9);
+        lf.setPointSize(10);
         p.setFont(lf);
         const QFontMetrics lfm(lf);
-        qreal x = box.right() - 10.0;
-        for (int i = legend.size() - 1; i >= 0; --i) {
-            const QString& label = legend[i].first;
-            const QColor& col = legend[i].second;
-            const int tw = lfm.horizontalAdvance(label);
-            x -= tw;
-            p.setPen(dark_ ? QColor(203, 213, 225) : QColor(51, 65, 85));
-            p.drawText(QRectF(x, box.top() + 21, tw + 2, 14), Qt::AlignVCenter | Qt::AlignLeft, label);
-            x -= 12.0;
+        qreal x = box.left() + 14.0;
+        const qreal ly = box.top() + 30.0;
+        for (const auto& item : legend) {
             p.setPen(Qt::NoPen);
-            p.setBrush(col);
-            p.drawRoundedRect(QRectF(x, box.top() + 26, 9, 4), 2.0, 2.0);
-            x -= 8.0;
+            p.setBrush(item.second);
+            p.drawRoundedRect(QRectF(x, ly + 5.0, 10.0, 4.0), 2.0, 2.0);
+            x += 14.0;
+            const int tw = lfm.horizontalAdvance(item.first);
+            p.setPen(dark_ ? QColor(148, 163, 184) : QColor(75, 85, 99));
+            p.drawText(QRectF(x, ly, tw + 4, 15), Qt::AlignVCenter | Qt::AlignLeft, item.first);
+            x += tw + 14.0;
         }
     }
 
@@ -121,10 +130,11 @@ private:
                           const QString& unit,
                           bool rightPercentAxis = false,
                           double maxRightPct = 10.0) {
-        const QColor gridCol = dark_ ? QColor(30, 41, 59) : QColor(226, 232, 240);
-        const QColor tickCol = dark_ ? QColor(148, 163, 184) : QColor(100, 116, 139);
+        const QColor gridCol = dark_ ? QColor(36, 50, 71) : QColor(241, 245, 249);
+        const QColor axisCol = dark_ ? QColor(51, 65, 85) : QColor(229, 231, 235);
+        const QColor tickCol = dark_ ? QColor(148, 163, 184) : QColor(107, 114, 128);
 
-        QFont mono(QStringLiteral("Menlo"));
+        QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
         mono.setPointSize(9);
         p.setFont(mono);
 
@@ -133,7 +143,7 @@ private:
             const qreal frac = qreal(i) / kLines;
             const qreal y = plotArea.bottom() - frac * plotArea.height();
 
-            p.setPen(QPen(gridCol, 1.0, i == 0 ? Qt::SolidLine : Qt::DashLine));
+            p.setPen(QPen(i == 0 ? axisCol : gridCol, 1.0, i == 0 ? Qt::SolidLine : Qt::DashLine));
             p.drawLine(QPointF(plotArea.left(), y), QPointF(plotArea.right(), y));
 
             const double val = maxVal * frac;
@@ -144,13 +154,13 @@ private:
                 txt += unit;
             }
             p.setPen(tickCol);
-            p.drawText(QRectF(plotArea.left() - 44, y - 7, 40, 14), Qt::AlignRight | Qt::AlignVCenter, txt);
+            p.drawText(QRectF(plotArea.left() - 46, y - 7, 42, 14), Qt::AlignRight | Qt::AlignVCenter, txt);
 
             if (rightPercentAxis) {
                 const double pVal = maxRightPct * frac;
                 const QString pTxt = QStringLiteral("%1%").arg(pVal, 0, 'f', 0);
-                p.setPen(QColor(248, 113, 113, 180));
-                p.drawText(QRectF(plotArea.right() + 4, y - 7, 30, 14), Qt::AlignLeft | Qt::AlignVCenter, pTxt);
+                p.setPen(QColor(220, 38, 38, 180));
+                p.drawText(QRectF(plotArea.right() + 5, y - 7, 30, 14), Qt::AlignLeft | Qt::AlignVCenter, pTxt);
             }
         }
     }
@@ -192,8 +202,8 @@ private:
             areaPath.closeSubpath();
 
             QLinearGradient grad(plotArea.topLeft(), plotArea.bottomLeft());
-            grad.setColorAt(0.0, QColor(color.red(), color.green(), color.blue(), dark_ ? 64 : 46));
-            grad.setColorAt(1.0, QColor(color.red(), color.green(), color.blue(), 4));
+            grad.setColorAt(0.0, QColor(color.red(), color.green(), color.blue(), dark_ ? 48 : 34));
+            grad.setColorAt(1.0, QColor(color.red(), color.green(), color.blue(), 2));
             p.setPen(Qt::NoPen);
             p.setBrush(grad);
             p.drawPath(areaPath);
@@ -203,31 +213,33 @@ private:
         p.setPen(QPen(color, 2.0, style, Qt::RoundCap, Qt::RoundJoin));
         p.drawPath(linePath);
 
-        // Live endpoint dot
-        const QPointF lastPt = pointAt(n - 1);
         p.setPen(Qt::NoPen);
         p.setBrush(color);
-        p.drawEllipse(lastPt, 3.0, 3.0);
+        p.drawEllipse(pointAt(n - 1), 3.0, 3.0);
     }
 
     void drawEmptyHint(QPainter& p, const QRectF& plotArea, const QString& text) {
         QFont f = font();
         f.setPointSize(11);
         p.setFont(f);
-        p.setPen(dark_ ? QColor(100, 116, 139) : QColor(148, 163, 184));
+        p.setPen(dark_ ? QColor(100, 116, 139) : QColor(156, 163, 175));
         p.drawText(plotArea, Qt::AlignCenter, text);
     }
 
     void drawNetworkPlot(QPainter& p, const QRectF& box) {
+        const QColor cRtt = dark_ ? QColor(59, 130, 246) : QColor(27, 75, 156);
+        const QColor cJit = QColor(217, 119, 6);
+        const QColor cLoss = QColor(220, 38, 38);
+
         drawPlotFrame(p,
                       box,
-                      QStringLiteral("网络时延 RTT · 抖动 · 丢包"),
-                      {{QStringLiteral("RTT"), QColor(56, 189, 248)},
-                       {QStringLiteral("Jitter"), QColor(245, 158, 11)},
-                       {QStringLiteral("丢包%"), QColor(239, 68, 68)}});
+                      QStringLiteral("网络时延 RTT · 抖动 · 丢包率"),
+                      {{QStringLiteral("RTT (ms)"), cRtt},
+                       {QStringLiteral("Jitter (ms)"), cJit},
+                       {QStringLiteral("丢包 (%)"), cLoss}});
 
-        const QRectF area = box.adjusted(48, 40, -34, -12);
-        double maxMs = 40.0;
+        const QRectF area = box.adjusted(50, 52, -36, -14);
+        double maxMs = 20.0;
         double maxLoss = 10.0;
 
         QVector<double> rttVals, jitterVals, lossVals;
@@ -243,31 +255,36 @@ private:
                 maxLoss = std::max(maxLoss, s.lossPercent * 1.25);
             }
         }
-        maxMs = std::ceil(maxMs / 20.0) * 20.0;
+        maxMs = std::ceil(maxMs / 10.0) * 10.0;
         maxLoss = std::ceil(maxLoss / 5.0) * 5.0;
 
         drawGridAndTicks(p, area, maxMs, QStringLiteral("ms"), true, maxLoss);
 
         if (!data_ || data_->isEmpty()) {
-            drawEmptyHint(p, area, QStringLiteral("通话建立后将每 500ms 实时绘制 RTCP 时延 / 抖动 / 丢包曲线"));
+            drawEmptyHint(p, area, QStringLiteral("通话建立后将每 500ms 采集 RTCP 时延 / 抖动"));
             return;
         }
 
-        drawSeries(p, area, rttVals, maxMs, QColor(56, 189, 248), true);
-        drawSeries(p, area, jitterVals, maxMs, QColor(245, 158, 11), false);
-        drawSeries(p, area, lossVals, maxLoss, QColor(239, 68, 68), false, Qt::DashLine);
+        drawSeries(p, area, rttVals, maxMs, cRtt, true);
+        drawSeries(p, area, jitterVals, maxMs, cJit, false);
+        drawSeries(p, area, lossVals, maxLoss, cLoss, false, Qt::DashLine);
     }
 
     void drawBitratePlot(QPainter& p, const QRectF& box) {
+        const QColor cVtx = dark_ ? QColor(59, 130, 246) : QColor(27, 75, 156);
+        const QColor cVrx = QColor(15, 118, 110);
+        const QColor cAtx = QColor(5, 150, 105);
+        const QColor cArx = QColor(107, 114, 128);
+
         drawPlotFrame(p,
                       box,
-                      QStringLiteral("实时媒体码率 TX / RX (kbps)"),
-                      {{QStringLiteral("视频TX"), QColor(59, 130, 246)},
-                       {QStringLiteral("视频RX"), QColor(6, 182, 212)},
-                       {QStringLiteral("音频TX"), QColor(16, 185, 129)},
-                       {QStringLiteral("音频RX"), QColor(168, 85, 247)}});
+                      QStringLiteral("音视频实时码率 TX / RX (kbps)"),
+                      {{QStringLiteral("视频 TX"), cVtx},
+                       {QStringLiteral("视频 RX"), cVrx},
+                       {QStringLiteral("音频 TX"), cAtx},
+                       {QStringLiteral("音频 RX"), cArx}});
 
-        const QRectF area = box.adjusted(48, 40, -14, -12);
+        const QRectF area = box.adjusted(50, 52, -16, -14);
         double maxKbps = 120.0;
 
         QVector<double> vTx, vRx, aTx, aRx;
@@ -293,60 +310,43 @@ private:
         drawGridAndTicks(p, area, maxKbps, QStringLiteral("k"));
 
         if (!data_ || data_->isEmpty()) {
-            drawEmptyHint(p, area, QStringLiteral("等待音频 / H.264 / VP8 RTP 媒体流数据..."));
+            drawEmptyHint(p, area, QStringLiteral("等待音频 / H.264 / VP8 媒体流统计..."));
             return;
         }
 
-        drawSeries(p, area, vTx, maxKbps, QColor(59, 130, 246), true);
-        drawSeries(p, area, vRx, maxKbps, QColor(6, 182, 212), false);
-        drawSeries(p, area, aTx, maxKbps, QColor(16, 185, 129), false);
-        drawSeries(p, area, aRx, maxKbps, QColor(168, 85, 247), false);
+        drawSeries(p, area, vTx, maxKbps, cVtx, true);
+        drawSeries(p, area, vRx, maxKbps, cVrx, false);
+        drawSeries(p, area, aTx, maxKbps, cAtx, false);
+        drawSeries(p, area, aRx, maxKbps, cArx, false, Qt::DashLine);
     }
 
     const QVector<QosSnapshot>* data_ = nullptr;
-    bool dark_ = true;
+    bool dark_ = false;
 };
 
 QosChartWidget::QosChartWidget(QWidget* parent) : QWidget(parent) {
-    auto* root = new QVBoxLayout(this);
-    root->setContentsMargins(6, 8, 6, 6);
-    root->setSpacing(8);
+    auto* root = new QHBoxLayout(this);
+    root->setContentsMargins(0, 0, 0, 0);
+    root->setSpacing(14);
 
-    // Top 4 KPI Cards (2x2 grid so compact 410px right panel never clips!)
-    auto* kpiGrid = new QGridLayout();
-    kpiGrid->setHorizontalSpacing(8);
-    kpiGrid->setVerticalSpacing(8);
-    kpiGrid->addWidget(makeKpiCard(QStringLiteral("往返时延 RTT"), &rttValueLabel_, this), 0, 0);
-    kpiGrid->addWidget(makeKpiCard(QStringLiteral("网络抖动 Jitter"), &jitterValueLabel_, this), 0, 1);
-    kpiGrid->addWidget(makeKpiCard(QStringLiteral("RTP 丢包率"), &lossValueLabel_, this), 1, 0);
-    kpiGrid->addWidget(makeKpiCard(QStringLiteral("视频 / 音频码率"), &bitrateValueLabel_, this), 1, 1);
-    root->addLayout(kpiGrid);
+    // Left 2x2 crisp KPI metric tiles (fixed generous width 310px)
+    auto* kpiWrap = new QWidget(this);
+    kpiWrap->setFixedWidth(310);
+    auto* kpiGrid = new QGridLayout(kpiWrap);
+    kpiGrid->setContentsMargins(0, 0, 0, 0);
+    kpiGrid->setHorizontalSpacing(10);
+    kpiGrid->setVerticalSpacing(10);
 
-    // Dual-plot real-time QPainter canvas
+    kpiGrid->addWidget(makeMetricTile(QStringLiteral("往返时延 RTT"), &rttValueLabel_, &rttSubLabel_, kpiWrap), 0, 0);
+    kpiGrid->addWidget(makeMetricTile(QStringLiteral("网络抖动 Jitter"), &jitterValueLabel_, &jitterSubLabel_, kpiWrap), 0, 1);
+    kpiGrid->addWidget(makeMetricTile(QStringLiteral("RTP 丢包率"), &lossValueLabel_, &lossSubLabel_, kpiWrap), 1, 0);
+    kpiGrid->addWidget(makeMetricTile(QStringLiteral("编解码 / ICE"), &codecValueLabel_, &iceSubLabel_, kpiWrap), 1, 1);
+    root->addWidget(kpiWrap);
+
+    // Right side-by-side dual chart canvas
     canvas_ = new QosPlotCanvas(this);
     canvas_->setData(&history_);
     root->addWidget(canvas_, 1);
-
-    // Active codec & ICE summary footer
-    auto* footer = new QFrame(this);
-    footer->setProperty("card", true);
-    auto* footLayout = new QVBoxLayout(footer);
-    footLayout->setContentsMargins(10, 7, 10, 7);
-    footLayout->setSpacing(3);
-
-    codecSummaryLabel_ = new QLabel(QStringLiteral("编解码器: 等待媒体协商 (PCMU / Opus / H.264 / VP8)"), footer);
-    codecSummaryLabel_->setProperty("mono", true);
-    codecSummaryLabel_->setProperty("role", "caption");
-    codecSummaryLabel_->setWordWrap(true);
-
-    iceSummaryLabel_ = new QLabel(QStringLiteral("传输路径 / ICE: 待机中"), footer);
-    iceSummaryLabel_->setProperty("mono", true);
-    iceSummaryLabel_->setProperty("role", "caption");
-    iceSummaryLabel_->setWordWrap(true);
-
-    footLayout->addWidget(codecSummaryLabel_);
-    footLayout->addWidget(iceSummaryLabel_);
-    root->addWidget(footer);
 }
 
 void QosChartWidget::pushSnapshot(const bupt::QosSnapshot& snapshot) {
@@ -361,62 +361,75 @@ void QosChartWidget::pushSnapshot(const bupt::QosSnapshot& snapshot) {
 void QosChartWidget::clear() {
     history_.clear();
     rttValueLabel_->setText(QStringLiteral("--"));
+    rttSubLabel_->setText(QStringLiteral("RTCP SR/RR"));
     jitterValueLabel_->setText(QStringLiteral("--"));
+    jitterSubLabel_->setText(QStringLiteral("RFC 3550"));
     lossValueLabel_->setText(QStringLiteral("--"));
-    bitrateValueLabel_->setText(QStringLiteral("--"));
-    codecSummaryLabel_->setText(QStringLiteral("编解码器: 等待媒体协商 (PCMU / Opus / H.264 / VP8)"));
-    iceSummaryLabel_->setText(QStringLiteral("传输路径 / ICE: 待机中"));
+    lossSubLabel_->setText(QStringLiteral("TX 0 / RX 0"));
+    codecValueLabel_->setText(QStringLiteral("--"));
+    iceSubLabel_->setText(QStringLiteral("等待媒体协商"));
     canvas_->update();
 }
 
 void QosChartWidget::setDarkTheme(bool dark) {
     darkTheme_ = dark;
     canvas_->setDarkTheme(dark);
+    if (!history_.isEmpty()) {
+        refreshSummary(history_.last());
+    }
 }
 
 void QosChartWidget::refreshSummary(const bupt::QosSnapshot& s) {
+    const QString primaryCol = darkTheme_ ? QStringLiteral("#60A5FA") : QStringLiteral("#1B4B9C");
+
     rttValueLabel_->setText(QStringLiteral("%1 ms").arg(s.rttMs, 0, 'f', 1));
-    const QString rttColor = s.rttMs > 200.0 ? QStringLiteral("#EF4444")
-                                             : (s.rttMs > 80.0 ? QStringLiteral("#F59E0B")
-                                                               : QStringLiteral("#38BDF8"));
-    rttValueLabel_->setStyleSheet(QStringLiteral("color: %1;").arg(rttColor));
+    rttValueLabel_->setStyleSheet(QStringLiteral("color: %1;")
+                                      .arg(s.rttMs > 200.0 ? QStringLiteral("#DC2626")
+                                                           : (s.rttMs > 80.0 ? QStringLiteral("#D97706")
+                                                                             : primaryCol)));
+    rttSubLabel_->setText(s.rttMs < 50.0 ? QStringLiteral("链路状态: 优")
+                                         : (s.rttMs < 150.0 ? QStringLiteral("链路状态: 良")
+                                                            : QStringLiteral("链路延迟偏高")));
 
     jitterValueLabel_->setText(QStringLiteral("%1 ms").arg(s.jitterMs, 0, 'f', 1));
     jitterValueLabel_->setStyleSheet(QStringLiteral("color: %1;")
-                                         .arg(s.jitterMs > 30.0 ? QStringLiteral("#F59E0B")
-                                                                : QStringLiteral("#10B981")));
+                                         .arg(s.jitterMs > 30.0 ? QStringLiteral("#D97706")
+                                                                : QStringLiteral("#059669")));
+    jitterSubLabel_->setText(QStringLiteral("视频 %1k · 音频 %2k")
+                                 .arg(std::max(s.videoTxKbps, s.videoRxKbps), 0, 'f', 0)
+                                 .arg(std::max(s.audioTxKbps, s.audioRxKbps), 0, 'f', 0));
 
-    lossValueLabel_->setText(QStringLiteral("%1 %").arg(s.lossPercent, 0, 'f', 2));
+    lossValueLabel_->setText(QStringLiteral("%1%").arg(s.lossPercent, 0, 'f', 2));
     lossValueLabel_->setStyleSheet(QStringLiteral("color: %1;")
-                                       .arg(s.lossPercent > 2.0 ? QStringLiteral("#EF4444")
-                                                                : (s.lossPercent > 0.2 ? QStringLiteral("#F59E0B")
-                                                                                       : QStringLiteral("#10B981"))));
+                                       .arg(s.lossPercent > 2.0 ? QStringLiteral("#DC2626")
+                                                                : (s.lossPercent > 0.2 ? QStringLiteral("#D97706")
+                                                                                       : QStringLiteral("#059669"))));
+    lossSubLabel_->setText(QStringLiteral("TX %1 / RX %2").arg(s.txPackets).arg(s.rxPackets));
 
-    const double totalVideo = std::max(s.videoTxKbps, s.videoRxKbps);
-    const double totalAudio = std::max(s.audioTxKbps, s.audioRxKbps);
-    bitrateValueLabel_->setText(QStringLiteral("%1 / %2 kbps")
-                                    .arg(totalVideo, 0, 'f', 0)
-                                    .arg(totalAudio, 0, 'f', 0));
-    bitrateValueLabel_->setStyleSheet(QStringLiteral("color: #60A5FA;"));
+    const QString codecMain = !s.videoCodec.isEmpty()
+                                  ? QStringLiteral("%1").arg(s.videoCodec)
+                                  : (s.audioCodec.isEmpty() ? QStringLiteral("--") : s.audioCodec);
+    codecValueLabel_->setText(codecMain);
+    codecValueLabel_->setStyleSheet(QStringLiteral("color: %1;").arg(primaryCol));
 
-    const QString aCodec = s.audioCodec.isEmpty() ? QStringLiteral("N/A") : s.audioCodec;
-    QString vPart = QStringLiteral("无视频");
-    if (!s.videoCodec.isEmpty()) {
-        vPart = QStringLiteral("%1 %2 @ %3fps")
-                    .arg(s.videoCodec,
-                         s.videoResolution.isEmpty() ? QStringLiteral("640x480") : s.videoResolution)
-                    .arg(s.videoFps, 0, 'f', 1);
+    QString iceShort = s.iceActive ? QStringLiteral("ICE") : QStringLiteral("UDP");
+    if (s.iceActive && !s.icePairInfo.isEmpty()) {
+        if (s.icePairInfo.contains(QStringLiteral("relay"), Qt::CaseInsensitive)) {
+            iceShort = QStringLiteral("ICE TURN");
+        } else if (s.icePairInfo.contains(QStringLiteral("srflx"), Qt::CaseInsensitive)) {
+            iceShort = QStringLiteral("ICE srflx");
+        } else if (s.icePairInfo.contains(QStringLiteral("host"), Qt::CaseInsensitive)) {
+            iceShort = QStringLiteral("ICE P2P");
+        }
     }
-    codecSummaryLabel_->setText(QStringLiteral("音频: %1  |  视频: %2").arg(aCodec, vPart));
-
-    const QString iceStr = s.iceActive
-                               ? (s.icePairInfo.isEmpty() ? QStringLiteral("ICE Active") : s.icePairInfo)
-                               : (s.icePairInfo.isEmpty() ? QStringLiteral("直连 UDP RTP") : s.icePairInfo);
-    iceSummaryLabel_->setText(QStringLiteral("数据包 TX %1 / RX %2 (丢包 %3)  |  %4")
-                                  .arg(s.txPackets)
-                                  .arg(s.rxPackets)
-                                  .arg(s.rxLost)
-                                  .arg(iceStr));
+    const QString mediaMeta = !s.videoResolution.isEmpty()
+                                  ? QStringLiteral("%1 · %2").arg(s.videoResolution, iceShort)
+                                  : iceShort;
+    iceSubLabel_->setText(mediaMeta);
+    iceSubLabel_->setToolTip(QStringLiteral("音频: %1\n视频: %2 %3 @ %4fps\n传输: %5")
+                                 .arg(s.audioCodec, s.videoCodec, s.videoResolution)
+                                 .arg(s.videoFps, 0, 'f', 1)
+                                 .arg(s.icePairInfo));
 }
 
 }  // namespace bupt

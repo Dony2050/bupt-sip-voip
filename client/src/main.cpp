@@ -64,7 +64,12 @@ void setupParser(QCommandLineParser& parser) {
     parser.addOption({QStringLiteral("p2p"),
                       QStringLiteral("Enable serverless P2P direct SIP calling mode.")});
     parser.addOption({QStringLiteral("colorbar"),
-                      QStringLiteral("Use built-in PJSIP Colorbar generator as video capture source.")});
+                      QStringLiteral("Use virtual Studio Cam / Colorbar generator as video capture source.")});
+    parser.addOption({QStringLiteral("studio-cam"),
+                      QStringLiteral("Explicitly select BUPT Studio Cam as video capture source.")});
+    parser.addOption({QStringLiteral("video-source"),
+                      QStringLiteral("Video source mode: auto | studio | camera | colorbar."),
+                      QStringLiteral("mode")});
     parser.addOption({QStringLiteral("null-audio"),
                       QStringLiteral("Use PJSIP null sound device (headless / multi-instance safe).")});
     parser.addOption({QStringLiteral("auto-answer"),
@@ -124,6 +129,16 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
     }
     if (parser.isSet(QStringLiteral("colorbar"))) {
         cfg.useColorbarSource = true;
+        cfg.videoSourceMode = QStringLiteral("studio");
+    }
+    if (parser.isSet(QStringLiteral("studio-cam"))) {
+        cfg.useColorbarSource = true;
+        cfg.videoSourceMode = QStringLiteral("studio");
+    }
+    if (parser.isSet(QStringLiteral("video-source"))) {
+        const QString mode = parser.value(QStringLiteral("video-source")).trimmed().toLower();
+        cfg.videoSourceMode = mode;
+        cfg.useColorbarSource = (mode != QStringLiteral("camera"));
     }
     if (parser.isSet(QStringLiteral("null-audio"))) {
         cfg.useNullAudio = true;
@@ -133,7 +148,7 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
 int runSelfTest(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("BUPT-SipPhone"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("1.0.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("2.0.0"));
     bupt::registerSipMetaTypes();
 
     QCommandLineParser parser;
@@ -143,6 +158,7 @@ int runSelfTest(int argc, char* argv[]) {
     bupt::AccountConfig cfg = bupt::AccountConfig::p2pDirectPreset(QStringLiteral("selftest"), 0);
     cfg.useNullAudio = true;
     cfg.useColorbarSource = true;
+    cfg.videoSourceMode = QStringLiteral("studio");
     cfg.enableVideo = true;
     applyCliOverrides(parser, cfg);
 
@@ -193,7 +209,7 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("BUPT-SipPhone"));
-    QApplication::setApplicationVersion(QStringLiteral("1.0.0"));
+    QApplication::setApplicationVersion(QStringLiteral("2.0.0"));
     QApplication::setOrganizationName(QStringLiteral("BUPT"));
     bupt::registerSipMetaTypes();
 
