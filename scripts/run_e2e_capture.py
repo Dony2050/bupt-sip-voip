@@ -1182,9 +1182,10 @@ def run_all_scenarios(binary: str, capture_mode: str) -> Dict[str, Any]:
         st_a = alice.wait_for(lambda s: s.get("registered") is True, "Alice registration")
         st_b = bob.wait_for(lambda s: s.get("registered") is True, "Bob registration")
         time.sleep(1.2)  # Allow OPTIONS keep-alive exchange to settle
-        alice.cmd({"cmd": "select_tab", "index": 0})
-        time.sleep(0.3)
-        results["screenshots"].append(alice.screenshot("01_main_registered.png"))
+        # Page 1: Contacts & DialPad (Light theme default)
+        alice.cmd({"cmd": "select_page", "index": 1})
+        time.sleep(0.35)
+        results["screenshots"].append(alice.screenshot("02_page_dialpad_contacts.png"))
 
         close_clients()
         time.sleep(0.5)
@@ -1255,8 +1256,11 @@ def run_all_scenarios(binary: str, capture_mode: str) -> Dict[str, Any]:
         alice.cmd({"cmd": "call", "uri": p2p_uri, "video": True})
         alice.wait_for(lambda s: s.get("inCall") and s.get("audioActive"), "P2P call confirmed", timeout=15.0)
         # Keep active A/V media flowing for 8 seconds so rich RTP/RTCP video+audio is captured
+        alice.cmd({"cmd": "select_page", "index": 0})
+        alice.cmd({"cmd": "theme", "dark": True})
         time.sleep(5.0)
-        results["screenshots"].append(alice.screenshot("02_p2p_video_call.png"))
+        results["screenshots"].append(alice.screenshot("06_page_p2p_dark_mode.png"))
+        alice.cmd({"cmd": "theme", "dark": False})
         time.sleep(3.0)
 
         alice.cmd({"cmd": "hangup"})
@@ -1340,18 +1344,10 @@ def run_all_scenarios(binary: str, capture_mode: str) -> Dict[str, Any]:
         rec_res = alice.cmd({"cmd": "record", "on": True, "path": wav_path})
         time.sleep(3.5)
 
-        # Capture main A/V call, QoS dashboard, and SIP Inspector screenshots
-        alice.cmd({"cmd": "select_tab", "index": 0})
-        time.sleep(0.4)
-        results["screenshots"].append(alice.screenshot("03_proxy_av_call.png"))
-
-        alice.cmd({"cmd": "select_tab", "index": 2})  # QoS Dashboard
-        time.sleep(1.5)  # Let several 500ms QoS samples render
-        results["screenshots"].append(alice.screenshot("04_qos_dashboard.png"))
-
-        alice.cmd({"cmd": "select_tab", "index": 3})  # SIP Inspector
-        time.sleep(0.5)
-        results["screenshots"].append(alice.screenshot("05_sip_inspector.png"))
+        # Capture Page 0 (Full Video Call Stage + BUPT Studio Cam + PiP + REC WAV, crisp Light Theme)
+        alice.cmd({"cmd": "select_page", "index": 0})
+        time.sleep(0.6)
+        results["screenshots"].append(alice.screenshot("01_page_call_video.png"))
 
         # 3b. Hold (re-INVITE a=sendonly) & Resume (re-INVITE a=sendrecv)
         alice.cmd({"cmd": "hold", "on": True})
@@ -1363,21 +1359,19 @@ def run_all_scenarios(binary: str, capture_mode: str) -> Dict[str, Any]:
         alice.cmd({"cmd": "dtmf", "digits": "123#"})
         time.sleep(1.2)
 
-        # 3d. Exchange Chinese SIP MESSAGE IM
-        alice.cmd({"cmd": "select_tab", "index": 1})
+        # 3d. Capture Page 3 (Diagnostics: QoS Charts + Live SIP Inspector side-by-side)
+        alice.cmd({"cmd": "select_page", "index": 3})
+        time.sleep(1.5)  # Let several 500ms QoS samples render cleanly
+        results["screenshots"].append(alice.screenshot("04_page_diagnostics_qos_sip.png"))
+
+        # 3e. Exchange Chinese SIP MESSAGE IM and capture Page 2 (Messages)
+        alice.cmd({"cmd": "select_page", "index": 2})
         alice.cmd({"cmd": "im", "uri": "sip:3002@127.0.0.1:5060", "text": "你好 3002！这是 BUPT-SipPhone RFC 3428 即时消息测试。"})
         time.sleep(0.8)
         bob.cmd({"cmd": "im", "uri": "sip:3001@127.0.0.1:5060", "text": "收到 3001！音视频画面清晰，Hold 与 DTMF 均正常。"})
         alice.wait_for(lambda s: s.get("chatCount", 0) >= 2, "Alice IM exchange", timeout=8.0)
         time.sleep(0.5)
-        results["screenshots"].append(alice.screenshot("06_im_chat.png"))
-
-        # Capture crisp Light Theme showcase screenshot while active call + IM + video are live
-        alice.cmd({"cmd": "theme", "dark": False})
-        time.sleep(0.4)
-        results["screenshots"].append(alice.screenshot("08_light_theme.png"))
-        alice.cmd({"cmd": "theme", "dark": True})
-        time.sleep(0.2)
+        results["screenshots"].append(alice.screenshot("03_page_im_chat.png"))
 
         # Stop WAV recording and verify non-empty .wav file
         alice.cmd({"cmd": "record", "on": False})
@@ -1477,21 +1471,21 @@ def run_all_scenarios(binary: str, capture_mode: str) -> Dict[str, Any]:
         alice.wait_for(lambda s: s.get("registered") is True, "Alice ICE registration")
         bob.wait_for(lambda s: s.get("registered") is True, "Bob ICE registration")
 
-        # Open Settings NAT tab, run live STUN NAT probe, capture screenshot
-        alice.cmd({"cmd": "open_settings", "tab": 1})
+        # Navigate to Page 4 (Account & NAT Settings), run live STUN NAT probe, capture screenshot
+        alice.cmd({"cmd": "select_page", "index": 4})
         time.sleep(0.5)
         alice.cmd({"cmd": "nat_probe"})
         try:
             nat_st = alice.wait_for(
-                lambda s: bool(s.get("lastNatType")),
-                "STUN NAT probe",
+                lambda s: bool(s.get("lastNatMapped")) and s.get("lastNatMapped") != "未知",
+                "STUN NAT probe mapped address",
                 timeout=12.0,
             )
         except TimeoutError:
             nat_st = alice.cmd({"cmd": "status"})
-        time.sleep(0.5)
-        results["screenshots"].append(alice.screenshot("07_settings_nat_probe.png", target="settings"))
-        alice.cmd({"cmd": "close_settings"})
+        time.sleep(0.6)
+        results["screenshots"].append(alice.screenshot("05_page_settings_nat.png", target="main"))
+        alice.cmd({"cmd": "select_page", "index": 0})
         time.sleep(0.4)
 
         # Establish ICE + STUN + TURN A/V call

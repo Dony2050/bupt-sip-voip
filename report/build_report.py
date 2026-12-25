@@ -51,7 +51,7 @@ C_WARN = RGBColor(0x92, 0x40, 0x0E)
 FONT_CN = "PingFang SC"
 FONT_MONO = "Menlo"
 
-PRINT_WIDTH_IN = 6.51  # A4 8.27" - 2 * 0.88" margins
+PRINT_WIDTH_IN = 6.57  # A4 8.27" - 2 * 0.85" margins
 
 
 # ---------------------------------------------------------------------------
@@ -429,8 +429,8 @@ def configure_document(doc: Document) -> None:
     sec.page_height = Inches(11.69)
     sec.top_margin = Inches(0.85)
     sec.bottom_margin = Inches(0.85)
-    sec.left_margin = Inches(0.88)
-    sec.right_margin = Inches(0.88)
+    sec.left_margin = Inches(0.85)
+    sec.right_margin = Inches(0.85)
     sec.header_distance = Inches(0.42)
     sec.footer_distance = Inches(0.42)
     sec.different_first_page_header_footer = True
@@ -992,20 +992,11 @@ def add_figure(doc: Document, rel_path: str, alt: str, caption: Optional[str]) -
         w_px, h_px = im.size
     ratio = w_px / float(h_px)
 
-    # Size cleanly within 5.75 - 6.12 inches width and keep tall dialogs compact
-    max_w = 6.12
-    max_h = 4.25
-    if "07_settings_nat_probe" in abs_path.name:
-        max_w = 4.65
-        max_h = 4.05
-    elif "screenshots/" in rel_path and "wireshark_" not in abs_path.name:
-        max_w = 5.75
-        max_h = 3.55
-
-    disp_w = max_w
+    # Embed every figure at full usable A4 width (6.25 in) with native aspect ratio and zero downscaling
+    disp_w = 6.25
     disp_h = disp_w / ratio
-    if disp_h > max_h:
-        disp_h = max_h
+    if disp_h > 4.45:
+        disp_h = 4.45
         disp_w = disp_h * ratio
 
     p_img = doc.add_paragraph()

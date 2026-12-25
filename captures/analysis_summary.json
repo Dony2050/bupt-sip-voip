@@ -12,7 +12,7 @@
       "exists": true,
       "path": "/Users/dony/Project/计网/captures/01_register_digest_md5.pcapng",
       "total_packets": 20,
-      "duration_s": 4.013,
+      "duration_s": 4.327,
       "protocols": {
         "SIP": 20
       },
@@ -101,20 +101,20 @@
       "rtcp_count": 0,
       "sip_latencies_ms": {
         "REGISTER->401": [
-          1.76,
-          0.65,
-          1.16,
-          0.78
+          1.52,
+          1.53,
+          2.37,
+          1.2
         ],
         "REGISTER->200": [
-          2.05,
-          7.17,
-          0.64,
-          0.33
+          5.35,
+          4.71,
+          0.44,
+          0.44
         ],
         "OPTIONS->200": [
-          0.13,
-          0.14
+          2.81,
+          0.55
         ]
       },
       "assertions": {
@@ -130,14 +130,14 @@
     "02_p2p_av_call": {
       "exists": true,
       "path": "/Users/dony/Project/计网/captures/02_p2p_av_call.pcapng",
-      "total_packets": 401,
-      "duration_s": 8.684,
+      "total_packets": 1148,
+      "duration_s": 8.814,
       "protocols": {
         "SIP/SDP": 2,
         "SIP": 5,
         "RTCP": 24,
         "RTP": 100,
-        "H.264": 270
+        "H.264": 1017
       },
       "sip_methods": {
         "INVITE": 1,
@@ -154,55 +154,55 @@
           2,
           3,
           8,
-          399
+          1146
         ],
         "INVITE": [
           1
         ],
         "200": [
           8,
-          399
+          1146
         ],
         "ACK": [
           13
         ],
         "BYE": [
-          396
+          1143
         ]
       },
       "ice_candidate_types": [],
       "rtp_audio": {
         "count": 100,
         "bytes": 8720,
-        "duration_s": 8.19,
-        "kbps": 8.52,
-        "mean_jitter_ms": 0.428,
-        "p95_jitter_ms": 0.545,
+        "duration_s": 8.194,
+        "kbps": 8.51,
+        "mean_jitter_ms": 0.843,
+        "p95_jitter_ms": 3.028,
         "mean_len": 87.2
       },
       "rtp_video": {
-        "count": 270,
-        "bytes": 64088,
-        "duration_s": 7.728,
-        "kbps": 66.34,
-        "mean_jitter_ms": 4.324,
-        "p95_jitter_ms": 5.435,
-        "mean_len": 237.4
+        "count": 1017,
+        "bytes": 1018409,
+        "duration_s": 7.878,
+        "kbps": 1034.24,
+        "mean_jitter_ms": 2.348,
+        "p95_jitter_ms": 7.469,
+        "mean_len": 1001.4
       },
       "rtp_dtmf_count": 0,
       "rtcp_count": 24,
       "sip_latencies_ms": {
         "INVITE->100": [
-          2.26
+          4.15
         ],
         "INVITE->180": [
-          2.46
+          4.63
         ],
         "INVITE->200": [
-          356.51
+          357.87
         ],
         "BYE->200": [
-          13.69
+          0.34
         ]
       },
       "assertions": {
@@ -217,27 +217,27 @@
     "03_proxy_av_hold_im_dtmf": {
       "exists": true,
       "path": "/Users/dony/Project/计网/captures/03_proxy_av_hold_im_dtmf.pcapng",
-      "total_packets": 970,
-      "duration_s": 21.926,
+      "total_packets": 1836,
+      "duration_s": 20.955,
       "protocols": {
-        "SIP": 59,
+        "SIP": 53,
         "SIP/SDP": 14,
-        "RTCP": 62,
-        "RTP": 378,
-        "H.264": 417,
+        "RTCP": 58,
+        "RTP": 372,
+        "H.264": 1299,
         "RTP EVENT": 40
       },
       "sip_methods": {
-        "REGISTER": 10,
-        "OPTIONS": 5,
+        "REGISTER": 8,
+        "OPTIONS": 4,
         "INVITE": 7,
         "ACK": 7,
         "MESSAGE": 4,
         "BYE": 3
       },
       "sip_statuses": {
-        "401": 5,
-        "200": 24,
+        "401": 4,
+        "200": 22,
         "100": 5,
         "180": 3
       },
@@ -245,9 +245,8 @@
         "401_digest_challenge": [
           2,
           8,
-          958,
-          962,
-          968
+          1830,
+          1834
         ],
         "via_rport_filled": [
           2,
@@ -264,41 +263,37 @@
         "register_with_auth": [
           3,
           9,
-          959,
-          963,
-          969
+          1831,
+          1835
         ],
         "hold_reinvite": [
-          349,
-          351
+          614,
+          616
         ],
         "ivr_12345": [
-          778,
-          779,
-          780,
-          781,
-          785,
-          955,
-          956
+          1650,
+          1651,
+          1652,
+          1653,
+          1657,
+          1827,
+          1828
         ],
         "REGISTER": [
           1,
           3,
           7,
           9,
-          957,
-          959,
-          961,
-          963,
-          967,
-          969
+          1829,
+          1831,
+          1833,
+          1835
         ],
         "401": [
           2,
           8,
-          958,
-          962,
-          968
+          1830,
+          1834
         ],
         "200": [
           4,
@@ -307,122 +302,118 @@
           12,
           23,
           24,
-          316,
-          317,
-          358,
-          359
+          567,
+          568,
+          623,
+          624
         ],
         "OPTIONS": [
           5,
           11,
-          314,
-          315,
-          965
+          565,
+          566
         ],
         "INVITE": [
           13,
           15,
-          349,
-          351,
-          404,
-          406,
-          778
+          614,
+          616,
+          669,
+          671,
+          1650
         ],
         "ACK": [
-          28,
+          29,
           30,
-          366,
-          367,
-          421,
-          422,
-          785
+          631,
+          632,
+          686,
+          687,
+          1657
         ],
         "MESSAGE": [
-          645,
-          646,
-          683,
-          684
+          1412,
+          1413,
+          1507,
+          1508
         ],
         "BYE": [
-          770,
-          771,
-          955
+          1642,
+          1643,
+          1827
         ]
       },
       "ice_candidate_types": [],
       "rtp_audio": {
-        "count": 378,
-        "bytes": 53250,
-        "duration_s": 18.25,
-        "kbps": 23.34,
-        "mean_jitter_ms": 0.588,
-        "p95_jitter_ms": 0.934,
-        "mean_len": 140.9
+        "count": 372,
+        "bytes": 52950,
+        "duration_s": 16.985,
+        "kbps": 24.94,
+        "mean_jitter_ms": 0.234,
+        "p95_jitter_ms": 0.353,
+        "mean_len": 142.3
       },
       "rtp_video": {
-        "count": 417,
-        "bytes": 107563,
-        "duration_s": 14.13,
-        "kbps": 60.9,
-        "mean_jitter_ms": 1.026,
-        "p95_jitter_ms": 2.282,
-        "mean_len": 257.9
+        "count": 1299,
+        "bytes": 1287686,
+        "duration_s": 12.836,
+        "kbps": 802.53,
+        "mean_jitter_ms": 0.437,
+        "p95_jitter_ms": 2.769,
+        "mean_len": 991.3
       },
       "rtp_dtmf_count": 40,
-      "rtcp_count": 62,
+      "rtcp_count": 58,
       "sip_latencies_ms": {
         "REGISTER->401": [
-          3.3,
-          0.78,
-          1.17,
-          0.87,
-          0.84
+          1.85,
+          0.96,
+          1.26,
+          0.76
         ],
         "REGISTER->200": [
-          2.85,
-          3.27,
-          1.12,
-          0.69,
-          0.41
+          0.9,
+          0.89,
+          1.26,
+          0.92
         ],
         "OPTIONS->200": [
-          6.98,
-          0.13,
-          0.25,
-          0.32,
-          2.84
+          0.15,
+          0.16,
+          0.28,
+          0.31
         ],
         "INVITE->100": [
-          1.35,
-          3.54,
-          0.58,
-          0.94,
-          1.57
+          1.29,
+          2.06,
+          0.7,
+          0.6,
+          2.82
         ],
         "INVITE->180": [
-          3.79,
-          4.36,
-          1.68
+          2.13,
+          2.45,
+          2.99
         ],
         "INVITE->200": [
-          358.0,
-          358.71,
-          9.81,
-          12.83,
-          10.47,
-          11.81,
-          83.89
+          356.1,
+          357.18,
+          6.78,
+          7.9,
+          3.36,
+          4.45,
+          85.57
         ],
         "MESSAGE->200": [
-          0.7,
-          0.99,
-          0.99,
-          1.3
+          0.87,
+          2.07,
+          0.88,
+          1.29
         ],
         "BYE->200": [
-          0.99,
-          1.26,
-          0.64
+          0.76,
+          1.15,
+          0.66
         ]
       },
       "assertions": {
@@ -437,29 +428,27 @@
     "04_nat_stun_ice_turn": {
       "exists": true,
       "path": "/Users/dony/Project/计网/captures/04_nat_stun_ice_turn.pcapng",
-      "total_packets": 526,
-      "duration_s": 12.316,
+      "total_packets": 232,
+      "duration_s": 13.365,
       "protocols": {
         "STUN": 130,
         "CLASSIC-STUN": 42,
         "SIP": 32,
         "SIP/SDP": 8,
         "RTCP": 18,
-        "RTP": 294,
-        "SIP/XML": 2
+        "RTP": 2
       },
       "sip_methods": {
         "REGISTER": 8,
-        "OPTIONS": 2,
+        "OPTIONS": 3,
         "INVITE": 2,
         "ACK": 2,
         "UPDATE": 2,
-        "INFO": 2,
         "BYE": 2
       },
       "sip_statuses": {
         "401": 4,
-        "200": 14,
+        "200": 13,
         "100": 2,
         "180": 2
       },
@@ -467,28 +456,28 @@
         "stun_xor_mapped": [
           2,
           4,
-          21,
           24,
-          43,
-          61,
-          66,
-          68,
+          29,
+          46,
+          62,
+          69,
           72,
-          76
+          74,
+          78
         ],
         "401_digest_challenge": [
           7,
-          27,
-          520,
-          524
+          32,
+          224,
+          230
         ],
         "via_rport_filled": [
           7,
           9,
           11,
-          27,
-          29,
-          31,
+          32,
+          34,
+          36,
           96,
           97,
           121,
@@ -496,16 +485,16 @@
         ],
         "register_with_auth": [
           8,
-          28,
-          521,
-          525
+          33,
+          225,
+          231
         ],
         "turn_allocate": [
           60,
           63,
           65,
           67,
-          69,
+          68,
           71,
           73,
           75,
@@ -515,12 +504,12 @@
         "sdp_ice_candidates": [
           95,
           97,
-          153,
+          155,
           156,
-          483,
-          484,
-          485,
-          486
+          185,
+          186,
+          187,
+          188
         ],
         "STUN_TURN": [
           1,
@@ -537,46 +526,47 @@
         "REGISTER": [
           6,
           8,
-          26,
-          28,
-          519,
-          521,
-          523,
-          525
+          31,
+          33,
+          223,
+          225,
+          229,
+          231
         ],
         "401": [
           7,
-          27,
-          520,
-          524
+          32,
+          224,
+          230
         ],
         "200": [
           9,
           11,
-          29,
-          31,
-          153,
+          34,
+          36,
+          155,
           156,
-          485,
-          486,
-          489,
-          490
+          187,
+          188,
+          209,
+          210
         ],
         "OPTIONS": [
           10,
-          30
+          35,
+          227
         ],
         "INVITE": [
           95,
           97
         ],
         "ACK": [
-          176,
+          174,
           182
         ],
         "BYE": [
-          497,
-          504
+          197,
+          208
         ]
       },
       "ice_candidate_types": [
@@ -586,65 +576,62 @@
         "srflx"
       ],
       "rtp_audio": {
-        "count": 144,
-        "bytes": 20688,
-        "duration_s": 2.313,
-        "kbps": 71.55,
-        "mean_jitter_ms": 0.221,
-        "p95_jitter_ms": 0.365,
-        "mean_len": 143.7
+        "count": 2,
+        "bytes": 304,
+        "duration_s": 0.02,
+        "kbps": 121.6,
+        "mean_jitter_ms": 0.045,
+        "p95_jitter_ms": 0.045,
+        "mean_len": 152.0
       },
       "rtp_video": {
-        "count": 150,
-        "bytes": 49296,
-        "duration_s": 2.063,
-        "kbps": 191.14,
-        "mean_jitter_ms": 2.137,
-        "p95_jitter_ms": 2.787,
-        "mean_len": 328.6
+        "count": 0,
+        "bytes": 0,
+        "duration_s": 0.0,
+        "kbps": 0.0,
+        "mean_jitter_ms": 0.0,
+        "p95_jitter_ms": 0.0,
+        "mean_len": 0.0
       },
       "rtp_dtmf_count": 0,
       "rtcp_count": 18,
       "sip_latencies_ms": {
         "REGISTER->401": [
-          1.66,
-          1.33,
-          0.71,
-          1.61
+          1.22,
+          3.07,
+          1.01,
+          1.53
         ],
         "REGISTER->200": [
-          0.52,
-          0.36,
-          0.96,
-          2.12
+          1.07,
+          0.74,
+          0.99,
+          0.52
         ],
         "OPTIONS->200": [
-          0.12,
-          0.13
+          0.19,
+          0.13,
+          0.41
         ],
         "INVITE->100": [
-          1.3,
-          4.56
+          1.43,
+          6.24
         ],
         "INVITE->180": [
-          7.8,
-          8.57
+          10.81,
+          12.6
         ],
         "INVITE->200": [
-          357.75,
-          358.49
+          360.65,
+          361.7
         ],
         "UPDATE->200": [
-          1.89,
-          2.46
-        ],
-        "INFO->200": [
-          1.0,
-          1.35
+          0.88,
+          1.22
         ],
         "BYE->200": [
-          1.37,
-          2.03
+          7.59,
+          8.16
         ]
       },
       "assertions": {

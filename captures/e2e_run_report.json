@@ -13,28 +13,26 @@
     },
     "03_proxy_av_hold_im_dtmf": {
       "pcap": "/Users/dony/Project/计网/captures/03_proxy_av_hold_im_dtmf.pcapng",
-      "wav_bytes": 449964
+      "wav_bytes": 411564
     },
     "04_nat_stun_ice_turn": {
       "pcap": "/Users/dony/Project/计网/captures/04_nat_stun_ice_turn.pcapng",
       "nat_type": "Open / Loopback (RFC 5389 STUN Binding 成功)",
-      "nat_mapped": "127.0.0.1:64762"
+      "nat_mapped": "127.0.0.1:56296"
     }
   },
   "screenshots": [
-    "/Users/dony/Project/计网/docs/screenshots/01_main_registered.png",
-    "/Users/dony/Project/计网/docs/screenshots/02_p2p_video_call.png",
-    "/Users/dony/Project/计网/docs/screenshots/03_proxy_av_call.png",
-    "/Users/dony/Project/计网/docs/screenshots/04_qos_dashboard.png",
-    "/Users/dony/Project/计网/docs/screenshots/05_sip_inspector.png",
-    "/Users/dony/Project/计网/docs/screenshots/06_im_chat.png",
-    "/Users/dony/Project/计网/docs/screenshots/08_light_theme.png",
-    "/Users/dony/Project/计网/docs/screenshots/07_settings_nat_probe.png"
+    "/Users/dony/Project/计网/docs/screenshots/02_page_dialpad_contacts.png",
+    "/Users/dony/Project/计网/docs/screenshots/06_page_p2p_dark_mode.png",
+    "/Users/dony/Project/计网/docs/screenshots/01_page_call_video.png",
+    "/Users/dony/Project/计网/docs/screenshots/04_page_diagnostics_qos_sip.png",
+    "/Users/dony/Project/计网/docs/screenshots/03_page_im_chat.png",
+    "/Users/dony/Project/计网/docs/screenshots/05_page_settings_nat.png"
   ],
   "recordings": [
     {
       "path": "/Users/dony/Project/计网/captures/call_recording_3001_3002.wav",
-      "bytes": 449964
+      "bytes": 411564
     }
   ]
 }
