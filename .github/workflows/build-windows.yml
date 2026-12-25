@@ -1,0 +1,302 @@
+name: Build Windows x64 Portable Client (BUPT-SipPhone)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: build-windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-win64:
+    name: Windows x64 (MSVC + Qt 6 + PJSIP 2.18)
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+
+    env:
+      # Exclude MinGW/Strawberry Perl prefixes so MSVC CMake never picks up MinGW libs
+      PJ_IGNORE_PREFIX: C:/Strawberry/c;C:/msys64/mingw64;C:/msys64/usr
+      PJSIP_TAG: '2.18'
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Initialize MSVC x64 developer environment
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Install Qt 6 (win64_msvc2022_64)
+        id: qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          cache: true
+
+      - name: Configure vcpkg paths
+        id: vcpkg
+        run: |
+          $vcpkgRoot = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { "C:\vcpkg" }
+          $prefix = "$vcpkgRoot/installed/x64-windows" -replace '\\', '/'
+          $cacheDir = "${{ runner.temp }}/vcpkg-cache" -replace '\\', '/'
+          $pjInstall = "${{ runner.temp }}/pjsip-install" -replace '\\', '/'
+          New-Item -ItemType Directory -Force -Path $cacheDir, $pjInstall | Out-Null
+          Add-Content $env:GITHUB_ENV "VCPKG_ROOT_DIR=$vcpkgRoot"
+          Add-Content $env:GITHUB_ENV "VCPKG_PREFIX=$prefix"
+          Add-Content $env:GITHUB_ENV "VCPKG_DEFAULT_BINARY_CACHE=$cacheDir"
+          Add-Content $env:GITHUB_ENV "PJSIP_INSTALL_DIR=$pjInstall"
+          Add-Content $env:GITHUB_OUTPUT "image=$env:ImageVersion"
+          Write-Host "VCPKG_ROOT_DIR=$vcpkgRoot"
+          Write-Host "VCPKG_PREFIX=$prefix"
+          Write-Host "QT_ROOT_DIR=$env:QT_ROOT_DIR"
+
+      - name: Cache vcpkg binary archives
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: vcpkg-x64-windows-sdl2-openh264-vpx-opus-${{ steps.vcpkg.outputs.image }}
+          restore-keys: |
+            vcpkg-x64-windows-sdl2-openh264-vpx-opus-
+
+      - name: Install multimedia dependencies via vcpkg (SDL2, OpenH264, libvpx, Opus)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          & "$env:VCPKG_ROOT_DIR\vcpkg.exe" install sdl2 openh264 libvpx opus --triplet x64-windows
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Write-Host "Installed vcpkg DLLs:"
+          Get-ChildItem "$env:VCPKG_PREFIX/bin" -Filter "*.dll" | Select-Object Name, Length
+
+      - name: Cache PJSIP 2.18 static install prefix
+        id: cache-pjsip
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/pjsip-install
+          key: pjsip-${{ env.PJSIP_TAG }}-win64-msvc-${{ steps.vcpkg.outputs.image }}-${{ hashFiles('client/config/config_site.h') }}
+
+      - name: Clone, build, and install PJSIP 2.18 static libraries
+        if: steps.cache-pjsip.outputs.cache-hit != 'true'
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pjSrc = "${{ runner.temp }}/pjproject" -replace '\\', '/'
+          $pjBuild = "${{ runner.temp }}/pjsip-build" -replace '\\', '/'
+          $pjInstall = $env:PJSIP_INSTALL_DIR
+          $vcpkgPrefix = $env:VCPKG_PREFIX
+
+          if (Test-Path $pjSrc) { Remove-Item -Recurse -Force $pjSrc }
+          git clone --depth 1 --branch $env:PJSIP_TAG https://github.com/pjsip/pjproject.git $pjSrc
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          Copy-Item -Force "client/config/config_site.h" "$pjSrc/pjlib/include/pj/config_site.h"
+
+          cmake -S $pjSrc -B $pjBuild -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DCMAKE_INSTALL_PREFIX="$pjInstall" `
+            -DCMAKE_PREFIX_PATH="$vcpkgPrefix" `
+            -DCMAKE_IGNORE_PREFIX_PATH="$env:PJ_IGNORE_PREFIX" `
+            -DOpenH264_ROOT="$vcpkgPrefix" `
+            -DVPX_ROOT="$vcpkgPrefix" `
+            -DOPUS_ROOT="$vcpkgPrefix" `
+            -DSDL2_ROOT="$vcpkgPrefix" `
+            -DBUILD_SHARED_LIBS=OFF `
+            -DPJ_WITH_CXX=ON `
+            -DPJ_BUILD_PJSUA2=ON `
+            -DPJ_BUILD_APPS=OFF `
+            -DBUILD_TESTING=OFF `
+            -DPJLIB_WITH_SSL=schannel `
+            -DSRTP_WITH_OPENSSL=OFF `
+            -DPJMEDIA_WITH_VIDEO=ON `
+            -DPJMEDIA_WITH_FFMPEG=OFF `
+            -DPJMEDIA_WITH_VIDEODEV_DSHOW=ON `
+            -DPJMEDIA_WITH_VIDEODEV_SDL=ON `
+            -DPJMEDIA_WITH_OPEN_H264_CODEC=ON `
+            -DPJMEDIA_WITH_VPX_CODEC=ON `
+            -DPJMEDIA_WITH_OPUS_CODEC=ON
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Verify required video/audio backends survived CMake probing
+          $cache = Get-Content "$pjBuild/CMakeCache.txt"
+          $required = @(
+            'PJMEDIA_WITH_VIDEO:BOOL=ON',
+            'PJMEDIA_WITH_VIDEODEV_DSHOW:BOOL=ON',
+            'PJMEDIA_WITH_VIDEODEV_SDL:BOOL=ON',
+            'PJMEDIA_WITH_OPEN_H264_CODEC:BOOL=ON',
+            'PJMEDIA_WITH_VPX_CODEC:BOOL=ON',
+            'PJMEDIA_WITH_OPUS_CODEC:BOOL=ON'
+          )
+          foreach ($entry in $required) {
+            if (-not ($cache -contains $entry)) {
+              Write-Error "Required PJSIP CMake option missing or disabled: $entry"
+              exit 1
+            }
+            Write-Host "Verified: $entry"
+          }
+
+          cmake --build $pjBuild --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake --install $pjBuild
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Configure and build BUPT-SipPhone (Windows x64 Release)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $qtRoot = ($env:QT_ROOT_DIR -replace '\\', '/')
+          $pjInstall = $env:PJSIP_INSTALL_DIR
+          $vcpkgPrefix = $env:VCPKG_PREFIX
+          $clientBuild = "client/build-win64"
+
+          cmake -S client -B $clientBuild -G Ninja `
+            -DCMAKE_BUILD_TYPE=Release `
+            -DPJSIP_PREFIX="$pjInstall" `
+            -DCMAKE_PREFIX_PATH="$pjInstall;$qtRoot;$vcpkgPrefix" `
+            -DCMAKE_IGNORE_PREFIX_PATH="$env:PJ_IGNORE_PREFIX" `
+            -DBUPT_WIN32_GUI=OFF
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          cmake --build $clientBuild --parallel
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package portable BUPT-SipPhone-win64 bundle
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pkgDir = Join-Path (Get-Location) "BUPT-SipPhone-win64"
+          if (Test-Path $pkgDir) { Remove-Item -Recurse -Force $pkgDir }
+          New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
+
+          $exeCandidates = @(
+            "client/build-win64/BUPT-SipPhone.exe",
+            "client/build-win64/Release/BUPT-SipPhone.exe",
+            "client/build-win64/bin/BUPT-SipPhone.exe"
+          )
+          $exePath = $exeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
+          if (-not $exePath) {
+            Write-Error "BUPT-SipPhone.exe not found in client/build-win64"
+            Get-ChildItem -Recurse client/build-win64 -Filter "*.exe"
+            exit 1
+          }
+          Write-Host "Packaging executable: $exePath"
+          Copy-Item -Force $exePath (Join-Path $pkgDir "BUPT-SipPhone.exe")
+
+          # Deploy Qt 6 runtime DLLs & platform plugins (skip vc_redist installer; we bundle actual CRT DLLs below)
+          $windeployqt = Join-Path $env:QT_ROOT_DIR "bin\windeployqt.exe"
+          & $windeployqt --release --no-translations --no-compiler-runtime (Join-Path $pkgDir "BUPT-SipPhone.exe")
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # Copy vcpkg runtime DLLs (SDL2, OpenH264, Opus, etc.)
+          Get-ChildItem "$env:VCPKG_PREFIX/bin" -Filter "*.dll" | ForEach-Object {
+            Copy-Item -Force $_.FullName $pkgDir
+          }
+
+          # Bundle MSVC C++ runtime DLLs directly for zero-install portability
+          $vcDlls = @(
+            "vcruntime140.dll",
+            "vcruntime140_1.dll",
+            "msvcp140.dll",
+            "msvcp140_1.dll",
+            "msvcp140_2.dll",
+            "concrt140.dll"
+          )
+          $redistDir = $null
+          if ($env:VCToolsRedistDir -and (Test-Path $env:VCToolsRedistDir)) {
+            $crtCandidate = Get-ChildItem (Join-Path $env:VCToolsRedistDir "x64") -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue | Select-Object -First 1
+            if ($crtCandidate) { $redistDir = $crtCandidate.FullName }
+          }
+          foreach ($dll in $vcDlls) {
+            $src = if ($redistDir -and (Test-Path (Join-Path $redistDir $dll))) {
+              Join-Path $redistDir $dll
+            } elseif (Test-Path (Join-Path "$env:SystemRoot\System32" $dll)) {
+              Join-Path "$env:SystemRoot\System32" $dll
+            } else {
+              $null
+            }
+            if ($src) {
+              Copy-Item -Force $src $pkgDir
+              Write-Host "Bundled CRT DLL: $dll (from $src)"
+            }
+          }
+
+          # Write Windows user guide inside portable bundle
+          $readme = @'
+          ============================================================
+          BUPT-SipPhone · 北邮音视频 SIP 通信系统 (Windows x64 便携版)
+          ============================================================
+
+          1. 快速启动
+             直接双击运行本目录内的 BUPT-SipPhone.exe（无需安装 Qt 或额外运行库）。
+             首次启动若弹出 Windows Defender 防火墙提示，请勾选“专用网络”并允许访问，
+             以确保 SIP 信令（UDP 5060/5062）与 RTP 音视频流正常收发。
+
+          2. 三种通信模式（点击右上角“设置”或左侧快捷预设切换）
+             [模式 A] 本地 SIP 呼叫中心模式（推荐双机/单机演示）
+               - 服务器：127.0.0.1:5060（需先启动配套 server/sip_server/bupt_sip_server.py）
+               - 默认分机：3001 / bupt3001，3002 / bupt3002，3003 / bupt3003
+               - 内置测试 IVR：拨打 sip:12345@127.0.0.1:5060
+             [模式 B] 无代理 P2P 直连模式
+               - 无需注册服务器，双方直接拨打 sip:<对方IP>:<对方SIP端口>（例如 sip:192.168.1.10:5062）
+             [模式 C] 北邮校内 Freeiris2 实验平台模式
+               - 服务器：10.105.240.15:5060（需连接北邮校园网）
+
+          3. 视频与内网穿透
+             - 内置 H.264 (OpenH264) 与 VP8 (libvpx) 视频编解码器，支持 DirectShow 真实摄像头
+               及内置 Colorbar 彩条测试源（无摄像头设备也可进行视频通话测试）。
+             - 在“设置 -> 内网穿透 (ICE/STUN/TURN)”中支持 STUN 一键探测 NAT 类型、
+               ICE (RFC 8445)、TURN 中继及 RFC 3581 rport 对称路由。
+
+          4. 常用命令行参数（PowerShell / CMD）
+             BUPT-SipPhone.exe --self-test             # 无界面自检 PJSIP 引擎、编解码器与视频设备
+             BUPT-SipPhone.exe --colorbar              # 强制使用内置彩条测试源作为视频输入
+             BUPT-SipPhone.exe --null-audio            # 无声卡环境启用虚拟空音频设备
+             BUPT-SipPhone.exe --p2p --port 5062       # 以无代理 P2P 模式启动并监听 5062 端口
+          '@
+          Set-Content -Path (Join-Path $pkgDir "README_Windows使用说明.txt") -Value $readme -Encoding utf8
+
+          Write-Host "Portable bundle contents:"
+          Get-ChildItem $pkgDir | Select-Object Name, Length
+
+      - name: Smoke-test portable BUPT-SipPhone.exe --self-test (isolated PATH)
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $pkgDir = Join-Path (Get-Location) "BUPT-SipPhone-win64"
+          $outLog = "${{ runner.temp }}\selftest.stdout.log"
+          $errLog = "${{ runner.temp }}\selftest.stderr.log"
+
+          # Strip Qt/vcpkg/compiler dirs from PATH to prove all required DLLs are self-contained
+          $origPath = $env:PATH
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          try {
+            $proc = Start-Process -FilePath (Join-Path $pkgDir "BUPT-SipPhone.exe") `
+              -ArgumentList "--self-test", "--null-audio" `
+              -WorkingDirectory $pkgDir `
+              -RedirectStandardOutput $outLog `
+              -RedirectStandardError $errLog `
+              -NoNewWindow -Wait -PassThru
+            $code = $proc.ExitCode
+          } finally {
+            $env:PATH = $origPath
+          }
+
+          Write-Host "=== --self-test stdout ==="
+          if (Test-Path $outLog) { Get-Content $outLog }
+          Write-Host "=== --self-test stderr ==="
+          if (Test-Path $errLog) { Get-Content $errLog }
+          Write-Host "=== --self-test exit code: $code ==="
+          if ($code -ne 0) {
+            Write-Error "BUPT-SipPhone.exe --self-test failed with exit code $code"
+            exit $code
+          }
+
+      - name: Upload portable Windows x64 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BUPT-SipPhone-win64
+          path: BUPT-SipPhone-win64
+          if-no-files-found: error
+          retention-days: 30
