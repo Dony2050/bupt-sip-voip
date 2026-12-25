@@ -1,21 +1,21 @@
 {
     "accountConfig": {
-        "allowContactRewrite": false,
-        "displayName": "P2P 节点 3001",
-        "enableIce": false,
+        "allowContactRewrite": true,
+        "displayName": "BUPT 分机 3001",
+        "enableIce": true,
         "enableRport": true,
-        "enableTurn": false,
+        "enableTurn": true,
         "enableVideo": true,
         "keepAliveSec": 15,
         "localUdpPort": 5062,
-        "p2pMode": true,
-        "password": "",
+        "p2pMode": false,
+        "password": "bupt3001",
         "profileName": "3001",
         "registrarHost": "127.0.0.1",
         "registrarPort": 5060,
-        "stunServer": "",
+        "stunServer": "127.0.0.1:3478",
         "turnPass": "bupt2026",
-        "turnServer": "",
+        "turnServer": "127.0.0.1:3478",
         "turnUser": "bupt",
         "useColorbarSource": false,
         "useNullAudio": false,
@@ -24,103 +24,8 @@
         "videoSourceMode": "camera"
     },
     "callHistory": [
-        {
-            "direction": "呼出",
-            "durationSec": 0,
-            "isVideo": true,
-            "peerUri": "sip:12345@127.0.0.1:5060",
-            "status": "已挂断",
-            "timestamp": "12-25 23:33:54"
-        },
-        {
-            "direction": "呼出",
-            "durationSec": 156,
-            "isVideo": true,
-            "peerUri": "sip:3002@127.0.0.1:5060",
-            "status": "已挂断",
-            "timestamp": "12-25 23:33:54"
-        },
-        {
-            "direction": "呼出",
-            "durationSec": 9,
-            "isVideo": false,
-            "peerUri": "sip:3002@127.0.0.1:5060",
-            "status": "已挂断",
-            "timestamp": "12-25 23:31:06"
-        },
-        {
-            "direction": "呼出",
-            "durationSec": 0,
-            "isVideo": true,
-            "peerUri": "sip:3002@127.0.0.1:5060",
-            "status": "已挂断",
-            "timestamp": "12-25 23:30:45"
-        },
-        {
-            "direction": "呼出",
-            "durationSec": 0,
-            "isVideo": true,
-            "peerUri": "sip:3002@127.0.0.1:5060",
-            "status": "已挂断",
-            "timestamp": "12-25 23:30:45"
-        },
-        {
-            "direction": "呼出",
-            "durationSec": 0,
-            "isVideo": true,
-            "peerUri": "sip:3002@127.0.0.1:5060",
-            "status": "已挂断",
-            "timestamp": "12-25 23:30:44"
-        },
-        {
-            "direction": "呼出",
-            "durationSec": 0,
-            "isVideo": true,
-            "peerUri": "sip:3002@127.0.0.1:5060",
-            "status": "已挂断",
-            "timestamp": "12-25 23:30:44"
-        },
-        {
-            "direction": "呼出",
-            "durationSec": 0,
-            "isVideo": true,
-            "peerUri": "sip:3002@127.0.0.1:5060",
-            "status": "已挂断",
-            "timestamp": "12-25 23:30:43"
-        },
-        {
-            "direction": "呼出",
-            "durationSec": 0,
-            "isVideo": true,
-            "peerUri": "sip:3002@127.0.0.1:5060",
-            "status": "已挂断",
-            "timestamp": "12-25 23:30:43"
-        },
-        {
-            "direction": "呼出",
-            "durationSec": 0,
-            "isVideo": true,
-            "peerUri": "sip:3002@127.0.0.1:5060",
-            "status": "已挂断",
-            "timestamp": "12-25 23:30:40"
-        },
-        {
-            "direction": "呼出",
-            "durationSec": 128,
-            "isVideo": true,
-            "peerUri": "sip:12345@10.105.240.15:5060",
-            "status": "已挂断",
-            "timestamp": "12-25 23:30:38"
-        }
     ],
     "chatMessages": [
-        {
-            "delivered": true,
-            "outgoing": true,
-            "peerUri": "sip:3002@127.0.0.1:5060",
-            "text": "111",
-            "timestamp": "23:29:28"
-        }
     ],
     "contacts": [
         {
