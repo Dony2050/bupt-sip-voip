@@ -1,0 +1,29 @@
+services:
+  bupt-sip-server:
+    build:
+      context: ./sip_server
+      dockerfile: Dockerfile
+    container_name: bupt-sip-server
+    network_mode: host
+    restart: unless-stopped
+    command:
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "5060"
+      - "--realm"
+      - "bupt-voip"
+      - "--log-level"
+      - "INFO"
+
+  bupt-coturn:
+    image: coturn/coturn:4.6
+    container_name: bupt-coturn
+    network_mode: host
+    restart: unless-stopped
+    volumes:
+      - ./turn_server/turnserver.conf:/etc/coturn/turnserver.conf:ro
+    command:
+      - "-c"
+      - "/etc/coturn/turnserver.conf"
+      - "--listening-ip=0.0.0.0"
