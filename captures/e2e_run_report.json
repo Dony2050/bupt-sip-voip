@@ -1,0 +1,40 @@
+{
+  "capture_mode": "tap",
+  "binary": "/Users/dony/Project/计网/client/build/BUPT-SipPhone",
+  "scenarios": {
+    "01_register_digest_md5": {
+      "pcap": "/Users/dony/Project/计网/captures/01_register_digest_md5.pcapng",
+      "alice_reg_status": 200,
+      "bob_reg_status": 200
+    },
+    "02_p2p_av_call": {
+      "pcap": "/Users/dony/Project/计网/captures/02_p2p_av_call.pcapng",
+      "target_uri": "sip:3002@127.0.0.1:15064"
+    },
+    "03_proxy_av_hold_im_dtmf": {
+      "pcap": "/Users/dony/Project/计网/captures/03_proxy_av_hold_im_dtmf.pcapng",
+      "wav_bytes": 449964
+    },
+    "04_nat_stun_ice_turn": {
+      "pcap": "/Users/dony/Project/计网/captures/04_nat_stun_ice_turn.pcapng",
+      "nat_type": "Open / Loopback (RFC 5389 STUN Binding 成功)",
+      "nat_mapped": "127.0.0.1:64762"
+    }
+  },
+  "screenshots": [
+    "/Users/dony/Project/计网/docs/screenshots/01_main_registered.png",
+    "/Users/dony/Project/计网/docs/screenshots/02_p2p_video_call.png",
+    "/Users/dony/Project/计网/docs/screenshots/03_proxy_av_call.png",
+    "/Users/dony/Project/计网/docs/screenshots/04_qos_dashboard.png",
+    "/Users/dony/Project/计网/docs/screenshots/05_sip_inspector.png",
+    "/Users/dony/Project/计网/docs/screenshots/06_im_chat.png",
+    "/Users/dony/Project/计网/docs/screenshots/08_light_theme.png",
+    "/Users/dony/Project/计网/docs/screenshots/07_settings_nat_probe.png"
+  ],
+  "recordings": [
+    {
+      "path": "/Users/dony/Project/计网/captures/call_recording_3001_3002.wav",
+      "bytes": 449964
+    }
+  ]
+}

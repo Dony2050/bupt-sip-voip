@@ -1,0 +1,660 @@
+{
+  "captures_dir": "/Users/dony/Project/计网/captures",
+  "rendered_plates": [
+    "/Users/dony/Project/计网/docs/screenshots/wireshark_01_register.png",
+    "/Users/dony/Project/计网/docs/screenshots/wireshark_02_p2p_av.png",
+    "/Users/dony/Project/计网/docs/screenshots/wireshark_03_proxy_hold_im.png",
+    "/Users/dony/Project/计网/docs/screenshots/wireshark_04_nat_stun_ice.png"
+  ],
+  "qos_chart": "/Users/dony/Project/计网/docs/diagrams/07_pcap_rtp_qos_analysis.png",
+  "scenarios": {
+    "01_register_digest_md5": {
+      "exists": true,
+      "path": "/Users/dony/Project/计网/captures/01_register_digest_md5.pcapng",
+      "total_packets": 20,
+      "duration_s": 4.013,
+      "protocols": {
+        "SIP": 20
+      },
+      "sip_methods": {
+        "REGISTER": 8,
+        "OPTIONS": 2
+      },
+      "sip_statuses": {
+        "401": 4,
+        "200": 6
+      },
+      "milestones": {
+        "401_digest_challenge": [
+          2,
+          8,
+          14,
+          18
+        ],
+        "via_rport_filled": [
+          2,
+          4,
+          6,
+          8,
+          10,
+          12,
+          14,
+          16,
+          18,
+          20
+        ],
+        "register_with_auth": [
+          3,
+          9,
+          15,
+          19
+        ],
+        "REGISTER": [
+          1,
+          3,
+          7,
+          9,
+          13,
+          15,
+          17,
+          19
+        ],
+        "401": [
+          2,
+          8,
+          14,
+          18
+        ],
+        "200": [
+          4,
+          6,
+          10,
+          12,
+          16,
+          20
+        ],
+        "OPTIONS": [
+          5,
+          11
+        ]
+      },
+      "ice_candidate_types": [],
+      "rtp_audio": {
+        "count": 0,
+        "bytes": 0,
+        "duration_s": 0.0,
+        "kbps": 0.0,
+        "mean_jitter_ms": 0.0,
+        "p95_jitter_ms": 0.0,
+        "mean_len": 0.0
+      },
+      "rtp_video": {
+        "count": 0,
+        "bytes": 0,
+        "duration_s": 0.0,
+        "kbps": 0.0,
+        "mean_jitter_ms": 0.0,
+        "p95_jitter_ms": 0.0,
+        "mean_len": 0.0
+      },
+      "rtp_dtmf_count": 0,
+      "rtcp_count": 0,
+      "sip_latencies_ms": {
+        "REGISTER->401": [
+          1.76,
+          0.65,
+          1.16,
+          0.78
+        ],
+        "REGISTER->200": [
+          2.05,
+          7.17,
+          0.64,
+          0.33
+        ],
+        "OPTIONS->200": [
+          0.13,
+          0.14
+        ]
+      },
+      "assertions": {
+        "has_register": true,
+        "has_401_digest_md5": true,
+        "has_auth_register": true,
+        "has_200_ok": true,
+        "has_options_keepalive": true,
+        "has_via_received_and_rport": true
+      },
+      "all_passed": true
+    },
+    "02_p2p_av_call": {
+      "exists": true,
+      "path": "/Users/dony/Project/计网/captures/02_p2p_av_call.pcapng",
+      "total_packets": 401,
+      "duration_s": 8.684,
+      "protocols": {
+        "SIP/SDP": 2,
+        "SIP": 5,
+        "RTCP": 24,
+        "RTP": 100,
+        "H.264": 270
+      },
+      "sip_methods": {
+        "INVITE": 1,
+        "ACK": 1,
+        "BYE": 1
+      },
+      "sip_statuses": {
+        "100": 1,
+        "180": 1,
+        "200": 2
+      },
+      "milestones": {
+        "via_rport_filled": [
+          2,
+          3,
+          8,
+          399
+        ],
+        "INVITE": [
+          1
+        ],
+        "200": [
+          8,
+          399
+        ],
+        "ACK": [
+          13
+        ],
+        "BYE": [
+          396
+        ]
+      },
+      "ice_candidate_types": [],
+      "rtp_audio": {
+        "count": 100,
+        "bytes": 8720,
+        "duration_s": 8.19,
+        "kbps": 8.52,
+        "mean_jitter_ms": 0.428,
+        "p95_jitter_ms": 0.545,
+        "mean_len": 87.2
+      },
+      "rtp_video": {
+        "count": 270,
+        "bytes": 64088,
+        "duration_s": 7.728,
+        "kbps": 66.34,
+        "mean_jitter_ms": 4.324,
+        "p95_jitter_ms": 5.435,
+        "mean_len": 237.4
+      },
+      "rtp_dtmf_count": 0,
+      "rtcp_count": 24,
+      "sip_latencies_ms": {
+        "INVITE->100": [
+          2.26
+        ],
+        "INVITE->180": [
+          2.46
+        ],
+        "INVITE->200": [
+          356.51
+        ],
+        "BYE->200": [
+          13.69
+        ]
+      },
+      "assertions": {
+        "has_invite_and_ack": true,
+        "has_200_ok_and_bye": true,
+        "has_audio_rtp": true,
+        "has_video_rtp": true,
+        "has_rtcp": true
+      },
+      "all_passed": true
+    },
+    "03_proxy_av_hold_im_dtmf": {
+      "exists": true,
+      "path": "/Users/dony/Project/计网/captures/03_proxy_av_hold_im_dtmf.pcapng",
+      "total_packets": 970,
+      "duration_s": 21.926,
+      "protocols": {
+        "SIP": 59,
+        "SIP/SDP": 14,
+        "RTCP": 62,
+        "RTP": 378,
+        "H.264": 417,
+        "RTP EVENT": 40
+      },
+      "sip_methods": {
+        "REGISTER": 10,
+        "OPTIONS": 5,
+        "INVITE": 7,
+        "ACK": 7,
+        "MESSAGE": 4,
+        "BYE": 3
+      },
+      "sip_statuses": {
+        "401": 5,
+        "200": 24,
+        "100": 5,
+        "180": 3
+      },
+      "milestones": {
+        "401_digest_challenge": [
+          2,
+          8,
+          958,
+          962,
+          968
+        ],
+        "via_rport_filled": [
+          2,
+          4,
+          6,
+          8,
+          10,
+          12,
+          14,
+          15,
+          16,
+          17
+        ],
+        "register_with_auth": [
+          3,
+          9,
+          959,
+          963,
+          969
+        ],
+        "hold_reinvite": [
+          349,
+          351
+        ],
+        "ivr_12345": [
+          778,
+          779,
+          780,
+          781,
+          785,
+          955,
+          956
+        ],
+        "REGISTER": [
+          1,
+          3,
+          7,
+          9,
+          957,
+          959,
+          961,
+          963,
+          967,
+          969
+        ],
+        "401": [
+          2,
+          8,
+          958,
+          962,
+          968
+        ],
+        "200": [
+          4,
+          6,
+          10,
+          12,
+          23,
+          24,
+          316,
+          317,
+          358,
+          359
+        ],
+        "OPTIONS": [
+          5,
+          11,
+          314,
+          315,
+          965
+        ],
+        "INVITE": [
+          13,
+          15,
+          349,
+          351,
+          404,
+          406,
+          778
+        ],
+        "ACK": [
+          28,
+          30,
+          366,
+          367,
+          421,
+          422,
+          785
+        ],
+        "MESSAGE": [
+          645,
+          646,
+          683,
+          684
+        ],
+        "BYE": [
+          770,
+          771,
+          955
+        ]
+      },
+      "ice_candidate_types": [],
+      "rtp_audio": {
+        "count": 378,
+        "bytes": 53250,
+        "duration_s": 18.25,
+        "kbps": 23.34,
+        "mean_jitter_ms": 0.588,
+        "p95_jitter_ms": 0.934,
+        "mean_len": 140.9
+      },
+      "rtp_video": {
+        "count": 417,
+        "bytes": 107563,
+        "duration_s": 14.13,
+        "kbps": 60.9,
+        "mean_jitter_ms": 1.026,
+        "p95_jitter_ms": 2.282,
+        "mean_len": 257.9
+      },
+      "rtp_dtmf_count": 40,
+      "rtcp_count": 62,
+      "sip_latencies_ms": {
+        "REGISTER->401": [
+          3.3,
+          0.78,
+          1.17,
+          0.87,
+          0.84
+        ],
+        "REGISTER->200": [
+          2.85,
+          3.27,
+          1.12,
+          0.69,
+          0.41
+        ],
+        "OPTIONS->200": [
+          6.98,
+          0.13,
+          0.25,
+          0.32,
+          2.84
+        ],
+        "INVITE->100": [
+          1.35,
+          3.54,
+          0.58,
+          0.94,
+          1.57
+        ],
+        "INVITE->180": [
+          3.79,
+          4.36,
+          1.68
+        ],
+        "INVITE->200": [
+          358.0,
+          358.71,
+          9.81,
+          12.83,
+          10.47,
+          11.81,
+          83.89
+        ],
+        "MESSAGE->200": [
+          0.7,
+          0.99,
+          0.99,
+          1.3
+        ],
+        "BYE->200": [
+          0.99,
+          1.26,
+          0.64
+        ]
+      },
+      "assertions": {
+        "has_invite_ack_bye": true,
+        "has_hold_reinvite_sendonly": true,
+        "has_message_im": true,
+        "has_ivr_12345_call": true,
+        "has_audio_and_video_rtp": true
+      },
+      "all_passed": true
+    },
+    "04_nat_stun_ice_turn": {
+      "exists": true,
+      "path": "/Users/dony/Project/计网/captures/04_nat_stun_ice_turn.pcapng",
+      "total_packets": 526,
+      "duration_s": 12.316,
+      "protocols": {
+        "STUN": 130,
+        "CLASSIC-STUN": 42,
+        "SIP": 32,
+        "SIP/SDP": 8,
+        "RTCP": 18,
+        "RTP": 294,
+        "SIP/XML": 2
+      },
+      "sip_methods": {
+        "REGISTER": 8,
+        "OPTIONS": 2,
+        "INVITE": 2,
+        "ACK": 2,
+        "UPDATE": 2,
+        "INFO": 2,
+        "BYE": 2
+      },
+      "sip_statuses": {
+        "401": 4,
+        "200": 14,
+        "100": 2,
+        "180": 2
+      },
+      "milestones": {
+        "stun_xor_mapped": [
+          2,
+          4,
+          21,
+          24,
+          43,
+          61,
+          66,
+          68,
+          72,
+          76
+        ],
+        "401_digest_challenge": [
+          7,
+          27,
+          520,
+          524
+        ],
+        "via_rport_filled": [
+          7,
+          9,
+          11,
+          27,
+          29,
+          31,
+          96,
+          97,
+          121,
+          135
+        ],
+        "register_with_auth": [
+          8,
+          28,
+          521,
+          525
+        ],
+        "turn_allocate": [
+          60,
+          63,
+          65,
+          67,
+          69,
+          71,
+          73,
+          75,
+          77,
+          79
+        ],
+        "sdp_ice_candidates": [
+          95,
+          97,
+          153,
+          156,
+          483,
+          484,
+          485,
+          486
+        ],
+        "STUN_TURN": [
+          1,
+          2,
+          3,
+          4,
+          5,
+          12,
+          13,
+          14,
+          15,
+          16
+        ],
+        "REGISTER": [
+          6,
+          8,
+          26,
+          28,
+          519,
+          521,
+          523,
+          525
+        ],
+        "401": [
+          7,
+          27,
+          520,
+          524
+        ],
+        "200": [
+          9,
+          11,
+          29,
+          31,
+          153,
+          156,
+          485,
+          486,
+          489,
+          490
+        ],
+        "OPTIONS": [
+          10,
+          30
+        ],
+        "INVITE": [
+          95,
+          97
+        ],
+        "ACK": [
+          176,
+          182
+        ],
+        "BYE": [
+          497,
+          504
+        ]
+      },
+      "ice_candidate_types": [
+        "host",
+        "prflx",
+        "relay",
+        "srflx"
+      ],
+      "rtp_audio": {
+        "count": 144,
+        "bytes": 20688,
+        "duration_s": 2.313,
+        "kbps": 71.55,
+        "mean_jitter_ms": 0.221,
+        "p95_jitter_ms": 0.365,
+        "mean_len": 143.7
+      },
+      "rtp_video": {
+        "count": 150,
+        "bytes": 49296,
+        "duration_s": 2.063,
+        "kbps": 191.14,
+        "mean_jitter_ms": 2.137,
+        "p95_jitter_ms": 2.787,
+        "mean_len": 328.6
+      },
+      "rtp_dtmf_count": 0,
+      "rtcp_count": 18,
+      "sip_latencies_ms": {
+        "REGISTER->401": [
+          1.66,
+          1.33,
+          0.71,
+          1.61
+        ],
+        "REGISTER->200": [
+          0.52,
+          0.36,
+          0.96,
+          2.12
+        ],
+        "OPTIONS->200": [
+          0.12,
+          0.13
+        ],
+        "INVITE->100": [
+          1.3,
+          4.56
+        ],
+        "INVITE->180": [
+          7.8,
+          8.57
+        ],
+        "INVITE->200": [
+          357.75,
+          358.49
+        ],
+        "UPDATE->200": [
+          1.89,
+          2.46
+        ],
+        "INFO->200": [
+          1.0,
+          1.35
+        ],
+        "BYE->200": [
+          1.37,
+          2.03
+        ]
+      },
+      "assertions": {
+        "has_stun_packets": true,
+        "has_xor_mapped_address": true,
+        "has_turn_allocate": true,
+        "has_ice_candidates": true,
+        "has_via_rport_received": true
+      },
+      "all_passed": true
+    }
+  }
+}

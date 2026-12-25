@@ -31,6 +31,11 @@ release-windows/BUPT-SipPhone-win64/
 BUPT-SipPhone-win64/
 *.zip
 
+# Generated document & slide preview renders (reproducible via build scripts)
+report/preview_pages/
+presentation/preview_slides/
+presentation/code_cards/
+
 # Runtime logs, PIDs, temporary test artifacts
 *.log
 *.pid

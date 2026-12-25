@@ -1,0 +1,120 @@
+========================================================================
+BUPT-SipPhone Windows x64 MSVC Portable Build Verification Report
+========================================================================
+
+1. GitHub Actions CI Run Metadata
+------------------------------------------------------------------------
+Repository      : https://github.com/Dony2050/bupt-sip-voip (private)
+Branch / Commit : main @ b162a71
+Workflow        : .github/workflows/build-windows.yml
+Run ID          : 51743236603
+Job ID          : 159958845739
+Run URL         : https://github.com/Dony2050/bupt-sip-voip/actions/runs/51743236603
+Artifact Name   : BUPT-SipPhone-win64 (Artifact ID: 17831968902)
+Conclusion      : success (first-run green, 0 errors)
+Total Duration  : 16m 55s (cold cache: vcpkg + PJSIP 2.18 + Qt 6 + client + self-test)
+
+2. Windows x64 Build Toolchain
+------------------------------------------------------------------------
+Runner OS       : windows-latest (Windows Server 2025, Windows SDK 10.0.26100.0)
+Compiler        : Visual Studio 18 (2026) Enterprise, MSVC 19.52.37032.0 (VC Tools 14.52.37025)
+Generator       : CMake + Ninja (Release, x64)
+Qt Framework    : Qt 6.8.3 (win64_msvc2022_64 via jurplel/install-qt-action@v4)
+vcpkg Packages  : sdl2, openh264, libvpx, opus (--triplet x64-windows)
+PJSIP Version   : 2.18 (static libraries, config_site.h synced)
+SSL/TLS Backend : Windows native Schannel (PJLIB_WITH_SSL=schannel, SRTP_WITH_OPENSSL=OFF)
+
+Verified PJSIP 2.18 CMake Backends (Windows x64):
+  - PJMEDIA_WITH_VIDEO:BOOL=ON
+  - PJMEDIA_WITH_VIDEODEV_DSHOW:BOOL=ON   (DirectShow camera capture)
+  - PJMEDIA_WITH_VIDEODEV_SDL:BOOL=ON     (SDL2 video renderer)
+  - PJMEDIA_WITH_OPEN_H264_CODEC:BOOL=ON  (Cisco OpenH264 H.264)
+  - PJMEDIA_WITH_VPX_CODEC:BOOL=ON        (libvpx VP8)
+  - PJMEDIA_WITH_OPUS_CODEC:BOOL=ON       (Opus 48 kHz audio)
+
+3. Binary & Portable Bundle Verification (Local Download)
+------------------------------------------------------------------------
+Unpacked Dir    : /Users/dony/Project/计网/release-windows/BUPT-SipPhone-win64/
+Portable Zip    : /Users/dony/Project/计网/release-windows/BUPT-SipPhone-win64.zip (32,640,230 bytes / 31.13 MiB; UTF-8 flag bit 11 0x800 verified; GitHub artifact 33,570,287 bytes)
+ZIP SHA-256     : fec792a19da3688843a7073ca075e25abee3df82461cc5b7d837914f900558c7
+Unpacked Size   : 73 MB (32 files: 1 EXE + 30 DLLs/plugins + 1 UTF-8 README)
+Executable Type : PE32+ executable (console) x86-64, for MS Windows
+EXE Exact Size  : 4,512,256 bytes (4.30 MiB)
+EXE SHA-256     : 0635a164bdc10e34b89ad8c4b0b012488500f6b8ef36e5c718004b2db0dc4f6c
+
+Complete File Manifest (bytes):
+   4512256  BUPT-SipPhone.exe
+   6159496  Qt6Core.dll
+   9285768  Qt6Gui.dll
+   1755784  Qt6Network.dll
+    528520  Qt6Svg.dll
+   6500488  Qt6Widgets.dll
+      2019  README_Windows使用说明.txt
+   1681408  SDL2.dll
+    368064  concrt140.dll
+   4741544  d3dcompiler_47.dll
+  14261192  dxcompiler.dll
+   1503656  dxil.dll
+    102024  generic/qtuiotouchplugin.dll
+     77448  iconengines/qsvgicon.dll
+     47752  imageformats/qgif.dll
+     46216  imageformats/qico.dll
+    575624  imageformats/qjpeg.dll
+     39048  imageformats/qsvg.dll
+    652136  msvcp140.dll
+     35696  msvcp140_1.dll
+    271800  msvcp140_2.dll
+     71304  networkinformation/qnetworklistmanager.dll
+  20639888  opengl32sw.dll
+    822784  openh264-8.dll
+    447488  opus.dll
+     90112  pkgconf-8.dll
+    907912  platforms/qwindows.dll
+    215688  styles/qmodernwindowsstyle.dll
+    102024  tls/qcertonlybackend.dll
+    254600  tls/qschannelbackend.dll
+    176488  vcruntime140.dll
+     50544  vcruntime140_1.dll
+
+4. Windows Runner Isolated-PATH Self-Test Transcript
+------------------------------------------------------------------------
+Command: BUPT-SipPhone.exe --self-test --null-audio
+Environment: PATH="C:\Windows\System32;C:\Windows" (Qt/vcpkg/MSVC stripped to prove 100% DLL portability)
+
+=== --self-test stdout ===
+07:12:24.100        os_core_win32.c !pjlib 2.18 for win32 initialized
+07:12:24.110         sip_endpoint.c  .Creating endpoint instance...
+07:12:24.110                  pjlib  .select() I/O Queue created (0000028300D69C78)
+07:12:24.110         sip_endpoint.c  .Module "mod-msg-print" registered
+07:12:24.110        sip_transport.c  .Transport manager created.
+07:12:24.110           pjsua_core.c  .PJSUA state changed: NULL --> CREATED
+=== BUPT-SipPhone Self-Test ===
+Engine initialized: PASS
+Local SIP URI: sip:selftest@127.0.0.1:62103
+Bound UDP Port: 62103
+Audio Devices (0):
+Video Devices (6):
+  - [0] SDL renderer [SDL][render]
+  - [1] Colorbar generator [Colorbar][capture]
+  - [2] Colorbar-active [Colorbar][capture]
+  - [3] Null capture [Null][capture]
+  - [4] Null renderer [Null][render]
+  - [5] QtSink Renderer [QtSink][render]
+Codecs (13):
+  - AUDIO: speex/16000/1 (prio=130)
+  - AUDIO: speex/8000/1 (prio=129)
+  - AUDIO: speex/32000/1 (prio=128)
+  - AUDIO: iLBC/8000/1 (prio=128)
+  - AUDIO: GSM/8000/1 (prio=128)
+  - AUDIO: PCMU/8000/1 (prio=128)
+  - AUDIO: PCMA/8000/1 (prio=128)
+  - AUDIO: G722/16000/1 (prio=128)
+  - AUDIO: opus/48000/2 (prio=128)
+  - AUDIO: L16/44100/2 (prio=0)
+  - AUDIO: L16/44100/1 (prio=0)
+  - VIDEO: H264/97 (prio=250)
+  - VIDEO: VP8/102 (prio=240)
+Self-Test completed cleanly.
+=== --self-test stderr ===
+(empty)
+=== --self-test exit code: 0 ===
