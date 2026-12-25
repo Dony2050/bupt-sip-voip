@@ -1,5 +1,10 @@
 #include "StudioTestCam.h"
 
+#include <QByteArray>
+#include <QFile>
+#include <QImage>
+#include <QtGlobal>
+
 #include <pjmedia-videodev/videodev_imp.h>
 
 #include <algorithm>
@@ -20,7 +25,56 @@ constexpr const char* kStudioCamDriverName = "BUPTStudio";
 constexpr const char* kStudioCamDeviceName = "BUPT Studio Cam";
 constexpr unsigned kDefaultWidth = 640;
 constexpr unsigned kDefaultHeight = 480;
-constexpr unsigned kDefaultFps = 15;
+constexpr unsigned kDefaultFps = 24;
+
+const std::vector<QByteArray>& studioMjpegFrames() {
+    static std::once_flag once;
+    static std::vector<QByteArray> frames;
+    std::call_once(once, []() {
+        QByteArray raw;
+        const QByteArray customPath = qgetenv("BUPT_STUDIO_VIDEO");
+        if (!customPath.isEmpty()) {
+            QFile customFile(QString::fromUtf8(customPath));
+            if (customFile.open(QIODevice::ReadOnly)) {
+                raw = customFile.readAll();
+            }
+        }
+        if (raw.isEmpty()) {
+            QFile resFile(QStringLiteral(":/video/studio_loop.mjpg"));
+            if (resFile.open(QIODevice::ReadOnly)) {
+                raw = resFile.readAll();
+            }
+        }
+        if (raw.size() < 4) {
+            return;
+        }
+        const auto* data = reinterpret_cast<const uint8_t*>(raw.constData());
+        const qsizetype len = raw.size();
+        qsizetype pos = 0;
+        while (pos + 3 < len) {
+            // Locate JPEG SOI (0xFF 0xD8)
+            while (pos + 1 < len && !(data[pos] == 0xFF && data[pos + 1] == 0xD8)) {
+                ++pos;
+            }
+            if (pos + 1 >= len) {
+                break;
+            }
+            const qsizetype start = pos;
+            pos += 2;
+            // Locate JPEG EOI (0xFF 0xD9)
+            while (pos + 1 < len && !(data[pos] == 0xFF && data[pos + 1] == 0xD9)) {
+                ++pos;
+            }
+            if (pos + 1 >= len) {
+                break;
+            }
+            const qsizetype end = pos + 2;
+            frames.emplace_back(raw.constData() + start, end - start);
+            pos = end;
+        }
+    });
+    return frames;
+}
 
 struct Rgb {
     uint8_t r;
@@ -169,7 +223,40 @@ public:
             return;
         }
 
-        // 1. Copy precomputed slate-navy gradient + subtle grid + studio frame + calibration strip
+        // 0. Fast-path: stream embedded 24fps seamless Motion-JPEG studio video loop
+        const auto& clip = studioMjpegFrames();
+        if (!clip.empty()) {
+            const size_t clipIdx =
+                static_cast<size_t>(std::max(0.0, std::floor(elapsedSec * static_cast<double>(kDefaultFps)))) %
+                clip.size();
+            if (clipIdx != m_lastClipIdx || !m_hasClipFrame) {
+                QImage decoded;
+                if (decoded.loadFromData(reinterpret_cast<const uchar*>(clip[clipIdx].constData()),
+                                         static_cast<int>(clip[clipIdx].size()),
+                                         "JPG")) {
+                    if (decoded.width() != m_w || decoded.height() != m_h) {
+                        decoded = decoded.scaled(m_w, m_h, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+                    }
+                    if (decoded.format() != QImage::Format_RGB888) {
+                        decoded = decoded.convertToFormat(QImage::Format_RGB888);
+                    }
+                    const int rowBytes = m_w * 3;
+                    for (int y = 0; y < m_h; ++y) {
+                        std::memcpy(m_frameRgb.data() + static_cast<size_t>(y) * rowBytes,
+                                    decoded.constScanLine(y),
+                                    static_cast<size_t>(rowBytes));
+                    }
+                    m_lastClipIdx = clipIdx;
+                    m_hasClipFrame = true;
+                }
+            }
+            if (m_hasClipFrame) {
+                convertRgbToI420(dstBuf, dstBuf + yBytes, dstBuf + yBytes + uvBytes);
+                return;
+            }
+        }
+
+        // 1. Procedural fallback: copy precomputed slate-navy gradient + subtle grid + studio frame + calibration strip
         std::memcpy(m_frameRgb.data(), m_staticRgb.data(), m_staticRgb.size());
 
         const double sx = static_cast<double>(m_w) / 640.0;
@@ -554,6 +641,8 @@ private:
 
     int m_w = 0;
     int m_h = 0;
+    size_t m_lastClipIdx = static_cast<size_t>(-1);
+    bool m_hasClipFrame = false;
     std::vector<uint8_t> m_staticRgb;
     std::vector<uint8_t> m_frameRgb;
 };

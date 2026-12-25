@@ -8,4 +8,7 @@
         <file alias="check.png">icons/check.png</file>
         <file alias="chevron_down.png">icons/chevron_down.png</file>
     </qresource>
+    <qresource prefix="/video">
+        <file alias="studio_loop.mjpg">video/studio_loop.mjpg</file>
+    </qresource>
 </RCC>

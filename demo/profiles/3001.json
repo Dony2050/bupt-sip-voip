@@ -1,0 +1,152 @@
+{
+    "accountConfig": {
+        "allowContactRewrite": false,
+        "displayName": "P2P 节点 3001",
+        "enableIce": false,
+        "enableRport": true,
+        "enableTurn": false,
+        "enableVideo": true,
+        "keepAliveSec": 15,
+        "localUdpPort": 5062,
+        "p2pMode": true,
+        "password": "",
+        "profileName": "3001",
+        "registrarHost": "127.0.0.1",
+        "registrarPort": 5060,
+        "stunServer": "",
+        "turnPass": "bupt2026",
+        "turnServer": "",
+        "turnUser": "bupt",
+        "useColorbarSource": false,
+        "useNullAudio": false,
+        "useTcp": false,
+        "username": "3001",
+        "videoSourceMode": "camera"
+    },
+    "callHistory": [
+        {
+            "direction": "呼出",
+            "durationSec": 0,
+            "isVideo": true,
+            "peerUri": "sip:12345@127.0.0.1:5060",
+            "status": "已挂断",
+            "timestamp": "12-25 23:33:54"
+        },
+        {
+            "direction": "呼出",
+            "durationSec": 156,
+            "isVideo": true,
+            "peerUri": "sip:3002@127.0.0.1:5060",
+            "status": "已挂断",
+            "timestamp": "12-25 23:33:54"
+        },
+        {
+            "direction": "呼出",
+            "durationSec": 9,
+            "isVideo": false,
+            "peerUri": "sip:3002@127.0.0.1:5060",
+            "status": "已挂断",
+            "timestamp": "12-25 23:31:06"
+        },
+        {
+            "direction": "呼出",
+            "durationSec": 0,
+            "isVideo": true,
+            "peerUri": "sip:3002@127.0.0.1:5060",
+            "status": "已挂断",
+            "timestamp": "12-25 23:30:45"
+        },
+        {
+            "direction": "呼出",
+            "durationSec": 0,
+            "isVideo": true,
+            "peerUri": "sip:3002@127.0.0.1:5060",
+            "status": "已挂断",
+            "timestamp": "12-25 23:30:45"
+        },
+        {
+            "direction": "呼出",
+            "durationSec": 0,
+            "isVideo": true,
+            "peerUri": "sip:3002@127.0.0.1:5060",
+            "status": "已挂断",
+            "timestamp": "12-25 23:30:44"
+        },
+        {
+            "direction": "呼出",
+            "durationSec": 0,
+            "isVideo": true,
+            "peerUri": "sip:3002@127.0.0.1:5060",
+            "status": "已挂断",
+            "timestamp": "12-25 23:30:44"
+        },
+        {
+            "direction": "呼出",
+            "durationSec": 0,
+            "isVideo": true,
+            "peerUri": "sip:3002@127.0.0.1:5060",
+            "status": "已挂断",
+            "timestamp": "12-25 23:30:43"
+        },
+        {
+            "direction": "呼出",
+            "durationSec": 0,
+            "isVideo": true,
+            "peerUri": "sip:3002@127.0.0.1:5060",
+            "status": "已挂断",
+            "timestamp": "12-25 23:30:43"
+        },
+        {
+            "direction": "呼出",
+            "durationSec": 0,
+            "isVideo": true,
+            "peerUri": "sip:3002@127.0.0.1:5060",
+            "status": "已挂断",
+            "timestamp": "12-25 23:30:40"
+        },
+        {
+            "direction": "呼出",
+            "durationSec": 128,
+            "isVideo": true,
+            "peerUri": "sip:12345@10.105.240.15:5060",
+            "status": "已挂断",
+            "timestamp": "12-25 23:30:38"
+        }
+    ],
+    "chatMessages": [
+        {
+            "delivered": true,
+            "outgoing": true,
+            "peerUri": "sip:3002@127.0.0.1:5060",
+            "text": "111",
+            "timestamp": "23:29:28"
+        }
+    ],
+    "contacts": [
+        {
+            "group": "本地呼叫中心",
+            "name": "分机 3002",
+            "note": "对端测试分机 (密码 bupt3002)",
+            "sipUri": "sip:3002@127.0.0.1:5060"
+        },
+        {
+            "group": "语音测试服务",
+            "name": "测试 IVR 12345",
+            "note": "本地 SIP 服务器内置语音测试",
+            "sipUri": "sip:12345@127.0.0.1:5060"
+        },
+        {
+            "group": "P2P 直连",
+            "name": "P2P 直连分机 3002 (5064)",
+            "note": "无 SIP 代理端到端音视频直连",
+            "sipUri": "sip:3002@127.0.0.1:5064"
+        },
+        {
+            "group": "北邮实验网",
+            "name": "北邮校内 IVR",
+            "note": "北邮通信实验平台 Freeiris2 测试号",
+            "sipUri": "sip:12345@10.105.240.15:5060"
+        }
+    ],
+    "schemaVersion": 1
+}

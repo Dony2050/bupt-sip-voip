@@ -57,16 +57,18 @@ void ensurePjThreadRegistered() {
     }
 }
 
-QString callStateToChinese(pjsip_inv_state state) {
+QString callStateToChinese(pjsip_inv_state state, pjsip_role_e role = PJSIP_ROLE_UAC) {
     switch (state) {
         case PJSIP_INV_STATE_NULL:
             return QStringLiteral("空闲");
         case PJSIP_INV_STATE_CALLING:
-            return QStringLiteral("呼叫中...");
+            return QStringLiteral("正在呼叫...");
         case PJSIP_INV_STATE_INCOMING:
-            return QStringLiteral("来电振铃");
+            return QStringLiteral("收到来电，请点击上方接听");
         case PJSIP_INV_STATE_EARLY:
-            return QStringLiteral("对方振铃中...");
+            return (role == PJSIP_ROLE_UAS)
+                       ? QStringLiteral("收到来电，请点击上方接听")
+                       : QStringLiteral("对方振铃中...");
         case PJSIP_INV_STATE_CONNECTING:
             return QStringLiteral("正在建立连接...");
         case PJSIP_INV_STATE_CONFIRMED:
@@ -475,7 +477,7 @@ struct SipEngine::Impl {
             return;
         }
 
-        const QString stateText = callStateToChinese(ci.state);
+        const QString stateText = callStateToChinese(ci.state, ci.role);
         const int sipStatus = static_cast<int>(ci.last_status);
         const QString remoteUri = pjStrToQString(ci.remote_info);
         const bool active = (ci.state == PJSIP_INV_STATE_CONFIRMED);
