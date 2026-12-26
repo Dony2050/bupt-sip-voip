@@ -22,7 +22,6 @@
 #include <QSlider>
 #include <QStackedWidget>
 #include <QTcpServer>
-#include <QTcpSocket>
 #include <QTextBrowser>
 #include <memory>
 
@@ -85,7 +84,6 @@ private slots:
 
     // Automation control server
     void onControlNewConnection();
-    void onControlSocketReadyRead();
 
 private:
     void buildUi();
@@ -131,6 +129,7 @@ private:
     bool applyNewConfig(const bupt::AccountConfig& cfg);
 
     void startControlServer(int port);
+    void stopControlServer();
     QJsonObject handleControlCommand(const QJsonObject& cmd);
 
     bupt::AccountConfig config_;
@@ -262,7 +261,6 @@ private:
 
     // Automation TCP server
     QTcpServer* controlServer_ = nullptr;
-    QHash<QTcpSocket*, QByteArray> socketBuffers_;
 };
 
 }  // namespace bupt

@@ -16,6 +16,8 @@
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
+#include <QPointer>
+#include <QTcpSocket>
 #include <QScrollBar>
 #include <QSplitter>
 #include <QStyle>
@@ -489,15 +491,14 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
 }
 
 MainWindow::~MainWindow() {
-    if (controlServer_) {
-        controlServer_->close();
-    }
+    stopControlServer();
     if (engine_) {
         engine_->shutdown();
     }
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
+    stopControlServer();
     if (storage_ && engineInitialized_) {
         if (activeCallId_ >= 0) {
             appendFinishedCall(QStringLiteral("本机退出"));
@@ -2774,52 +2775,54 @@ void MainWindow::startControlServer(int port) {
     }
 }
 
-void MainWindow::onControlNewConnection() {
-    while (controlServer_ && controlServer_->hasPendingConnections()) {
-        auto* sock = controlServer_->nextPendingConnection();
-        socketBuffers_.insert(sock, QByteArray());
-        connect(sock, &QTcpSocket::readyRead, this, &MainWindow::onControlSocketReadyRead);
-        connect(sock, &QTcpSocket::disconnected, this, [this, sock]() {
-            socketBuffers_.remove(sock);
-            sock->deleteLater();
-        });
+void MainWindow::stopControlServer() {
+    if (!controlServer_) {
+        return;
     }
+    // close() stops listening but leaves accepted connections alive. Do not
+    // dispatch more UI actions while the engine and the window are torn down.
+    auto* server = controlServer_;
+    controlServer_ = nullptr;
+    server->close();
+    server->disconnect(this);
+    for (auto* socket : server->findChildren<QTcpSocket*>()) {
+        socket->disconnect(this);
+        socket->disconnectFromHost();
+    }
+    server->deleteLater();  // also owned by the window if the event loop has ended
 }
 
-void MainWindow::onControlSocketReadyRead() {
-    auto* sock = qobject_cast<QTcpSocket*>(sender());
-    if (!sock) {
-        return;
-    }
-    auto& buf = socketBuffers_[sock];
-    buf.append(sock->readAll());
-    if (buf.size() > 65536) {
-        sock->disconnectFromHost();
-        return;
-    }
-
-    while (true) {
-        const int nl = buf.indexOf('\n');
-        if (nl < 0) {
-            break;
-        }
-        const QByteArray line = buf.left(nl).trimmed();
-        buf.remove(0, nl + 1);
-        if (line.isEmpty()) {
-            continue;
-        }
-
-        QJsonParseError err{};
-        const QJsonDocument doc = QJsonDocument::fromJson(line, &err);
-        QJsonObject resp;
-        if (err.error != QJsonParseError::NoError || !doc.isObject()) {
-            resp[QStringLiteral("ok")] = false;
-            resp[QStringLiteral("error")] = QStringLiteral("invalid_json");
-        } else {
-            resp = handleControlCommand(doc.object());
-        }
-        sock->write(QJsonDocument(resp).toJson(QJsonDocument::Compact) + "\n");
-        sock->flush();
+void MainWindow::onControlNewConnection() {
+    constexpr qint64 maxLineBytes = 65536;
+    while (controlServer_ && controlServer_->hasPendingConnections()) {
+        auto* sock = controlServer_->nextPendingConnection();
+        // Each socket already owns a bounded receive buffer. Its lifetime
+        // includes fragmented lines and doesn't depend on MainWindow members.
+        sock->setReadBufferSize(maxLineBytes);
+        connect(sock, &QTcpSocket::disconnected, sock, &QObject::deleteLater);
+        connect(sock, &QTcpSocket::readyRead, this, [this, peer = QPointer<QTcpSocket>(sock)] {
+            while (peer && controlServer_ && peer->state() == QAbstractSocket::ConnectedState) {
+                if (!peer->canReadLine()) {
+                    if (peer->bytesAvailable() >= maxLineBytes) {
+                        peer->disconnectFromHost();
+                    }
+                    return;
+                }
+                const QByteArray line = peer->readLine().trimmed();
+                if (line.isEmpty()) {
+                    continue;
+                }
+                const QJsonDocument doc = QJsonDocument::fromJson(line);
+                const QJsonObject response = doc.isObject()
+                    ? handleControlCommand(doc.object())
+                    : QJsonObject{{"ok", false}, {"error", "invalid_json"}};
+                if (!peer || !controlServer_ || peer->state() != QAbstractSocket::ConnectedState) {
+                    return;
+                }
+                peer->write(QJsonDocument(response).toJson(QJsonDocument::Compact) + "\n");
+                peer->flush();
+            }
+        });
     }
 }
 

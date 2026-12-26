@@ -203,8 +203,15 @@ class Client:
             self.command("screenshot", path=str(self.lab.output / f"{name}.png"))
 
     def exit(self):
-        self.command("quit")
-        require(self.proc.wait(timeout=16) == 0, f"{self.user} did not exit normally")
+        # Leave the local controller attached until the window, listening
+        # server and accepted sockets have all been destroyed. Closing our
+        # side first would hide a shutdown race on slower event loops.
+        with self.lab.control(self.user, self.ctrl) as sock, sock.makefile("rb") as reader:
+            sock.sendall(b'{"cmd":"quit"}\n')
+            response = json.loads(reader.readline(65536))
+            require(response.get("ok") and response.get("cmd") == "quit", "Quit was not acknowledged")
+            code = self.proc.wait(timeout=16)
+        require(code == 0, f"{self.user} exited with status {code} after quit")
         self.lab.clients.remove(self)
 
 
@@ -387,6 +394,18 @@ def register(lab):
     a.command("register")
     a.wait("re-register", lambda s: s["registered"] and s["regStatusCode"] == 200)
     lab.note("unregister_and_register")
+    # One controller has a partial line while another asks for status.
+    # Then complete the first request and send a second on the same stream.
+    with lab.control(a.user, a.ctrl) as sock, sock.makefile("rb") as reader:
+        sock.sendall(b'{"cmd":"sta')
+        require(a.status()["registered"], "Partial line stalled a separate controller")
+        sock.sendall(b'tus"}\n{"cmd":"status"}\n')
+        for _ in range(2):
+            data = json.loads(reader.readline(65536))
+            require(data["ok"] and data["registered"] and data["localUri"] == a.uri, "Mixed control replies")
+        sock.sendall(b'{"cmd":"sta')
+        a.exit()
+        lab.note("control_shutdown", activeConnections=2, pendingLine=True, exitCode=a.proc.returncode)
 
 
 def record(client, path):
