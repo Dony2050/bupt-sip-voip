@@ -27,6 +27,12 @@ int main(int argc, char** argv) {
     CHECK(dialUri("3002", AccountConfig::p2pDirectPreset()).isEmpty());
     CHECK(dialUri("10.10.10.2:5077", AccountConfig::p2pDirectPreset()) == "sip:10.10.10.2:5077");
 
+    const auto p2p = AccountConfig::p2pDirectPreset();
+    CHECK(replyUri("sip:3002@127.0.0.1", "<sip:3002@127.0.0.1:61555;ob>", p2p) == "sip:3002@127.0.0.1:61555");
+    CHECK(replyUri("sip:3002@127.0.0.1", "sip:3002@127.0.0.1:61555", cfg) == "sip:3002@127.0.0.1:5070");
+    CHECK(replyUri("sip:3002@127.0.0.1:5060", "sip:3002@127.0.0.1:61555", cfg) == "sip:3002@127.0.0.1:5060");
+    CHECK(replyUri("sip:3002@other", "", cfg) == "sip:3002@other");
+
     SipPacketRecord signal;
     signal.rawMessage = "INVITE sip:x@host SIP/2.0\r\nCall-ID: abc\r\nCSeq: 3 INVITE\r\n"
                         "Via: SIP/2.0/UDP host;branch=z9hG4bK.one\r\n"

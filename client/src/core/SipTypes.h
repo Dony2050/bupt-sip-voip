@@ -279,6 +279,22 @@ inline QString dialUri(const QString& raw, const AccountConfig& cfg) {
     return QStringLiteral("sip:") + value;
 }
 
+// From/To identify an address-of-record. PJSIP usually omits the port
+// there even when the direct endpoint listens on an ephemeral port. Use
+// Contact for a direct reply, never for a proxied address-book entry.
+inline QString replyUri(const QString& from, const QString& contact, const AccountConfig& cfg) {
+    QString uri = cleanSipUri(from);
+    if (cfg.p2pMode) {
+        const QString target = dialUri(contact, cfg);
+        if (!target.isEmpty()) return target;
+    } else if (cfg.registrarPort > 0 && cfg.registrarPort != 5060 &&
+               !cfg.registrarHost.trimmed().isEmpty() &&
+               uri.endsWith(QLatin1Char('@') + cfg.registrarHost.trimmed(), Qt::CaseInsensitive)) {
+        uri += QStringLiteral(":%1").arg(cfg.registrarPort);
+    }
+    return uri;
+}
+
 inline QString canonicalAccountKey(const AccountConfig& cfg) {
     const QString user = cfg.username.trimmed().isEmpty()
                              ? QStringLiteral("default")

@@ -27,6 +27,9 @@ import time
 import wave
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "server"))
+from lab_services import service_ready, turn_command  # noqa: E402
+
 HOST = "127.0.0.1"
 SCENARIOS = {
     "register": "01_register_digest_md5",
@@ -228,18 +231,8 @@ class Lab:
         self.note("server", sipPort=self.sip)
 
     def start_turn(self):
-        binary = shutil.which("turnserver")
-        require(binary, "coturn is required for ice/relay")
-        help_text = subprocess.run([binary, "--help"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                                   text=True, errors="replace", timeout=6).stdout
-        disable_optional = [flag for flag in ("--no-cli", "--no-dtls") if flag in help_text]
-        proc = self.start("coturn", [binary, "-n", *disable_optional, "--listening-ip=127.0.0.1", "--relay-ip=127.0.0.1",
-                                     f"--listening-port={self.stun}", "--min-port=45100", "--max-port=45299",
-                                     "--no-tls", "--no-tcp", "--no-tcp-relay", "--no-multicast-peers",
-                                     "--allow-loopback-peers", "--fingerprint", "--lt-cred-mech", "--realm=bupt-voip.local",
-                                     "--user=bupt:bupt2026", "--relay-threads=1", "--log-file=stdout", "--simple-log",
-                                     "--pidfile=" + str(self.tmp / "turn.pid"), "--userdb=" + str(self.tmp / "turn.db")])
-        time.sleep(0.9)
+        proc = self.start("coturn", turn_command(HOST, self.stun, self.tmp, 45100))
+        wait_until("STUN Binding", lambda: service_ready("turn", HOST, self.stun) or proc.poll() is not None, bool, 8)
         require(proc.poll() is None, "coturn did not start")
         self.note("stun", port=self.stun)
 
@@ -338,6 +331,19 @@ def direct(lab):
     connect(a, b)
     a.command("theme", dark=True)
     a.screenshot(0, "06_page_p2p_dark_mode")
+    hangup(b, a)
+    back = b.status()["lastHistoryPeer"]
+    require(back == a.uri and a.status()["lastHistoryPeer"] == b.uri,
+            f"Call history lost a direct Contact: {back}, expected {a.uri}")
+    b.command("im", uri=back, text="从直连通话记录回复")
+    a.wait("direct MESSAGE matched to peer", lambda s: s["received"] == 1 and s["visibleChatCount"] == 1)
+    b.wait("direct MESSAGE accepted", lambda s: s["delivered"] == 1)
+    b.command("call", uri=back, video=False)
+    a.wait("redial from history", lambda s: s["incomingCallId"] >= 0)
+    a.command("answer", video=False)
+    for client in (a, b):
+        media(client, video=False)
+    lab.note("direct_message_and_redial", contact=back)
     hangup(b, a)
 
 
@@ -494,6 +500,13 @@ def lifecycle(lab):
     a.wait("correct chat", lambda s: s["delivered"] == 1 and s["visibleChatCount"] == 1)
     hangup(b, a)
     old = a.status()
+    # The registrar already owns this UDP port. Reinitialization must fail
+    # cleanly, keep the same account and bring its preview/registration back.
+    a.command("apply_preset", preset="local", user="3003", localIp=HOST,
+              port=lab.sip, serverPort=lab.sip, expect=False)
+    a.wait("restore from bind failure", lambda s: s["initialized"] and s["registered"] and
+           s["owner"] == old["owner"] and s["preview"] and s["historyCount"] == old["historyCount"])
+    lab.note("rollback_after_bind_conflict")
     a.command("apply_preset", preset="p2p", localIp=HOST, user="another", port=0, enableVideo=False)
     a.wait("new account isolated", lambda s: s["owner"] == "p2p:another" and not s["registered"] and
            s["chatCount"] == s["historyCount"] == s["unreadPeers"] == 0 and not s["preview"])
@@ -507,6 +520,8 @@ def lifecycle(lab):
     time.sleep(1.5)
     a.exit()
     idle(b)
+    profile = json.loads((a.home / "3001.json").read_text(encoding="utf-8"))
+    require(profile["callHistory"][0]["status"] == "本机退出", "Exit lost the active call history")
     levels = tone_levels(exit_wav)
     require(min(levels["440"], levels["660"]) > 150, f"Incomplete exit recording {levels}")
     lab.note("exit_while_recording", amplitudes=levels)
@@ -536,6 +551,27 @@ def upgrade(lab):
     media(a)
     media(b)
     lab.note("upgrade_to_video")
+    b.command("video", on=False)
+    b.wait("video stopped", lambda s: not s["videoSending"] and not s["preview"])
+    for holder, peer in [(b, a), (a, b)]:
+        holder.command("hold", on=True)
+        peer.wait("peer sees hold", lambda s: s["remoteHold"])
+        holder.wait("held locally", lambda s: s["localHold"])
+        time.sleep(0.4)
+        holder.command("hold", on=False)
+        for client in (a, b):
+            client.wait("audio resumed", lambda s: s["audioActive"] and not s["onHold"])
+        time.sleep(1.2)
+        first = a.status()
+        time.sleep(1.1)
+        last = a.status()
+        require(not b.status()["videoSending"] and not b.status()["preview"] and
+                last["videoRx"] - first["videoRx"] <= 2 and last["audioRx"] > first["audioRx"],
+                f"{holder.user} hold/resume reopened 3002 video or broke audio: {last}")
+        lab.note("camera_stays_off_after_hold", holder=holder.user)
+    b.command("video", on=True)
+    media(a)
+    media(b)
     hangup(b, a)
 
 

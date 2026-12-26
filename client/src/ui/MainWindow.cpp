@@ -495,6 +495,10 @@ MainWindow::~MainWindow() {
 
 void MainWindow::closeEvent(QCloseEvent* event) {
     if (storage_ && engineInitialized_) {
+        if (activeCallId_ >= 0) {
+            appendFinishedCall(QStringLiteral("本机退出"));
+            activeCallId_ = -1;
+        }
         storage_->expirePendingMessages();
         saveStorage();
     }
@@ -1475,6 +1479,19 @@ void MainWindow::onIncomingCall(int callId, const QString& remoteUri, bool hasVi
     }
 }
 
+void MainWindow::appendFinishedCall(const QString& status) {
+    if (!storage_ || activePeerUri_.isEmpty()) return;
+    CallHistoryItem item;
+    item.timestamp = QDateTime::currentDateTime().toString(QStringLiteral("MM-dd HH:mm:ss"));
+    item.peerUri = activePeerUri_;
+    item.direction = (!activeCallConnected_ && activeCallDirection_ == QStringLiteral("呼入"))
+                         ? QStringLiteral("未接") : activeCallDirection_;
+    item.isVideo = activeCallIsVideo_;
+    item.durationSec = videoStage_->callDurationSeconds();
+    item.status = status;
+    storage_->addCallHistory(item);
+}
+
 void MainWindow::onCallStateChanged(int callId,
                                     const QString& stateText,
                                     int sipStatusCode,
@@ -1484,27 +1501,15 @@ void MainWindow::onCallStateChanged(int callId,
     if (activeCallId_ >= 0 && callId != activeCallId_) return;
     lastCallStatus_ = sipStatusCode;
     callStateText_ = stateText;
-    if (!remoteUri.isEmpty()) {
-        activePeerUri_ = remoteUri;
-    }
+    // remote_info may only carry From/To. Keep the dialled request URI
+    // or the validated inbound reply address, including its listening port.
+    if (activePeerUri_.isEmpty()) activePeerUri_ = cleanSipUri(remoteUri);
 
     if (disconnected) {
-        const int dur = videoStage_->callDurationSeconds();
-        if (storage_ && !activePeerUri_.isEmpty()) {
-            CallHistoryItem item;
-            item.timestamp = QDateTime::currentDateTime().toString(QStringLiteral("MM-dd HH:mm:ss"));
-            item.peerUri = activePeerUri_;
-            item.direction = (!activeCallConnected_ && activeCallDirection_ == QStringLiteral("呼入"))
-                                 ? QStringLiteral("未接")
-                                 : (activeCallDirection_.isEmpty() ? QStringLiteral("呼出")
-                                                                   : activeCallDirection_);
-            item.isVideo = activeCallIsVideo_;
-            item.durationSec = dur;
-            item.status = sipStatusCode > 0 ? QStringLiteral("%1 (%2)").arg(stateText).arg(sipStatusCode) : stateText;
-            storage_->addCallHistory(item);
-            saveStorage();
-            refreshHistoryList();
-        }
+        appendFinishedCall(sipStatusCode > 0 ? QStringLiteral("%1 (%2)").arg(stateText).arg(sipStatusCode)
+                                             : stateText);
+        saveStorage();
+        refreshHistoryList();
 
         if (callId == activeCallId_ || activeCallId_ < 0) {
             activeCallId_ = -1;
@@ -1595,15 +1600,7 @@ void MainWindow::onCallMediaStateChanged(int callId, bool audioActive, bool vide
 void MainWindow::onInstantMessageReceived(const QString& fromUri,
                                           const QString& text,
                                           const QString& timestamp) {
-    const QString cleanFrom = cleanSipUri(fromUri);
-    QString senderUri = cleanFrom.isEmpty() ? fromUri.trimmed() : cleanFrom;
-    if (!config_.p2pMode && config_.registrarPort > 0 && config_.registrarPort != 5060 &&
-        !config_.registrarHost.trimmed().isEmpty()) {
-        const QString suffix = QLatin1Char('@') + config_.registrarHost.trimmed();
-        if (senderUri.endsWith(suffix, Qt::CaseInsensitive)) {
-            senderUri += QStringLiteral(":%1").arg(config_.registrarPort);
-        }
-    }
+    const QString senderUri = fromUri;
     const QString ownerKey = currentOwnerKey();
     const QString senderKey = extractPeerKey(senderUri);
 
@@ -2806,7 +2803,9 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res["owner"] = currentOwnerKey();
         res["peer"] = activePeerUri_;
         res["dialTarget"] = idleUriEdit_->text();
-        res["historyCount"] = int(storage_->callHistory().size());
+        const auto history = storage_->callHistory();
+        res["historyCount"] = int(history.size());
+        res["lastHistoryPeer"] = history.isEmpty() ? QString() : history.first().peerUri;
         res["natOk"] = lastNatResult_.success;
         res["natDetail"] = lastNatResult_.detail;
         int delivered = 0, received = 0, failed = 0;
@@ -2895,7 +2894,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         const int port = obj.value(QStringLiteral("port")).toInt(config_.localUdpPort);
         AccountConfig nextCfg;
         if (preset == QStringLiteral("p2p")) {
-            nextCfg = AccountConfig::p2pDirectPreset(user, port > 0 ? port : 5062);
+            nextCfg = AccountConfig::p2pDirectPreset(user, port);
         } else if (preset == QStringLiteral("bupt")) {
             nextCfg = AccountConfig::buptCampusPreset(user, pass);
         } else {

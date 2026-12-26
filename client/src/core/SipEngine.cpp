@@ -315,10 +315,11 @@ struct SipEngine::Impl {
 
         pjsua_call_info ci;
         pj_bzero(&ci, sizeof(ci));
-        QString remoteUri;
+        QString remoteUri, remoteContact;
         bool hasVideo = false;
         if (pjsua_call_get_info(callId, &ci) == PJ_SUCCESS) {
             remoteUri = pjStrToQString(ci.remote_info);
+            remoteContact = pjStrToQString(ci.remote_contact);
             hasVideo = (ci.rem_offerer && ci.rem_vid_cnt > 0);
         }
 
@@ -329,12 +330,35 @@ struct SipEngine::Impl {
         }
         QMetaObject::invokeMethod(
             eng->m_impl->dispatch,
-            [eng, callId, remoteUri, hasVideo]() {
+            [eng, callId, remoteUri, remoteContact, hasVideo]() {
                 if (eng->m_impl->currentCallId.load() == callId && pjsua_call_is_active(callId))
-                    emit eng->incomingCall(callId, remoteUri, hasVideo);
+                    emit eng->incomingCall(callId, replyUri(remoteUri, remoteContact, eng->m_impl->config), hasVideo);
             },
             Qt::QueuedConnection);
         pjsua_call_answer(callId, 180, nullptr, nullptr);
+    }
+
+    void startAuthorizedVideo(int callId) {
+        // The account never auto-connects a camera. Every new or recreated
+        // stream (ICE update, hold, re-INVITE) passes through this check.
+        if (!initialized || !cameraConsent.load() || currentCallId.load() != callId) return;
+        pjsua_call_info info{};
+        if (pjsua_call_get_info(callId, &info) != PJ_SUCCESS ||
+            info.state != PJSIP_INV_STATE_CONFIRMED) return;
+        for (unsigned i = 0; i < info.media_cnt; ++i) {
+            const auto& media = info.media[i];
+            if (media.type != PJMEDIA_TYPE_VIDEO || !(media.dir & PJMEDIA_DIR_ENCODING) ||
+                media.status != PJSUA_CALL_MEDIA_ACTIVE || media.stream.vid.enc_slot < 0) continue;
+            pjsua_vid_conf_port_info port{};
+            if (pjsua_vid_conf_get_port_info(media.stream.vid.enc_slot, &port) != PJ_SUCCESS ||
+                port.transmitter_cnt) continue;
+            pjsua_call_vid_strm_op_param param;
+            pjsua_call_vid_strm_op_param_default(&param);
+            param.med_idx = media.index;
+            const auto st = pjsua_call_set_vid_strm(callId, PJSUA_CALL_VID_STRM_START_TRANSMIT, &param);
+            if (st != PJ_SUCCESS) emitLog(QStringLiteral("WARN"),
+                QStringLiteral("视频发送尚未启动，%1").arg(pjStatusToString(st)));
+        }
     }
 
     static void onCallState(pjsua_call_id callId, pjsip_event* /*e*/) {
@@ -371,6 +395,7 @@ struct SipEngine::Impl {
                     eng->m_impl->statsCollector.reset();
                     emit eng->audioLevelUpdated(0.0f, 0.0f);
                 }
+                if (active) impl.startAuthorizedVideo(callId);
                 emit eng->callStateChanged(callId, stateText, sipStatus, remoteUri, active, disconnected);
             },
             Qt::QueuedConnection);
@@ -381,6 +406,7 @@ struct SipEngine::Impl {
         auto* eng = activeEngine();
         if (!eng || !offer || !opt || eng->m_impl->currentCallId.load() != callId) return;
         auto& impl = *eng->m_impl;
+        opt->txt_cnt = 0;
         if (!impl.videoAllowed) {
             opt->vid_cnt = 0;
             return;
@@ -442,6 +468,7 @@ struct SipEngine::Impl {
                     if (media.dir & PJMEDIA_DIR_DECODING) decoder = media.stream.vid.dec_slot;
                 }
             }
+            if (!localHold && !remoteHold) impl.startAuthorizedVideo(callId);
             if (decoder != PJSUA_INVALID_ID) {
                 impl.attachRemoteVideoSlot(decoder);
             } else {
@@ -489,18 +516,36 @@ struct SipEngine::Impl {
                          const pj_str_t* /*contact*/,
                          const pj_str_t* /*mimeType*/,
                          const pj_str_t* body,
-                         pjsip_rx_data* /*rdata*/,
+                         pjsip_rx_data* rdata,
                          pjsua_acc_id /*accId*/) {
         SipEngine* eng = activeEngine();
         if (!eng) {
             return;
         }
         const QString fromUri = from ? pjStrToQString(*from) : QString();
+        // RFC 3428 §4 forbids Contact on MESSAGE. In single-hop direct
+        // mode a matching top Via sent-by preserves the peer listening port.
+        QString viaHost;
+        int viaPort = 0;
+        if (rdata && rdata->msg_info.via) {
+            auto* via = rdata->msg_info.via;
+            if (!pjsip_msg_find_hdr(rdata->msg_info.msg, PJSIP_H_VIA, via->next)) {
+                viaHost = pjStrToQString(via->sent_by.host);
+                viaPort = via->sent_by.port;
+            }
+        }
         const QString text = body ? pjStrToQString(*body) : QString();
         const QString ts = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
         QMetaObject::invokeMethod(
             eng->m_impl->dispatch,
-            [eng, fromUri, text, ts]() { emit eng->instantMessageReceived(fromUri, text, ts); },
+            [eng, fromUri, viaHost, viaPort, text, ts]() {
+                const auto& config = eng->m_impl->config;
+                auto sender = replyUri(fromUri, {}, config);
+                if (config.p2pMode && !viaHost.isEmpty() && viaPort > 0 && viaPort <= 65535 &&
+                    sender.endsWith(QLatin1Char('@') + viaHost, Qt::CaseInsensitive))
+                    sender += QStringLiteral(":%1").arg(viaPort);
+                emit eng->instantMessageReceived(sender, text, ts);
+            },
             Qt::QueuedConnection);
     }
 
@@ -832,7 +877,7 @@ struct SipEngine::Impl {
 
         // Video configuration: NEVER pop up external SDL windows!
         accCfg.vid_in_auto_show = PJ_FALSE;
-        accCfg.vid_out_auto_transmit = cfg.enableVideo ? PJ_TRUE : PJ_FALSE;
+        accCfg.vid_out_auto_transmit = PJ_FALSE;  // See startAuthorizedVideo().
         accCfg.vid_cap_dev = selectCaptureDevice(cfg.useColorbarSource, cfg.videoSourceMode);
         accCfg.vid_rend_dev = qtRenderDevId;
 
@@ -1249,6 +1294,7 @@ int SipEngine::makeCall(const QString& dstUri, bool withVideo) {
     pjsua_call_setting callOpt;
     pjsua_call_setting_default(&callOpt);
     callOpt.aud_cnt = 1;
+    callOpt.txt_cnt = 0;  // IM uses SIP MESSAGE. No T.140 media endpoint.
     callOpt.vid_cnt = enableVid ? 1 : 0;
     m_impl->cameraConsent.store(enableVid);
 
@@ -1292,6 +1338,7 @@ bool SipEngine::answerCall(int callId, bool withVideo) {
     pjsua_call_setting callOpt;
     pjsua_call_setting_default(&callOpt);
     callOpt.aud_cnt = 1;
+    callOpt.txt_cnt = 0;  // IM uses SIP MESSAGE. No T.140 media endpoint.
     callOpt.vid_cnt = enableVid ? 1 : 0;
     m_impl->cameraConsent.store(enableVid);
 
@@ -1337,8 +1384,17 @@ bool SipEngine::setCallHold(int callId, bool hold) {
         return false;
     }
 
+    auto offer = info.setting;
+    offer.flag = PJSUA_CALL_UNHOLD | PJSUA_CALL_SET_MEDIA_DIR;
+    offer.txt_cnt = 0;
+    for (unsigned i = 0; i < info.media_cnt; ++i) {
+        const auto& media = info.media[i];
+        if (media.index >= PJMEDIA_MAX_SDP_MEDIA) continue;
+        offer.media_dir[media.index] = (media.type == PJMEDIA_TYPE_VIDEO && !m_impl->cameraConsent.load())
+            ? PJMEDIA_DIR_DECODING : PJMEDIA_DIR_ENCODING_DECODING;
+    }
     const pj_status_t st = hold ? pjsua_call_set_hold(targetId, nullptr)
-                                : pjsua_call_reinvite(targetId, PJSUA_CALL_UNHOLD, nullptr);
+                                : pjsua_call_reinvite2(targetId, &offer, nullptr);
     if (st != PJ_SUCCESS) {
         emit logMessage(QStringLiteral("WARN"),
                         QStringLiteral("%1呼叫失败: %2")
@@ -1391,7 +1447,10 @@ bool SipEngine::setVideoSending(int callId, bool enabled) {
     }
 
     if (enabled && !m_impl->config.enableVideo) return false;
-    if (enabled == isVideoSending()) return true;
+    if (enabled == isVideoSending()) {
+        m_impl->cameraConsent.store(enabled);
+        return true;
+    }
     const int vidIdx = pjsua_call_get_vid_stream_idx(targetId);
     bool negotiatedSend = false;
     for (unsigned i = 0; i < info.media_cnt; ++i) {
@@ -1410,6 +1469,7 @@ bool SipEngine::setVideoSending(int callId, bool enabled) {
         pjsua_call_setting offer;
         pjsua_call_setting_default(&offer);
         offer.aud_cnt = 1;
+        offer.txt_cnt = 0;
         offer.vid_cnt = 1;
         offer.flag |= PJSUA_CALL_SET_MEDIA_DIR;
         for (auto& direction : offer.media_dir) direction = PJMEDIA_DIR_ENCODING_DECODING;
@@ -1528,7 +1588,7 @@ bool SipEngine::setVideoSourceMode(const QString& mode) {
         m_impl->selectCaptureDevice(m_impl->config.useColorbarSource);
     bool ok = preview ? m_impl->previewActive : m_impl->applyCaptureDevice(device);
     const int cid = currentCallId();
-    if (ok && cid >= 0 && device != oldDevice && pjsua_call_is_active(cid) && pjsua_call_get_vid_stream_idx(cid) >= 0) {
+    if (ok && cid >= 0 && isVideoSending() && device != oldDevice && pjsua_call_is_active(cid) && pjsua_call_get_vid_stream_idx(cid) >= 0) {
         pjsua_call_vid_strm_op_param param;
         pjsua_call_vid_strm_op_param_default(&param);
         param.cap_dev = device;

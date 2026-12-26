@@ -123,6 +123,7 @@ private:
     void syncVideoControls();
     void showNotice(const QString& message);
     void resetCallStats();
+    void appendFinishedCall(const QString& status);
     bool saveStorage();
     bool applyNewConfig(const bupt::AccountConfig& cfg);
 
