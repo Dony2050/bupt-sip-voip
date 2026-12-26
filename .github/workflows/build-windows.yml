@@ -187,10 +187,26 @@ jobs:
         run: |
           ./client/scripts/package_windows.ps1 -Binary client/build-win64/BUPT-SipPhone.exe -QtPrefix $env:QT_ROOT_DIR -VcpkgPrefix $env:VCPKG_PREFIX -Destination BUPT-SipPhone-win64
 
-      - name: Exercise Windows platform plugin, SIP and bidirectional media with isolated PATH
+      - name: Exercise Windows GUI, audio files and media in a Chinese path with spaces
         run: |
-          python scripts/run_e2e_capture.py --binary BUPT-SipPhone-win64/BUPT-SipPhone.exe --no-capture --qt-platform windows --isolated-path --scenarios register,direct,proxy,ivr,lifecycle,tcp,upgrade --screenshots --output-dir windows-e2e
+          $ErrorActionPreference = "Stop"
+          # Non-ASCII paths must survive Qt's command line, PJMEDIA's WAV
+          # player/recorder, file-backed profiles and the screenshot writer.
+          $root = Join-Path $env:RUNNER_TEMP '计网 现场验证'
+          $media = Join-Path $root '录音和图像'
+          $env:TMP = $env:TEMP = $env:TMPDIR = Join-Path $root '双端 输入'
+          New-Item -Path $env:TMP -ItemType Directory -Force | Out-Null
+          Copy-Item -Recurse BUPT-SipPhone-win64 $root
+          $exe = Join-Path $root 'BUPT-SipPhone-win64\BUPT-SipPhone.exe'
+          $env:PYTHONUTF8 = "1"
+          python -c "import ctypes, tempfile; print('Runner ACP:', ctypes.windll.kernel32.GetACP()); print('Test path:', tempfile.gettempdir())"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+            python scripts/run_e2e_capture.py --binary $exe --no-capture --qt-platform windows --isolated-path --scenarios register,direct,proxy,ivr,lifecycle,tcp,upgrade --screenshots --output-dir $media
+            if ($LASTEXITCODE -ne 0) { throw "Portable communication test failed" }
+          } finally {
+            if (Test-Path $media) { Copy-Item -Recurse $media windows-e2e }
+          }
 
       - name: Preserve Windows regression evidence
         if: always()
