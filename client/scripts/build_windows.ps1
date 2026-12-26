@@ -19,10 +19,10 @@ param(
     [string]$VcpkgPrefix = "",
     [string]$OpenH264Prefix = "",
     [string]$Sdl2Prefix = "",
-    [string]$BuildType = "Release",
+    [ValidateSet("Release")][string]$BuildType = "Release",
     [string]$Generator = "Visual Studio 17 2022",
     [switch]$SkipPjsipBuild,
-    [switch]$Win32Gui
+    [bool]$Win32Gui = $true
 )
 
 $ErrorActionPreference = "Stop"
@@ -57,7 +57,10 @@ New-Item -ItemType Directory -Force -Path $ThirdPartyDir | Out-Null
 if (-not (Test-Path (Join-Path $PjSrcDir "CMakeLists.txt"))) {
     Write-Host "[1/5] Cloning PJSIP 2.18..." -ForegroundColor Yellow
     git clone --depth 1 --branch 2.18 https://github.com/pjsip/pjproject.git $PjSrcDir
+    if ($LASTEXITCODE -ne 0) { throw "PJSIP clone failed" }
 }
+if ((git -C $PjSrcDir rev-parse HEAD) -ne "bd4a7189d83d94237b6f42f3b8274664dbe6ff94") { throw "Expected pjproject tag 2.18" }
+if (!$QtPrefix -or !$VcpkgPrefix) { throw "Specify QtPrefix and VcpkgPrefix (installed/x64-windows)" }
 
 # 2. Sync config_site.h
 if (Test-Path $SiteConfigSrc) {
@@ -78,7 +81,12 @@ if (-not $SkipPjsipBuild) {
         "-DCMAKE_INSTALL_PREFIX=$PjInstallDir",
         "-DBUILD_SHARED_LIBS=OFF",
         "-DPJ_WITH_CXX=ON",
-        "-DPJ_BUILD_PJSUA2=OFF",
+        "-DPJ_BUILD_PJSUA2=ON",
+        "-DPJLIB_WITH_SSL=schannel", "-DSRTP_WITH_OPENSSL=OFF",
+        "-DPJMEDIA_WITH_VIDEO=ON", "-DPJMEDIA_WITH_FFMPEG=OFF",
+        "-DPJMEDIA_WITH_VIDEODEV_DSHOW=ON", "-DPJMEDIA_WITH_VIDEODEV_SDL=ON",
+        "-DPJMEDIA_WITH_OPEN_H264_CODEC=ON", "-DPJMEDIA_WITH_VPX_CODEC=ON", "-DPJMEDIA_WITH_OPUS_CODEC=ON",
+        "-DCMAKE_IGNORE_PREFIX_PATH=C:/Strawberry/c;C:/msys64/mingw64;C:/msys64/usr",
         "-DPJ_BUILD_APPS=OFF",
         "-DBUILD_TESTING=OFF"
     )
@@ -134,47 +142,15 @@ if (-not $BuiltExe) {
     throw "Could not find built BUPT-SipPhone.exe under $AppBuildDir"
 }
 
-# 5. Package portable distribution directory + run self-test
-Write-Host "[5/5] Packaging portable Windows bundle -> $DistDir" -ForegroundColor Yellow
+$originalPath = $env:PATH
+try {
+    $env:PATH = "$QtPrefix\bin;$originalPath"
+    ctest --test-dir $AppBuildDir -C $BuildType --output-on-failure
+    if ($LASTEXITCODE -ne 0) { throw "Client regression tests failed" }
+} finally { $env:PATH = $originalPath }
+
+# 5. Same deployment and isolated self-test as CI, preserving prior packages.
 if (Test-Path $DistDir) {
-    Remove-Item -Recurse -Force $DistDir
+    Move-Item $DistDir "$DistDir.previous-$(Get-Date -Format yyyyMMddHHmmss)"
 }
-New-Item -ItemType Directory -Force -Path $DistDir | Out-Null
-Copy-Item -Force $BuiltExe (Join-Path $DistDir "BUPT-SipPhone.exe")
-
-# Run windeployqt if available
-$WinDeployQt = $null
-if ($QtPrefix) {
-    $Candidate = Join-Path $QtPrefix "bin\windeployqt.exe"
-    if (Test-Path $Candidate) { $WinDeployQt = $Candidate }
-}
-if (-not $WinDeployQt) {
-    $Cmd = Get-Command windeployqt.exe -ErrorAction SilentlyContinue
-    if ($Cmd) { $WinDeployQt = $Cmd.Source }
-}
-if ($WinDeployQt) {
-    & $WinDeployQt --release --no-translations --no-compiler-runtime (Join-Path $DistDir "BUPT-SipPhone.exe")
-    if ($LASTEXITCODE -ne 0) { throw "windeployqt failed" }
-} else {
-    Write-Warning "windeployqt.exe not found; Qt DLLs were not deployed automatically."
-}
-
-# Bundle optional third-party runtime DLLs (SDL2, OpenH264, OpenSSL, VPX) if found in prefixes
-foreach ($Prefix in $PrefixPaths) {
-    foreach ($Sub in @("bin", "lib")) {
-        $Dir = Join-Path $Prefix $Sub
-        if (Test-Path $Dir) {
-            Get-ChildItem -Path $Dir -Filter "*.dll" -ErrorAction SilentlyContinue |
-                Where-Object { $_.Name -match "^(SDL2|openh264|libcrypto|libssl|vpx|opus|avcodec|avutil|swscale)" } |
-                ForEach-Object { Copy-Item -Force $_.FullName $DistDir }
-        }
-    }
-}
-
-Write-Host "Running Windows self-test..." -ForegroundColor Cyan
-& (Join-Path $DistDir "BUPT-SipPhone.exe") --self-test
-if ($LASTEXITCODE -ne 0) {
-    throw "BUPT-SipPhone.exe --self-test failed with exit code $LASTEXITCODE"
-}
-
-Write-Host "=== Build & Self-Test SUCCEEDED: $DistDir ===" -ForegroundColor Green
+& (Join-Path $PSScriptRoot "package_windows.ps1") -Binary $BuiltExe -QtPrefix $QtPrefix -VcpkgPrefix $VcpkgPrefix -Destination $DistDir

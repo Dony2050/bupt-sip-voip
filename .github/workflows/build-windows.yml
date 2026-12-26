@@ -4,7 +4,16 @@ on:
   push:
     branches:
       - main
+      - 'review/voip-**'
+    paths:
+      - 'client/**'
+      - 'scripts/run_e2e_capture.py'
+      - 'server/sip_server/**'
+      - '.github/workflows/build-windows.yml'
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: build-windows-${{ github.ref }}
@@ -14,6 +23,7 @@ jobs:
   build-win64:
     name: Windows x64 (MSVC + Qt 6 + PJSIP 2.18)
     runs-on: windows-latest
+    timeout-minutes: 45
     defaults:
       run:
         shell: pwsh
@@ -94,6 +104,8 @@ jobs:
           git clone --depth 1 --branch $env:PJSIP_TAG https://github.com/pjsip/pjproject.git $pjSrc
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+          if ((git -C $pjSrc rev-parse HEAD) -ne "bd4a7189d83d94237b6f42f3b8274664dbe6ff94") { throw "Unexpected PJSIP revision" }
+
           Copy-Item -Force "client/config/config_site.h" "$pjSrc/pjlib/include/pj/config_site.h"
 
           cmake -S $pjSrc -B $pjBuild -G Ninja `
@@ -158,140 +170,32 @@ jobs:
             -DPJSIP_PREFIX="$pjInstall" `
             -DCMAKE_PREFIX_PATH="$pjInstall;$qtRoot;$vcpkgPrefix" `
             -DCMAKE_IGNORE_PREFIX_PATH="$env:PJ_IGNORE_PREFIX" `
-            -DBUPT_WIN32_GUI=OFF
+            -DBUPT_WIN32_GUI=ON
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
           cmake --build $clientBuild --parallel
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Package portable BUPT-SipPhone-win64 bundle
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $pkgDir = Join-Path (Get-Location) "BUPT-SipPhone-win64"
-          if (Test-Path $pkgDir) { Remove-Item -Recurse -Force $pkgDir }
-          New-Item -ItemType Directory -Force -Path $pkgDir | Out-Null
-
-          $exeCandidates = @(
-            "client/build-win64/BUPT-SipPhone.exe",
-            "client/build-win64/Release/BUPT-SipPhone.exe",
-            "client/build-win64/bin/BUPT-SipPhone.exe"
-          )
-          $exePath = $exeCandidates | Where-Object { Test-Path $_ } | Select-Object -First 1
-          if (-not $exePath) {
-            Write-Error "BUPT-SipPhone.exe not found in client/build-win64"
-            Get-ChildItem -Recurse client/build-win64 -Filter "*.exe"
-            exit 1
-          }
-          Write-Host "Packaging executable: $exePath"
-          Copy-Item -Force $exePath (Join-Path $pkgDir "BUPT-SipPhone.exe")
-
-          # Deploy Qt 6 runtime DLLs & platform plugins (skip vc_redist installer; we bundle actual CRT DLLs below)
-          $windeployqt = Join-Path $env:QT_ROOT_DIR "bin\windeployqt.exe"
-          & $windeployqt --release --no-translations --no-compiler-runtime (Join-Path $pkgDir "BUPT-SipPhone.exe")
+          ctest --test-dir $clientBuild --output-on-failure
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          # Copy vcpkg runtime DLLs (SDL2, OpenH264, Opus, etc.)
-          Get-ChildItem "$env:VCPKG_PREFIX/bin" -Filter "*.dll" | ForEach-Object {
-            Copy-Item -Force $_.FullName $pkgDir
-          }
-
-          # Bundle MSVC C++ runtime DLLs directly for zero-install portability
-          $vcDlls = @(
-            "vcruntime140.dll",
-            "vcruntime140_1.dll",
-            "msvcp140.dll",
-            "msvcp140_1.dll",
-            "msvcp140_2.dll",
-            "concrt140.dll"
-          )
-          $redistDir = $null
-          if ($env:VCToolsRedistDir -and (Test-Path $env:VCToolsRedistDir)) {
-            $crtCandidate = Get-ChildItem (Join-Path $env:VCToolsRedistDir "x64") -Directory -Filter "Microsoft.VC*.CRT" -ErrorAction SilentlyContinue | Select-Object -First 1
-            if ($crtCandidate) { $redistDir = $crtCandidate.FullName }
-          }
-          foreach ($dll in $vcDlls) {
-            $src = if ($redistDir -and (Test-Path (Join-Path $redistDir $dll))) {
-              Join-Path $redistDir $dll
-            } elseif (Test-Path (Join-Path "$env:SystemRoot\System32" $dll)) {
-              Join-Path "$env:SystemRoot\System32" $dll
-            } else {
-              $null
-            }
-            if ($src) {
-              Copy-Item -Force $src $pkgDir
-              Write-Host "Bundled CRT DLL: $dll (from $src)"
-            }
-          }
-
-          # Write Windows user guide inside portable bundle
-          $readme = @'
-          ============================================================
-          BUPT-SipPhone · 北邮音视频 SIP 通信系统 (Windows x64 便携版)
-          ============================================================
-
-          1. 快速启动
-             直接双击运行本目录内的 BUPT-SipPhone.exe（无需安装 Qt 或额外运行库）。
-             首次启动若弹出 Windows Defender 防火墙提示，请勾选“专用网络”并允许访问，
-             以确保 SIP 信令（UDP 5060/5062）与 RTP 音视频流正常收发。
-
-          2. 三种通信模式（点击右上角“设置”或左侧快捷预设切换）
-             [模式 A] 本地 SIP 呼叫中心模式（推荐双机/单机演示）
-               - 服务器：127.0.0.1:5060（需先启动配套 server/sip_server/bupt_sip_server.py）
-               - 默认分机：3001 / bupt3001，3002 / bupt3002，3003 / bupt3003
-               - 内置测试 IVR：拨打 sip:12345@127.0.0.1:5060
-             [模式 B] 无代理 P2P 直连模式
-               - 无需注册服务器，双方直接拨打 sip:<对方IP>:<对方SIP端口>（例如 sip:192.168.1.10:5062）
-             [模式 C] 北邮校内 Freeiris2 实验平台模式
-               - 服务器：10.105.240.15:5060（需连接北邮校园网）
-
-          3. 视频与内网穿透
-             - 内置 H.264 (OpenH264) 与 VP8 (libvpx) 视频编解码器，支持 DirectShow 真实摄像头
-               及内置 Colorbar 彩条测试源（无摄像头设备也可进行视频通话测试）。
-             - 在“设置 -> 内网穿透 (ICE/STUN/TURN)”中支持 STUN 一键探测 NAT 类型、
-               ICE (RFC 8445)、TURN 中继及 RFC 3581 rport 对称路由。
-
-          4. 常用命令行参数（PowerShell / CMD）
-             BUPT-SipPhone.exe --self-test             # 无界面自检 PJSIP 引擎、编解码器与视频设备
-             BUPT-SipPhone.exe --colorbar              # 强制使用内置彩条测试源作为视频输入
-             BUPT-SipPhone.exe --null-audio            # 无声卡环境启用虚拟空音频设备
-             BUPT-SipPhone.exe --p2p --port 5062       # 以无代理 P2P 模式启动并监听 5062 端口
-          '@
-          Set-Content -Path (Join-Path $pkgDir "README_Windows使用说明.txt") -Value $readme -Encoding utf8
-
-          Write-Host "Portable bundle contents:"
-          Get-ChildItem $pkgDir | Select-Object Name, Length
-
-      - name: Smoke-test portable BUPT-SipPhone.exe --self-test (isolated PATH)
+      - name: Deploy Qt, codecs and CRT and check the portable executable
         run: |
-          $ErrorActionPreference = 'Stop'
-          $pkgDir = Join-Path (Get-Location) "BUPT-SipPhone-win64"
-          $outLog = "${{ runner.temp }}\selftest.stdout.log"
-          $errLog = "${{ runner.temp }}\selftest.stderr.log"
+          ./client/scripts/package_windows.ps1 -Binary client/build-win64/BUPT-SipPhone.exe -QtPrefix $env:QT_ROOT_DIR -VcpkgPrefix $env:VCPKG_PREFIX -Destination BUPT-SipPhone-win64
 
-          # Strip Qt/vcpkg/compiler dirs from PATH to prove all required DLLs are self-contained
-          $origPath = $env:PATH
-          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-          try {
-            $proc = Start-Process -FilePath (Join-Path $pkgDir "BUPT-SipPhone.exe") `
-              -ArgumentList "--self-test", "--null-audio" `
-              -WorkingDirectory $pkgDir `
-              -RedirectStandardOutput $outLog `
-              -RedirectStandardError $errLog `
-              -NoNewWindow -Wait -PassThru
-            $code = $proc.ExitCode
-          } finally {
-            $env:PATH = $origPath
-          }
+      - name: Exercise Windows platform plugin, SIP and bidirectional media with isolated PATH
+        run: |
+          python scripts/run_e2e_capture.py --binary BUPT-SipPhone-win64/BUPT-SipPhone.exe --no-capture --qt-platform windows --isolated-path --scenarios register,direct,proxy,ivr,lifecycle,tcp,upgrade --screenshots --output-dir windows-e2e
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          Write-Host "=== --self-test stdout ==="
-          if (Test-Path $outLog) { Get-Content $outLog }
-          Write-Host "=== --self-test stderr ==="
-          if (Test-Path $errLog) { Get-Content $errLog }
-          Write-Host "=== --self-test exit code: $code ==="
-          if ($code -ne 0) {
-            Write-Error "BUPT-SipPhone.exe --self-test failed with exit code $code"
-            exit $code
-          }
+      - name: Preserve Windows regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Windows-communication-tests
+          path: windows-e2e/
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Upload portable Windows x64 artifact
         uses: actions/upload-artifact@v4

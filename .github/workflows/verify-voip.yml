@@ -1,0 +1,97 @@
+name: Verify SIP and capture real media
+
+on:
+  push:
+    branches: [main, 'review/voip-**']
+    paths:
+      - 'client/src/**'
+      - 'client/tests/**'
+      - 'client/CMakeLists.txt'
+      - 'client/config/**'
+      - 'scripts/run_e2e_capture.py'
+      - 'server/sip_server/**'
+      - 'server/tests/**'
+      - '.github/workflows/verify-voip.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-voip-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      PJ_PREFIX: ${{ runner.temp }}/pj-prefix
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: SIP registrar, proxy and IVR regression tests
+        run: python3 server/tests/test_sip_server.py -v
+      - name: Install Linux build, media and capture dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            qt6-base-dev qt6-qpa-plugins ninja-build libopenh264-dev libvpx-dev libopus-dev \
+            libssl-dev libasound2-dev libsdl2-dev coturn tshark fonts-noto-cjk libcap2-bin iproute2
+          sudo systemctl stop coturn || true
+      - uses: actions/cache@v4
+        id: cache
+        with:
+          path: ${{ runner.temp }}/pj-prefix
+          key: pj-2.18-noble-1-${{ hashFiles('client/config/config_site.h') }}
+      - name: Build PJSIP 2.18 with H264, VP8 and Opus
+        if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          src="$RUNNER_TEMP/pj"
+          git clone --depth=1 --branch=2.18 https://github.com/pjsip/pjproject.git "$src"
+          test "$(git -C "$src" rev-parse HEAD)" = bd4a7189d83d94237b6f42f3b8274664dbe6ff94
+          cp client/config/config_site.h "$src/pjlib/include/pj/config_site.h"
+          cmake -S "$src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_INSTALL_PREFIX="$PJ_PREFIX" -DBUILD_SHARED_LIBS=OFF \
+            -DPJ_BUILD_APPS=OFF -DPJ_BUILD_PJSUA2=OFF -DBUILD_TESTING=OFF \
+            -DPJMEDIA_WITH_VIDEO=ON -DPJMEDIA_WITH_VIDEODEV_SDL=ON -DPJMEDIA_WITH_FFMPEG=OFF \
+            -DPJMEDIA_WITH_OPEN_H264_CODEC=ON -DPJMEDIA_WITH_VPX_CODEC=ON -DPJMEDIA_WITH_OPUS_CODEC=ON
+          cmake --build "$src/build" --parallel 4
+          cmake --install "$src/build"
+      - name: Build and check the same Qt and PJSUA client
+        run: |
+          cmake -S client -B client/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DPJSIP_PREFIX="$PJ_PREFIX"
+          cmake --build client/build --parallel 3
+          ctest --test-dir client/build --output-on-failure
+          SDL_VIDEODRIVER=dummy client/build/BUPT-SipPhone --self-test --null-audio | tee "$RUNNER_TEMP/self-test.log"
+          for codec in 'VIDEO: H264/' 'VIDEO: VP8/' 'AUDIO: opus/'; do grep -q "$codec" "$RUNNER_TEMP/self-test.log"; done
+      - name: Drive nine scenarios and capture the unmodified loopback packets
+        run: |
+          set -euo pipefail
+          # This ephemeral namespace has no route out. Only a private dumpcap
+          # copy has packet access. All client/test processes run as the runner.
+          ns=bupt-loopback
+          tools=$(mktemp -d)
+          sudo ip netns add "$ns"
+          trap 'sudo ip netns del "$ns"; rm -f "$tools/dumpcap"; rmdir "$tools"' EXIT
+          sudo ip -n "$ns" link set lo up
+          sudo ip -n "$ns" link add lab0 type dummy
+          sudo ip -n "$ns" address add 192.0.2.1/24 dev lab0
+          sudo ip -n "$ns" link set lab0 up
+          sudo install -m 755 /usr/bin/dumpcap "$tools/dumpcap"
+          sudo setcap cap_net_raw,cap_net_admin=eip "$tools/dumpcap"
+          sudo ip netns exec "$ns" runuser -u "$USER" -- env PATH="$tools:/usr/sbin:/usr/bin:/bin" \
+            GITHUB_SHA="$GITHUB_SHA" GITHUB_RUN_ID="$GITHUB_RUN_ID" \
+            python3 scripts/run_e2e_capture.py --interface lo --sip-port 5060 --stun-port 3478 --output-dir evidence
+          for file in evidence/*.pcapng; do capinfos -c -i -I "$file"; done
+          dumpcap --version > evidence/dumpcap-version.txt
+          cp "$RUNNER_TEMP/self-test.log" evidence/self-test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Linux-real-interface-captures
+          path: evidence/
+          retention-days: 14
+          if-no-files-found: warn
