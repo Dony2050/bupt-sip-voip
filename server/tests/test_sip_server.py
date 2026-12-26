@@ -889,6 +889,19 @@ class TestBuptSipServer(unittest.IsolatedAsyncioTestCase):
             await asyncio.sleep(0.05)
             self.assertGreaterEqual(self.server.ivr_sessions[cid].rx_packets, 1)
 
+            # Verify the actual echo after the chime, including non-20 ms input,
+            # a CSRC, an extension and padding. Only the sample bytes may return.
+            await rtp_rx.wait_for_packets(82)
+            for seq, byte in [(2, 0xD5), (3, 0xC0)]:
+                payload = struct.pack("!BBHIIIHHI", 0xB1, 0, seq, 80 * seq, 0x12345678,
+                                      0x02222222, 0xBEDE, 1, 0)
+                payload += bytes([byte]) * 80 + bytes([0, 0, 0, 4])
+                rtp_rx.transport.sendto(payload, ("127.0.0.1", ivr_rtp_port))
+            start = len(rtp_rx.packets)
+            echoed = await rtp_rx.wait_for_packets(start + 8)
+            self.assertIn(bytes([0xD5]) * 80 + bytes([0xC0]) * 80,
+                          [pkt[12:] for pkt, _ in echoed[start:]])
+
             # Hangup via BYE -> 200 OK
             bye = SipMessage(
                 is_request=True,
@@ -1049,6 +1062,12 @@ class TestBuptSipServer(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(resp.status_code, 488, media)
         self.assertFalse(self.server.ivr_sessions)
         self.assertFalse(self.server.ivr_pending)
+
+    def test_ivr_respects_offered_g711_order(self):
+        for formats, expected in (("8 0", 8), ("0 8", 0)):
+            offer = parse_sdp(f"v=0\r\nc=IN IP4 127.0.0.1\r\nm=audio 4000 RTP/AVP {formats}\r\n".encode())
+            _, pt, _, _ = build_ivr_sdp_answer("127.0.0.1", 5000, offer, 18)
+            self.assertEqual(pt, expected)
 
     def test_ivr_answer_order_and_media_direction(self):
         for sent, expected in (("sendonly", "recvonly"), ("recvonly", "sendonly"),

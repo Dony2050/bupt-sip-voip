@@ -998,9 +998,10 @@ def build_ivr_sdp_answer(
                "sendrecv": "sendrecv", "inactive": "inactive"}
     for m in offer.media:
         # Only static G.711 payloads are supported by the tone and echo loop.
-        codec = next(((pt, name) for pt, name in (("0", "PCMU/8000"), ("8", "PCMA/8000"))
-                      if pt in m.formats and m.rtpmap.get(pt, name.lower()) in
-                      (name.lower(), name.lower() + "/1")), None)
+        supported = {"0": "PCMU/8000", "8": "PCMA/8000"}
+        codec = next(((pt, supported[pt]) for pt in m.formats if pt in supported and
+                      m.rtpmap.get(pt, supported[pt].lower()) in
+                      (supported[pt].lower(), supported[pt].lower() + "/1")), None)
         ip = m.connection_ip or offer.session_ip
         if (accepted is not None or m.media_type != "audio" or not codec or
                 m.proto.upper() not in ("RTP/AVP", "RTP/AVPF") or
@@ -1079,7 +1080,9 @@ class IvrSession:
     local_rtp_port: int
     rtp_transport: Optional[asyncio.DatagramTransport] = None
     rtp_task: Optional[asyncio.Task[Any]] = None
-    echo_queue: Deque[bytes] = field(default_factory=lambda: deque(maxlen=50))
+    # The welcome chime must not leave a full second of old speech in the
+    # playout queue. Keep at most four 20 ms frames for burst absorption.
+    echo_queue: Deque[bytes] = field(default_factory=lambda: deque(maxlen=4))
     samples: bytearray = field(default_factory=bytearray)
     direction: str = "sendrecv"
     last_invite_seq: int = 0

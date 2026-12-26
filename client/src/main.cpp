@@ -78,7 +78,7 @@ void setupParser(QCommandLineParser& parser) {
                       QStringLiteral("TURN username (default bupt)."),
                       QStringLiteral("user")});
     parser.addOption({QStringLiteral("turn-pass"),
-                      QStringLiteral("TURN password (default bupt2026)."),
+                      QStringLiteral("TURN password (set again when changing the server)."),
                       QStringLiteral("pass")});
     parser.addOption({QStringLiteral("p2p"),
                       QStringLiteral("Enable serverless P2P direct SIP calling mode.")});

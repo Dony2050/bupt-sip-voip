@@ -240,7 +240,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     layout->addWidget(makeDivider(card));
 
     // Media section
-    auto* mediaTitle = new QLabel(QStringLiteral("音视频媒体源"), card);
+    auto* mediaTitle = new QLabel(QStringLiteral("音视频与编码"), card);
     mediaTitle->setProperty("role", "sectionTitle");
     layout->addWidget(mediaTitle);
 
@@ -253,7 +253,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     videoSourceCombo_ = new QComboBox(card);
     videoSourceCombo_->addItems({
         QStringLiteral("BUPT Studio Cam（内置测试画面）"),
-        QStringLiteral("真实摄像头（AVFoundation / DirectShow）"),
+        QStringLiteral("真实摄像头（不可用时使用测试画面）"),
         QStringLiteral("标准彩条信号（Colorbar）"),
         QStringLiteral("自动选择（优先真实摄像头）"),
     });
@@ -278,6 +278,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     videoCodecCombo_->addItem(QStringLiteral("H.264"), QStringLiteral("h264"));
     videoCodecCombo_->addItem(QStringLiteral("VP8"), QStringLiteral("vp8"));
     auto* codecs = new QHBoxLayout();
+    codecs->setSpacing(8);
     for (auto* box : {audioCodecCombo_, videoCodecCombo_}) {
         box->setToolTip(QStringLiteral("调整优先级，保留其他可用编码。最终协商结果见诊断页。"));
         codecs->addWidget(box, 1);
@@ -288,6 +289,10 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     mediaForm->addLayout(codecs, 2, 1);
     mediaForm->addWidget(nullAudioCheck_, 3, 1);
     layout->addLayout(mediaForm);
+    auto* mediaHint = new QLabel(QStringLiteral("优先使用所选编码。通话时，请在诊断页查看实际编码和媒体路径。"), card);
+    mediaHint->setWordWrap(true);
+    mediaHint->setProperty("role", "muted");
+    layout->addWidget(mediaHint);
 
     layout->addStretch(1);
 
@@ -371,7 +376,7 @@ QFrame* SettingsPageWidget::buildNatCard() {
     turnCredRow->addWidget(turnPassEdit_, 1);
 
     enableRportCheck_ = new QCheckBox(QStringLiteral("启用 Via rport 对称响应路由 (RFC 3581)"), card);
-    contactRewriteCheck_ = new QCheckBox(QStringLiteral("启用 Contact 自动公网地址重写"), card);
+    contactRewriteCheck_ = new QCheckBox(QStringLiteral("根据注册响应更新 Contact 地址"), card);
 
     keepAliveSpin_ = new QSpinBox(card);
     keepAliveSpin_->setRange(0, 120);
@@ -383,6 +388,7 @@ QFrame* SettingsPageWidget::buildNatCard() {
     addLbl(1, QStringLiteral("STUN 服务器"));
     form->addWidget(stunServerEdit_, 1, 1);
     auto* relayOptions = new QHBoxLayout;
+    relayOptions->setSpacing(18);
     relayOptions->addWidget(enableTurnCheck_);
     relayOptions->addWidget(relayOnlyCheck_);
     relayOptions->addStretch(1);

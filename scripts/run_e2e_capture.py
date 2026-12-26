@@ -477,15 +477,19 @@ def ice(lab, mode):
 
 
 def ivr(lab):
-    a = Client(lab, "3001", "proxy")
+    a = Client(lab, "3001", "proxy", codecs=("pcma", "h264"))
     a.command("call", uri="12345", video=True)
     first = media(a, video=False)
-    require(not first["videoCodec"] and first["audioCodec"].startswith(("PCMU", "PCMA")), "IVR G.711 not negotiated")
+    require(not first["videoCodec"] and first["audioCodec"].startswith("PCMA"), "IVR PCMA not negotiated")
     a.command("hold", on=True)
     a.wait("IVR hold", lambda s: s["localHold"])
     time.sleep(0.5)
     a.command("hold", on=False)
     a.wait("IVR resume", lambda s: not s["onHold"] and s["audioActive"])
+    media(a, video=False)
+    # Keep sending audio well past the IVR chime. The capture analyzer
+    # compares the returned G.711 payloads with the caller's earlier bytes.
+    time.sleep(2.4)
     media(a, video=False)
     hangup(a)
 
@@ -552,9 +556,10 @@ def lifecycle(lab):
 
 
 def tcp(lab):
-    a = Client(lab, "3001", "proxy", tcp=True)
-    b = Client(lab, "3002", "proxy", tcp=True)
+    a = Client(lab, "3001", "proxy", tcp=True, codecs=("pcmu", "h264"))
+    b = Client(lab, "3002", "proxy", tcp=True, codecs=("pcmu", "h264"))
     connect(a, b, video=False)
+    require(all(c.status()["audioCodec"].startswith("PCMU") for c in (a, b)), "PCMU not negotiated")
     a.command("im", uri="3002", text="TCP 中文分帧测试")
     b.wait("TCP MESSAGE", lambda s: s["received"] == 1)
     a.wait("TCP MESSAGE confirmation", lambda s: s["delivered"] == 1)
