@@ -221,6 +221,7 @@ bool CallStorage::load() {
     }
 
     m_chatMessages.clear();
+    const QString fallbackOwner = canonicalAccountKey(m_accountConfig);
     const QJsonArray chatArr = root.value(QStringLiteral("chatMessages")).toArray();
     for (const QJsonValue& val : chatArr) {
         if (!val.isObject()) {
@@ -229,10 +230,20 @@ bool CallStorage::load() {
         const QJsonObject obj = val.toObject();
         ChatMessageItem item;
         item.timestamp = obj.value(QStringLiteral("timestamp")).toString();
-        item.peerUri = obj.value(QStringLiteral("peerUri")).toString();
+        item.ownerKey = obj.value(QStringLiteral("ownerKey")).toString();
+        if (item.ownerKey.trimmed().isEmpty()) {
+            item.ownerKey = fallbackOwner;
+        }
+        item.peerUri = cleanSipUri(obj.value(QStringLiteral("peerUri")).toString());
         item.outgoing = obj.value(QStringLiteral("outgoing")).toBool();
         item.text = obj.value(QStringLiteral("text")).toString();
         item.delivered = obj.value(QStringLiteral("delivered")).toBool(true);
+        if (obj.contains(QStringLiteral("deliveryState"))) {
+            item.deliveryState = obj.value(QStringLiteral("deliveryState")).toInt(item.delivered ? 1 : 2);
+        } else {
+            item.deliveryState = item.delivered ? 1 : 2;
+        }
+        item.statusReason = obj.value(QStringLiteral("statusReason")).toString();
         m_chatMessages.append(item);
     }
 
@@ -277,10 +288,15 @@ bool CallStorage::save() const {
     for (const ChatMessageItem& item : m_chatMessages) {
         QJsonObject obj;
         obj.insert(QStringLiteral("timestamp"), item.timestamp);
+        obj.insert(QStringLiteral("ownerKey"), item.ownerKey);
         obj.insert(QStringLiteral("peerUri"), item.peerUri);
         obj.insert(QStringLiteral("outgoing"), item.outgoing);
         obj.insert(QStringLiteral("text"), item.text);
         obj.insert(QStringLiteral("delivered"), item.delivered);
+        obj.insert(QStringLiteral("deliveryState"), item.deliveryState);
+        if (!item.statusReason.isEmpty()) {
+            obj.insert(QStringLiteral("statusReason"), item.statusReason);
+        }
         chatArr.append(obj);
     }
     root.insert(QStringLiteral("chatMessages"), chatArr);
@@ -345,15 +361,109 @@ QList<ChatMessageItem> CallStorage::chatMessages() const {
     return m_chatMessages;
 }
 
+QList<ChatMessageItem> CallStorage::chatMessagesForAccount(const QString& ownerKey) const {
+    const QString normOwner = ownerKey.trimmed().toLower();
+    if (normOwner.isEmpty()) {
+        return m_chatMessages;
+    }
+    QList<ChatMessageItem> filtered;
+    for (const auto& item : m_chatMessages) {
+        if (item.ownerKey.trimmed().toLower() == normOwner) {
+            filtered.append(item);
+        }
+    }
+    return filtered;
+}
+
+QList<ChatMessageItem> CallStorage::chatMessagesForPeer(const QString& ownerKey,
+                                                        const QString& peerKey,
+                                                        const QString& defaultHost,
+                                                        int defaultPort) const {
+    const QString normOwner = ownerKey.trimmed().toLower();
+    const QString normPeer = canonicalPeerKey(peerKey, defaultHost, defaultPort);
+    if (normPeer.isEmpty()) {
+        return {};
+    }
+    QList<ChatMessageItem> filtered;
+    for (const auto& item : m_chatMessages) {
+        if (!normOwner.isEmpty() && item.ownerKey.trimmed().toLower() != normOwner) {
+            continue;
+        }
+        if (canonicalPeerKey(item.peerUri, defaultHost, defaultPort) == normPeer) {
+            filtered.append(item);
+        }
+    }
+    return filtered;
+}
+
 void CallStorage::addChatMessage(const ChatMessageItem& item) {
-    m_chatMessages.append(item);
+    ChatMessageItem stored = item;
+    if (stored.ownerKey.trimmed().isEmpty()) {
+        stored.ownerKey = canonicalAccountKey(m_accountConfig);
+    }
+    stored.peerUri = cleanSipUri(stored.peerUri);
+    m_chatMessages.append(stored);
     while (m_chatMessages.size() > kMaxChatMessageItems) {
         m_chatMessages.removeFirst();
     }
 }
 
+bool CallStorage::updateLatestOutgoingMessageStatus(const QString& ownerKey,
+                                                    const QString& peerKey,
+                                                    bool delivered,
+                                                    const QString& reason,
+                                                    const QString& defaultHost,
+                                                    int defaultPort) {
+    const QString normOwner = ownerKey.trimmed().toLower();
+    const QString normPeer = canonicalPeerKey(peerKey, defaultHost, defaultPort);
+    if (normPeer.isEmpty()) {
+        return false;
+    }
+    for (int i = m_chatMessages.size() - 1; i >= 0; --i) {
+        auto& m = m_chatMessages[i];
+        if (!m.outgoing) {
+            continue;
+        }
+        if (!normOwner.isEmpty() && m.ownerKey.trimmed().toLower() != normOwner) {
+            continue;
+        }
+        if (canonicalPeerKey(m.peerUri, defaultHost, defaultPort) != normPeer) {
+            continue;
+        }
+        if (m.deliveryState == 0) {
+            m.delivered = delivered;
+            m.deliveryState = delivered ? 1 : 2;
+            m.statusReason = delivered ? QString() : reason.trimmed();
+            return true;
+        }
+    }
+    return false;
+}
+
 void CallStorage::clearChatMessages() {
     m_chatMessages.clear();
+}
+
+void CallStorage::clearChatMessagesForPeer(const QString& ownerKey,
+                                           const QString& peerKey,
+                                           const QString& defaultHost,
+                                           int defaultPort) {
+    const QString normOwner = ownerKey.trimmed().toLower();
+    const QString normPeer = canonicalPeerKey(peerKey, defaultHost, defaultPort);
+    if (normPeer.isEmpty()) {
+        return;
+    }
+    QList<ChatMessageItem> kept;
+    kept.reserve(m_chatMessages.size());
+    for (const auto& item : m_chatMessages) {
+        const bool sameOwner = normOwner.isEmpty() || (item.ownerKey.trimmed().toLower() == normOwner);
+        const bool samePeer = (canonicalPeerKey(item.peerUri, defaultHost, defaultPort) == normPeer);
+        if (sameOwner && samePeer) {
+            continue;
+        }
+        kept.append(item);
+    }
+    m_chatMessages = std::move(kept);
 }
 
 }  // namespace bupt

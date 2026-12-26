@@ -172,11 +172,87 @@ struct CallHistoryItem {
 
 struct ChatMessageItem {
     QString timestamp;
-    QString peerUri;
+    QString ownerKey;      // Canonical local account key (e.g. "3001@127.0.0.1") for account-level isolation
+    QString peerUri;       // Cleaned peer SIP URI (without angle brackets or display name)
     bool outgoing = false;
     QString text;
     bool delivered = true;
+    int deliveryState = 1; // 0 = sending, 1 = delivered (2xx), 2 = failed
+    QString statusReason;  // Optional SIP status reason when failed
 };
+
+inline QString cleanSipUri(const QString& raw) {
+    QString s = raw.trimmed();
+    if (s.isEmpty()) {
+        return s;
+    }
+    const int lt = s.indexOf(QLatin1Char('<'));
+    const int gt = (lt >= 0) ? s.indexOf(QLatin1Char('>'), lt + 1) : -1;
+    if (lt >= 0 && gt > lt) {
+        s = s.mid(lt + 1, gt - lt - 1).trimmed();
+    }
+    const int semi = s.indexOf(QLatin1Char(';'));
+    if (semi > 0) {
+        s = s.left(semi).trimmed();
+    }
+    const int qmark = s.indexOf(QLatin1Char('?'));
+    if (qmark > 0) {
+        s = s.left(qmark).trimmed();
+    }
+    return s;
+}
+
+inline QString canonicalPeerKey(const QString& rawUri,
+                                const QString& defaultHost = QString(),
+                                int defaultPort = 5060) {
+    QString s = cleanSipUri(rawUri).toLower();
+    if (s.isEmpty()) {
+        return s;
+    }
+    if (s.startsWith(QStringLiteral("sips:"))) {
+        s = s.mid(5);
+    } else if (s.startsWith(QStringLiteral("sip:"))) {
+        s = s.mid(4);
+    }
+
+    const int at = s.indexOf(QLatin1Char('@'));
+    if (at < 0) {
+        const QString host = defaultHost.trimmed().toLower();
+        if (host.isEmpty()) {
+            return s;
+        }
+        const int port = (defaultPort > 0) ? defaultPort : 5060;
+        return (port == 5060) ? QStringLiteral("%1@%2").arg(s, host)
+                              : QStringLiteral("%1@%2:%3").arg(s, host).arg(port);
+    }
+
+    const QString user = s.left(at).trimmed();
+    QString hostPort = s.mid(at + 1).trimmed();
+    if (hostPort.endsWith(QStringLiteral(":5060"))) {
+        hostPort.chop(5);
+    } else if (!defaultHost.trimmed().isEmpty() && defaultPort > 0 && defaultPort != 5060) {
+        const QString regHostPort = QStringLiteral("%1:%2").arg(defaultHost.trimmed().toLower()).arg(defaultPort);
+        if (hostPort == regHostPort) {
+            hostPort = defaultHost.trimmed().toLower();
+        }
+    }
+    return user + QLatin1Char('@') + hostPort;
+}
+
+inline QString canonicalAccountKey(const AccountConfig& cfg) {
+    const QString user = cfg.username.trimmed().isEmpty()
+                             ? QStringLiteral("default")
+                             : cfg.username.trimmed().toLower();
+    if (cfg.p2pMode) {
+        return QStringLiteral("p2p:%1").arg(user);
+    }
+    const QString host = cfg.registrarHost.trimmed().isEmpty()
+                             ? QStringLiteral("127.0.0.1")
+                             : cfg.registrarHost.trimmed().toLower();
+    const int port = (cfg.registrarPort > 0) ? cfg.registrarPort : 5060;
+    return (port == 5060) ? QStringLiteral("%1@%2").arg(user, host)
+                          : QStringLiteral("%1@%2:%3").arg(user, host).arg(port);
+}
 
 inline void registerSipMetaTypes() {
     qRegisterMetaType<bupt::AccountConfig>("bupt::AccountConfig");

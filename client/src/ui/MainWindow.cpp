@@ -447,6 +447,7 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
 
     refreshContactsList();
     refreshHistoryList();
+    ensureDefaultChatTarget();
     refreshConversationsList();
     refreshChatView();
     updatePresetComboFromConfig();
@@ -459,6 +460,9 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
     QTimer::singleShot(40, this, [this]() {
         const bool ok = engine_->initialize(config_);
         engineInitialized_ = ok;
+        ensureDefaultChatTarget();
+        refreshConversationsList();
+        refreshChatView();
         refreshHeaderBadges();
         if (ok && config_.enableVideo) {
             engine_->togglePreview(true);
@@ -1162,19 +1166,25 @@ QWidget* MainWindow::buildMessagesPage() {
     auto* lHead = new QHBoxLayout();
     auto* lTitle = new QLabel(QStringLiteral("会话列表"), leftCard);
     lTitle->setProperty("role", "sectionTitle");
-    auto* newConvBtn = new QPushButton(QStringLiteral("清空记录"), leftCard);
-    newConvBtn->setProperty("btnRole", "subtle");
-    connect(newConvBtn, &QPushButton::clicked, this, [this]() {
+    auto* clearConvBtn = new QPushButton(QStringLiteral("清空会话"), leftCard);
+    clearConvBtn->setProperty("btnRole", "subtle");
+    clearConvBtn->setToolTip(QStringLiteral("仅清空当前选中联系人的聊天记录，不影响其他会话"));
+    connect(clearConvBtn, &QPushButton::clicked, this, [this]() {
         if (storage_) {
-            storage_->clearChatMessages();
-            storage_->save();
+            const QString activeKey = extractPeerKey(imTargetEdit_->text());
+            if (!activeKey.isEmpty()) {
+                storage_->clearChatMessagesForPeer(currentOwnerKey(), activeKey,
+                                                   config_.registrarHost, config_.registrarPort);
+                storage_->save();
+                markPeerRead(activeKey);
+            }
         }
         refreshConversationsList();
         refreshChatView();
     });
     lHead->addWidget(lTitle);
     lHead->addStretch(1);
-    lHead->addWidget(newConvBtn);
+    lHead->addWidget(clearConvBtn);
     lCol->addLayout(lHead);
 
     convList_ = new QListWidget(leftCard);
@@ -1184,9 +1194,7 @@ QWidget* MainWindow::buildMessagesPage() {
             return;
         }
         const QString uri = item->data(Qt::UserRole).toString();
-        imTargetEdit_->setText(uri);
-        chatPeerTitleLabel_->setText(peerDisplayName(uri));
-        refreshChatView();
+        selectChatPeer(uri, true);
     });
     lCol->addWidget(convList_, 1);
 
@@ -1199,7 +1207,7 @@ QWidget* MainWindow::buildMessagesPage() {
 
     auto* chatHeader = new QHBoxLayout();
     chatHeader->setSpacing(10);
-    chatPeerTitleLabel_ = new QLabel(QStringLiteral("分机 3002"), rightCard);
+    chatPeerTitleLabel_ = new QLabel(QStringLiteral("会话"), rightCard);
     chatPeerTitleLabel_->setProperty("role", "sectionTitle");
 
     imTargetEdit_ = new QLineEdit(rightCard);
@@ -1207,12 +1215,8 @@ QWidget* MainWindow::buildMessagesPage() {
     imTargetEdit_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
     imTargetEdit_->setFixedHeight(32);
     imTargetEdit_->setPlaceholderText(QStringLiteral("接收方 SIP URI，如 sip:3002@127.0.0.1:5060"));
-    imTargetEdit_->setText(QStringLiteral("sip:3002@%1:%2")
-                               .arg(config_.registrarHost)
-                               .arg(config_.registrarPort));
     connect(imTargetEdit_, &QLineEdit::editingFinished, this, [this]() {
-        chatPeerTitleLabel_->setText(peerDisplayName(imTargetEdit_->text()));
-        refreshChatView();
+        selectChatPeer(imTargetEdit_->text(), currentPage_ == 2);
     });
 
     auto* imVoiceBtn = new QPushButton(QStringLiteral("语音"), rightCard);
@@ -1320,8 +1324,13 @@ void MainWindow::selectPage(int index) {
         navButtons_[index]->setChecked(true);
     }
     if (index == 2) {
-        unreadMessages_ = false;
-        navButtons_[2]->setHasBadge(false);
+        ensureDefaultChatTarget();
+        const QString activeKey = extractPeerKey(imTargetEdit_ ? imTargetEdit_->text() : QString());
+        if (!activeKey.isEmpty()) {
+            markPeerRead(activeKey);
+        }
+        refreshConversationsList();
+        refreshChatView();
     }
 
     static const char* kTitles[5] = {
@@ -1373,6 +1382,7 @@ void MainWindow::applyTheme(bool dark) {
     }
     refreshContactsList();
     refreshHistoryList();
+    ensureDefaultChatTarget();
     refreshConversationsList();
     refreshChatView();
 }
@@ -1411,7 +1421,6 @@ void MainWindow::onIncomingCall(int callId, const QString& remoteUri, bool hasVi
 
     videoStage_->setCallState(hasVideo ? QStringLiteral("收到视频来电") : QStringLiteral("收到语音来电"),
                               remoteUri, true, hasVideo, false);
-    imTargetEdit_->setText(remoteUri);
     updateCallControlStates();
 
     if (autoAnswer_) {
@@ -1535,32 +1544,59 @@ void MainWindow::onCallMediaStateChanged(int callId, bool audioActive, bool vide
 void MainWindow::onInstantMessageReceived(const QString& fromUri,
                                           const QString& text,
                                           const QString& timestamp) {
+    const QString cleanFrom = cleanSipUri(fromUri);
+    QString senderUri = cleanFrom.isEmpty() ? fromUri.trimmed() : cleanFrom;
+    if (!config_.p2pMode && config_.registrarPort > 0 && config_.registrarPort != 5060 &&
+        !config_.registrarHost.trimmed().isEmpty()) {
+        const QString suffix = QLatin1Char('@') + config_.registrarHost.trimmed();
+        if (senderUri.endsWith(suffix, Qt::CaseInsensitive)) {
+            senderUri += QStringLiteral(":%1").arg(config_.registrarPort);
+        }
+    }
+    const QString ownerKey = currentOwnerKey();
+    const QString senderKey = extractPeerKey(senderUri);
+
     ChatMessageItem msg;
     msg.timestamp = timestamp.isEmpty()
                         ? QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"))
                         : timestamp;
-    msg.peerUri = fromUri;
+    msg.ownerKey = ownerKey;
+    msg.peerUri = senderUri;
     msg.outgoing = false;
     msg.text = text;
     msg.delivered = true;
+    msg.deliveryState = 1;
 
     if (storage_) {
         storage_->addChatMessage(msg);
         storage_->save();
     }
-    if (!fromUri.isEmpty()) {
-        imTargetEdit_->setText(fromUri);
-        chatPeerTitleLabel_->setText(peerDisplayName(fromUri));
+
+    QString activeKey = extractPeerKey(imTargetEdit_ ? imTargetEdit_->text() : QString());
+    if (activeKey.isEmpty() && !senderUri.isEmpty()) {
+        imTargetEdit_->setText(senderUri);
+        chatPeerTitleLabel_->setText(peerDisplayName(senderUri));
+        activeKey = senderKey;
     }
-    if (currentPage_ != 2 && navButtons_[2]) {
-        unreadMessages_ = true;
-        navButtons_[2]->setHasBadge(true);
+
+    const bool viewingSenderNow = (currentPage_ == 2) && !senderKey.isEmpty() && (activeKey == senderKey);
+    if (!viewingSenderNow && !senderKey.isEmpty()) {
+        unreadByPeer_[senderKey] = unreadByPeer_.value(senderKey, 0) + 1;
+        updateMessagesNavBadge();
     }
+
     refreshConversationsList();
     refreshChatView();
 }
 
-void MainWindow::onInstantMessageStatus(const QString& /*toUri*/, bool /*ok*/, const QString& /*reason*/) {
+void MainWindow::onInstantMessageStatus(const QString& toUri, bool ok, const QString& reason) {
+    if (storage_) {
+        const QString peerKey = extractPeerKey(toUri);
+        if (storage_->updateLatestOutgoingMessageStatus(currentOwnerKey(), peerKey, ok, reason,
+                                                        config_.registrarHost, config_.registrarPort)) {
+            storage_->save();
+        }
+    }
     refreshChatView();
 }
 
@@ -1648,8 +1684,7 @@ void MainWindow::onStartCall(const QString& rawUri, bool withVideo) {
     activeCallDirection_ = QStringLiteral("呼出");
     activeCallIsVideo_ = withVideo;
     activeCallConnected_ = false;
-    imTargetEdit_->setText(uri);
-    chatPeerTitleLabel_->setText(peerDisplayName(uri));
+    selectChatPeer(uri, false);
     qosChart_->clear();
 
     const int cid = engine_->makeCall(uri, withVideo);
@@ -1809,15 +1844,22 @@ bool MainWindow::sendInstantMessageTo(const QString& rawUri, const QString& rawT
     const bool ok = engine_->sendInstantMessage(target, text);
     ChatMessageItem item;
     item.timestamp = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
+    item.ownerKey = currentOwnerKey();
     item.peerUri = target;
     item.outgoing = true;
     item.text = text;
-    item.delivered = ok;
+    item.delivered = false;
+    item.deliveryState = ok ? 0 : 2;
+    item.statusReason = ok ? QString() : QStringLiteral("发送失败");
     if (storage_) {
         storage_->addChatMessage(item);
         storage_->save();
     }
+    if (imTargetEdit_) {
+        imTargetEdit_->setText(target);
+    }
     chatPeerTitleLabel_->setText(peerDisplayName(target));
+    markPeerRead(extractPeerKey(target));
     refreshConversationsList();
     refreshChatView();
     return ok;
@@ -2015,15 +2057,17 @@ void MainWindow::refreshConversationsList() {
     if (!convList_ || !storage_) {
         return;
     }
+    convList_->blockSignals(true);
     convList_->clear();
 
-    // Gather unique conversation peers from messages + contacts
+    // Gather unique conversation peers ONLY for the currently logged-in account
     struct ConvEntry {
         QString key;
         QString uri;
         QString name;
         QString preview;
         QString time;
+        int unread = 0;
     };
     QList<ConvEntry> entries;
     auto findIdx = [&](const QString& key) -> int {
@@ -2035,19 +2079,30 @@ void MainWindow::refreshConversationsList() {
         return -1;
     };
 
-    const auto msgs = storage_->chatMessages();
+    const QString ownerKey = currentOwnerKey();
+    const auto msgs = storage_->chatMessagesForAccount(ownerKey);
     for (int i = msgs.size() - 1; i >= 0; --i) {
         const auto& m = msgs[i];
         const QString key = extractPeerKey(m.peerUri);
-        if (findIdx(key) < 0) {
-            entries.push_back({key, m.peerUri, peerDisplayName(m.peerUri), m.text, m.timestamp});
+        if (key.isEmpty() || findIdx(key) >= 0) {
+            continue;
         }
+        const QString previewText = m.outgoing ? (QStringLiteral("我: ") + m.text) : m.text;
+        QString display = peerDisplayName(m.peerUri);
+        if (isSelfPeerUri(m.peerUri)) {
+            display += QStringLiteral(" (本机)");
+        }
+        entries.push_back({key, m.peerUri, display, previewText, m.timestamp, unreadByPeer_.value(key, 0)});
     }
     for (const auto& c : storage_->contacts()) {
-        const QString key = extractPeerKey(c.sipUri);
-        if (findIdx(key) < 0) {
-            entries.push_back({key, c.sipUri, c.name, c.sipUri, QString()});
+        if (isSelfPeerUri(c.sipUri)) {
+            continue;  // Never seed self into conversation list by default
         }
+        const QString key = extractPeerKey(c.sipUri);
+        if (key.isEmpty() || findIdx(key) >= 0) {
+            continue;
+        }
+        entries.push_back({key, c.sipUri, c.name, c.sipUri, QString(), unreadByPeer_.value(key, 0)});
     }
 
     const QColor avBg = darkTheme_ ? QColor(30, 58, 138, 130) : QColor(238, 243, 251);
@@ -2057,6 +2112,7 @@ void MainWindow::refreshConversationsList() {
     for (const auto& e : entries) {
         auto* item = new QListWidgetItem(convList_);
         item->setData(Qt::UserRole, e.uri);
+        item->setData(Qt::UserRole + 1, e.key);
         item->setSizeHint(QSize(0, 58));
 
         auto* rowW = new QWidget(convList_);
@@ -2078,12 +2134,26 @@ void MainWindow::refreshConversationsList() {
         top->addWidget(nLbl, 1);
         top->addWidget(tLbl);
 
+        auto* bottom = new QHBoxLayout();
+        bottom->setSpacing(6);
         auto* prevLbl = new QLabel(e.preview, rowW);
         prevLbl->setProperty("role", "caption");
-        prevLbl->setMaximumWidth(180);
+        prevLbl->setMaximumWidth(e.unread > 0 ? 148 : 180);
+        bottom->addWidget(prevLbl, 1);
+
+        if (e.unread > 0) {
+            auto* badge = new QLabel(e.unread > 99 ? QStringLiteral("99+") : QString::number(e.unread), rowW);
+            badge->setAlignment(Qt::AlignCenter);
+            badge->setMinimumWidth(18);
+            badge->setFixedHeight(18);
+            badge->setStyleSheet(QStringLiteral(
+                "background:#DC2626;color:#FFFFFF;border-radius:9px;"
+                "padding:0 5px;font-size:10px;font-weight:700;"));
+            bottom->addWidget(badge);
+        }
 
         col->addLayout(top);
-        col->addWidget(prevLbl);
+        col->addLayout(bottom);
         h->addLayout(col, 1);
 
         convList_->addItem(item);
@@ -2092,6 +2162,7 @@ void MainWindow::refreshConversationsList() {
             convList_->setCurrentItem(item);
         }
     }
+    convList_->blockSignals(false);
 }
 
 void MainWindow::refreshChatView() {
@@ -2100,39 +2171,64 @@ void MainWindow::refreshChatView() {
     }
     const QString textCol = darkTheme_ ? QStringLiteral("#F1F5F9") : QStringLiteral("#111827");
     const QString mutedCol = darkTheme_ ? QStringLiteral("#94A3B8") : QStringLiteral("#6B7280");
+    const QString failCol = darkTheme_ ? QStringLiteral("#F87171") : QStringLiteral("#DC2626");
     const QString inBg = darkTheme_ ? QStringLiteral("#1F2D45") : QStringLiteral("#EDF2F7");
     const QString outBg = darkTheme_ ? QStringLiteral("#2563EB") : QStringLiteral("#1B4B9C");
+
+    const QString rawTarget = imTargetEdit_ ? imTargetEdit_->text() : QString();
+    const QString activeUri = normalizeSipUri(rawTarget);
+    const QString activeKey = extractPeerKey(activeUri);
+    QString peerTitle = peerDisplayName(activeUri);
+    if (!activeUri.isEmpty() && isSelfPeerUri(activeUri)) {
+        peerTitle += QStringLiteral(" (本机)");
+    }
+    if (chatPeerTitleLabel_ && !peerTitle.isEmpty()) {
+        chatPeerTitleLabel_->setText(peerTitle);
+    }
 
     QString html = QStringLiteral(
                        "<html><body style='font-family:PingFang SC,Microsoft YaHei UI,sans-serif;"
                        "font-size:13px;color:%1;margin:8px;'>")
                        .arg(textCol);
 
-    const auto msgs = storage_ ? storage_->chatMessages() : QList<ChatMessageItem>{};
+    const auto msgs = (storage_ && !activeKey.isEmpty())
+                          ? storage_->chatMessagesForPeer(currentOwnerKey(), activeKey,
+                                                          config_.registrarHost, config_.registrarPort)
+                          : QList<ChatMessageItem>{};
     if (msgs.isEmpty()) {
+        const QString whoEsc = (peerTitle.isEmpty() ? QStringLiteral("该联系人") : peerTitle).toHtmlEscaped();
         html += QStringLiteral(
                     "<div style='text-align:center;color:%1;margin-top:64px;'>"
-                    "暂无消息记录 · 可直接向分机发送 RFC 3428 SIP MESSAGE</div>")
-                    .arg(mutedCol);
+                    "与 %2 暂无消息记录 · 可在下方输入内容发送 RFC 3428 SIP MESSAGE</div>")
+                    .arg(mutedCol, whoEsc);
     } else {
         for (const auto& m : msgs) {
             const QString escaped =
                 m.text.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br/>"));
-            const QString peerEsc = m.peerUri.toHtmlEscaped();
             if (m.outgoing) {
+                QString statusHtml;
+                if (m.deliveryState == 1) {
+                    statusHtml = QStringLiteral("已送达");
+                } else if (m.deliveryState == 2) {
+                    const QString reasonEsc = m.statusReason.trimmed().isEmpty()
+                                                  ? QStringLiteral("发送失败")
+                                                  : QStringLiteral("发送失败 (%1)").arg(m.statusReason.toHtmlEscaped());
+                    statusHtml = QStringLiteral("<span style='color:%1;'>%2</span>").arg(failCol, reasonEsc);
+                } else {
+                    statusHtml = QStringLiteral("发送中");
+                }
                 html += QStringLiteral(
                             "<table width='100%' cellspacing='0' cellpadding='4'><tr>"
                             "<td width='18%'></td>"
                             "<td align='right'>"
-                            "<div style='font-size:11px;color:%1;margin-bottom:4px;'>我 → %2 · %3 · %4</div>"
+                            "<div style='font-size:11px;color:%1;margin-bottom:4px;'>我 · %2 · %3</div>"
                             "<table cellspacing='0' cellpadding='9'><tr>"
-                            "<td style='background-color:%5;color:#FFFFFF;'>%6</td>"
+                            "<td style='background-color:%4;color:#FFFFFF;'>%5</td>"
                             "</tr></table>"
                             "</td></tr></table>")
-                            .arg(mutedCol, peerEsc, m.timestamp,
-                                 m.delivered ? QStringLiteral("已发送") : QStringLiteral("发送中"),
-                                 outBg, escaped);
+                            .arg(mutedCol, m.timestamp.toHtmlEscaped(), statusHtml, outBg, escaped);
             } else {
+                const QString senderLabel = peerDisplayName(m.peerUri).toHtmlEscaped();
                 html += QStringLiteral(
                             "<table width='100%' cellspacing='0' cellpadding='4'><tr>"
                             "<td align='left'>"
@@ -2141,7 +2237,7 @@ void MainWindow::refreshChatView() {
                             "<td style='background-color:%4;color:%5;'>%6</td>"
                             "</tr></table>"
                             "</td><td width='18%'></td></tr></table>")
-                            .arg(mutedCol, peerEsc, m.timestamp, inBg, textCol, escaped);
+                            .arg(mutedCol, senderLabel, m.timestamp.toHtmlEscaped(), inBg, textCol, escaped);
             }
         }
     }
@@ -2235,11 +2331,121 @@ void MainWindow::updatePresetComboFromConfig() {
     presetCombo_->blockSignals(false);
 }
 
-QString MainWindow::normalizeSipUri(const QString& raw) const {
-    QString s = raw.trimmed();
-    if (s.startsWith(QLatin1Char('<')) && s.endsWith(QLatin1Char('>'))) {
-        s = s.mid(1, s.size() - 2).trimmed();
+QString MainWindow::currentOwnerKey() const {
+    return canonicalAccountKey(config_);
+}
+
+bool MainWindow::isSelfPeerUri(const QString& uri) const {
+    const QString key = extractPeerKey(uri);
+    if (key.isEmpty()) {
+        return false;
     }
+    if (!config_.p2pMode) {
+        const QString regHost = config_.registrarHost.trimmed().isEmpty()
+                                    ? QStringLiteral("127.0.0.1")
+                                    : config_.registrarHost.trimmed();
+        const int regPort = config_.registrarPort > 0 ? config_.registrarPort : 5060;
+        const QString selfUri = QStringLiteral("sip:%1@%2:%3").arg(config_.username, regHost).arg(regPort);
+        if (key == extractPeerKey(selfUri)) {
+            return true;
+        }
+        const QString selfDefaultPortUri = QStringLiteral("sip:%1@%2:5060").arg(config_.username, regHost);
+        if (key == extractPeerKey(selfDefaultPortUri)) {
+            return true;
+        }
+    }
+    if (engine_ && engine_->isInitialized()) {
+        const QString localUri = engine_->localSipUri();
+        if (!localUri.isEmpty() && key == extractPeerKey(localUri)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void MainWindow::ensureDefaultChatTarget() {
+    if (!imTargetEdit_) {
+        return;
+    }
+    const QString cur = imTargetEdit_->text().trimmed();
+    if (!cur.isEmpty() && !isSelfPeerUri(cur)) {
+        chatPeerTitleLabel_->setText(peerDisplayName(cur));
+        return;
+    }
+
+    QString chosenUri;
+    if (storage_) {
+        const auto msgs = storage_->chatMessagesForAccount(currentOwnerKey());
+        for (int i = msgs.size() - 1; i >= 0; --i) {
+            if (!msgs[i].peerUri.isEmpty() && !isSelfPeerUri(msgs[i].peerUri)) {
+                chosenUri = msgs[i].peerUri;
+                break;
+            }
+        }
+        if (chosenUri.isEmpty()) {
+            for (const auto& c : storage_->contacts()) {
+                if (!c.sipUri.isEmpty() && !isSelfPeerUri(c.sipUri)) {
+                    chosenUri = c.sipUri;
+                    break;
+                }
+            }
+        }
+    }
+    if (chosenUri.isEmpty()) {
+        const QString fallbackUser = (config_.username.trimmed() == QStringLiteral("3002"))
+                                         ? QStringLiteral("3001")
+                                         : QStringLiteral("3002");
+        const QString host = config_.registrarHost.trimmed().isEmpty()
+                                 ? QStringLiteral("127.0.0.1")
+                                 : config_.registrarHost.trimmed();
+        const int port = config_.registrarPort > 0 ? config_.registrarPort : 5060;
+        chosenUri = QStringLiteral("sip:%1@%2:%3").arg(fallbackUser, host).arg(port);
+    }
+
+    imTargetEdit_->setText(chosenUri);
+    if (chatPeerTitleLabel_) {
+        chatPeerTitleLabel_->setText(peerDisplayName(chosenUri));
+    }
+}
+
+void MainWindow::selectChatPeer(const QString& rawUri, bool markRead) {
+    const QString cleaned = normalizeSipUri(rawUri);
+    if (cleaned.isEmpty()) {
+        return;
+    }
+    if (imTargetEdit_) {
+        imTargetEdit_->setText(cleaned);
+    }
+    if (chatPeerTitleLabel_) {
+        QString title = peerDisplayName(cleaned);
+        if (isSelfPeerUri(cleaned)) {
+            title += QStringLiteral(" (本机)");
+        }
+        chatPeerTitleLabel_->setText(title);
+    }
+    if (markRead) {
+        markPeerRead(extractPeerKey(cleaned));
+    }
+    refreshConversationsList();
+    refreshChatView();
+}
+
+void MainWindow::markPeerRead(const QString& peerKey) {
+    if (peerKey.isEmpty()) {
+        return;
+    }
+    unreadByPeer_.remove(peerKey);
+    updateMessagesNavBadge();
+}
+
+void MainWindow::updateMessagesNavBadge() {
+    if (navButtons_[2]) {
+        navButtons_[2]->setHasBadge(!unreadByPeer_.isEmpty());
+    }
+}
+
+QString MainWindow::normalizeSipUri(const QString& raw) const {
+    QString s = cleanSipUri(raw);
     if (s.isEmpty()) {
         return s;
     }
@@ -2257,31 +2463,24 @@ QString MainWindow::normalizeSipUri(const QString& raw) const {
 }
 
 QString MainWindow::extractPeerKey(const QString& uri) const {
-    QString s = uri.trimmed().toLower();
-    if (s.startsWith(QLatin1Char('<')) && s.endsWith(QLatin1Char('>'))) {
-        s = s.mid(1, s.size() - 2);
-    }
-    if (s.startsWith(QStringLiteral("sip:"))) {
-        s = s.mid(4);
-    }
-    const int semi = s.indexOf(QLatin1Char(';'));
-    if (semi > 0) {
-        s = s.left(semi);
-    }
-    const int at = s.indexOf(QLatin1Char('@'));
-    return (at > 0) ? s.left(at) : s;
+    return canonicalPeerKey(uri, config_.registrarHost, config_.registrarPort);
 }
 
 QString MainWindow::peerDisplayName(const QString& uri) const {
     const QString key = extractPeerKey(uri);
-    if (storage_) {
+    if (storage_ && !key.isEmpty()) {
         for (const auto& c : storage_->contacts()) {
             if (extractPeerKey(c.sipUri) == key) {
                 return c.name;
             }
         }
     }
-    return key.isEmpty() ? uri : (QStringLiteral("分机 ") + key);
+    if (key.isEmpty()) {
+        return uri;
+    }
+    const int at = key.indexOf(QLatin1Char('@'));
+    const QString userPart = (at > 0) ? key.left(at) : key;
+    return QStringLiteral("分机 ") + userPart;
 }
 
 QString MainWindow::defaultRecordingPath() const {
@@ -2307,6 +2506,14 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
     refreshVideoSourceLabels();
 
     const bool ok = engine_ ? engine_->applyAccountConfig(config_) : false;
+    unreadByPeer_.clear();
+    updateMessagesNavBadge();
+    if (imTargetEdit_) {
+        imTargetEdit_->clear();
+    }
+    ensureDefaultChatTarget();
+    refreshConversationsList();
+    refreshChatView();
     refreshHeaderBadges();
     if (ok && config_.enableVideo) {
         engine_->togglePreview(true);
@@ -2396,7 +2603,15 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("recording")] = engine_ ? engine_->isRecording() : false;
         res[QStringLiteral("packetCount")] = sipInspector_ ? sipInspector_->packetCount() : 0;
         res[QStringLiteral("qosSampleCount")] = qosChart_ ? qosChart_->sampleCount() : 0;
-        res[QStringLiteral("chatCount")] = storage_ ? storage_->chatMessages().size() : 0;
+        const QString ownerKey = currentOwnerKey();
+        const QString activeChatKey = extractPeerKey(imTargetEdit_ ? imTargetEdit_->text() : QString());
+        res[QStringLiteral("chatCount")] = storage_ ? storage_->chatMessagesForAccount(ownerKey).size() : 0;
+        res[QStringLiteral("visibleChatCount")] =
+            (storage_ && !activeChatKey.isEmpty())
+                ? storage_->chatMessagesForPeer(ownerKey, activeChatKey, config_.registrarHost, config_.registrarPort).size()
+                : 0;
+        res[QStringLiteral("activeChatPeer")] = activeChatKey;
+        res[QStringLiteral("unreadPeers")] = unreadByPeer_.size();
         res[QStringLiteral("lastNatType")] = lastNatResult_.natType;
         res[QStringLiteral("lastNatMapped")] = lastNatResult_.mappedAddress;
         res[QStringLiteral("darkTheme")] = darkTheme_;
@@ -2528,6 +2743,19 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
             dialPad_->showDtmfFeedback(digits);
         }
         res[QStringLiteral("ok")] = ok;
+        return res;
+    }
+
+    if (cmd == QStringLiteral("select_chat")) {
+        const QString uri = obj.value(QStringLiteral("uri")).toString();
+        selectChatPeer(uri, true);
+        res[QStringLiteral("ok")] = !uri.trimmed().isEmpty();
+        res[QStringLiteral("activeChatPeer")] = extractPeerKey(imTargetEdit_->text());
+        res[QStringLiteral("visibleChatCount")] =
+            storage_ ? storage_->chatMessagesForPeer(currentOwnerKey(), extractPeerKey(imTargetEdit_->text()),
+                                                     config_.registrarHost, config_.registrarPort)
+                           .size()
+                     : 0;
         return res;
     }
 

@@ -34,8 +34,23 @@ public:
     void clearCallHistory();
 
     QList<ChatMessageItem> chatMessages() const;
+    QList<ChatMessageItem> chatMessagesForAccount(const QString& ownerKey) const;
+    QList<ChatMessageItem> chatMessagesForPeer(const QString& ownerKey,
+                                               const QString& peerKey,
+                                               const QString& defaultHost = QString(),
+                                               int defaultPort = 5060) const;
     void addChatMessage(const ChatMessageItem& item);
+    bool updateLatestOutgoingMessageStatus(const QString& ownerKey,
+                                           const QString& peerKey,
+                                           bool delivered,
+                                           const QString& reason,
+                                           const QString& defaultHost = QString(),
+                                           int defaultPort = 5060);
     void clearChatMessages();
+    void clearChatMessagesForPeer(const QString& ownerKey,
+                                  const QString& peerKey,
+                                  const QString& defaultHost = QString(),
+                                  int defaultPort = 5060);
 
     static QList<ContactItem> defaultContacts(const QString& registrarHost = QStringLiteral("127.0.0.1"),
                                               int registrarPort = 5060);

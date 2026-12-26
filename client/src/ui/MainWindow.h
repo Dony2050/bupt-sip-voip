@@ -106,6 +106,12 @@ private:
     void refreshVideoSourceLabels();
     void updateCallControlStates();
     void updatePresetComboFromConfig();
+    void ensureDefaultChatTarget();
+    void selectChatPeer(const QString& rawUri, bool markRead = true);
+    void markPeerRead(const QString& peerKey);
+    void updateMessagesNavBadge();
+    QString currentOwnerKey() const;
+    bool isSelfPeerUri(const QString& uri) const;
     QString normalizeSipUri(const QString& raw) const;
     QString extractPeerKey(const QString& uri) const;
     QString peerDisplayName(const QString& uri) const;
@@ -126,7 +132,7 @@ private:
     bool autoAnswer_ = false;
     int controlPort_ = 0;
     int currentPage_ = 0;
-    bool unreadMessages_ = false;
+    QHash<QString, int> unreadByPeer_;
 
     // Live runtime state
     bool engineInitialized_ = false;
