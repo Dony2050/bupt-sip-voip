@@ -1506,6 +1506,7 @@ void MainWindow::onCallStateChanged(int callId,
     if (activePeerUri_.isEmpty()) activePeerUri_ = cleanSipUri(remoteUri);
 
     if (disconnected) {
+        sipInspector_->finishMedia();
         appendFinishedCall(sipStatusCode > 0 ? QStringLiteral("%1 (%2)").arg(stateText).arg(sipStatusCode)
                                              : stateText);
         saveStorage();
@@ -1653,18 +1654,19 @@ void MainWindow::onSipPacketCaptured(const bupt::SipPacketRecord& record) {
 
 void MainWindow::onQosUpdated(const bupt::QosSnapshot& stats) {
     lastStats_ = stats;
+    sipInspector_->updateMedia(stats, engine_->isVideoSending(), remoteFrames_);
     syncVideoControls();
     if (qosChart_) {
         qosChart_->pushSnapshot(stats);
     }
     if (videoStage_) {
         QStringList parts;
-        if (!stats.videoCodec.isEmpty()) {
-            parts << stats.videoCodec;
+        if (!stats.video.codec.isEmpty()) {
+            parts << stats.video.codec;
             if (!remoteSize_.isEmpty()) parts << QStringLiteral("%1×%2").arg(remoteSize_.width()).arg(remoteSize_.height());
             if (remoteFrames_) parts << QStringLiteral("已解码 %1 帧").arg(remoteFrames_);
-        } else if (!stats.audioCodec.isEmpty()) {
-            parts << stats.audioCodec;
+        } else if (!stats.audio.codec.isEmpty()) {
+            parts << stats.audio.codec;
         }
         if (stats.hasRtt) parts << QStringLiteral("RTT %1ms").arg(stats.rttMs, 0, 'f', 1);
         if (stats.iceActive) {
@@ -2412,6 +2414,7 @@ void MainWindow::resetCallStats() {
     dtmfTransport_.clear();
     dtmfDrawerLabel_->setText(QStringLiteral("DTMF"));
     qosChart_->clear();
+    sipInspector_->resetMedia();
 }
 
 void MainWindow::syncDialTargets() {
@@ -2786,14 +2789,19 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res["remoteWidth"] = remoteSize_.width();
         res["remoteHeight"] = remoteSize_.height();
         res["localFrames"] = localFrames_;
-        res["audioTx"] = qint64(lastStats_.audioTxPackets);
-        res["audioRx"] = qint64(lastStats_.audioRxPackets);
-        res["videoTx"] = qint64(lastStats_.videoTxPackets);
-        res["videoRx"] = qint64(lastStats_.videoRxPackets);
-        res["audioCodec"] = lastStats_.audioCodec;
-        res["videoCodec"] = lastStats_.videoCodec;
-        res["iceAudio"] = lastStats_.audioIcePair;
-        res["iceVideo"] = lastStats_.videoIcePair;
+        res["audioTx"] = qint64(lastStats_.audio.txPackets);
+        res["audioRx"] = qint64(lastStats_.audio.rxPackets);
+        res["videoTx"] = qint64(lastStats_.video.txPackets);
+        res["videoRx"] = qint64(lastStats_.video.rxPackets);
+        res["callId"] = lastStats_.callId;
+        res["txAudioPT"] = lastStats_.audio.txPt;
+        res["txVideoPT"] = lastStats_.video.txPt;
+        res["audioSSRC"] = qint64(lastStats_.audio.localSsrc);
+        res["videoSSRC"] = qint64(lastStats_.video.localSsrc);
+        res["audioCodec"] = lastStats_.audio.codec;
+        res["videoCodec"] = lastStats_.video.codec;
+        res["iceAudio"] = lastStats_.audio.path;
+        res["iceVideo"] = lastStats_.video.path;
         res["iceActive"] = lastStats_.iceActive;
         res["videoSending"] = engine_->isVideoSending();
         res["preview"] = engine_->isPreviewActive();
@@ -2833,6 +2841,15 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("lastNatType")] = lastNatResult_.natType;
         res[QStringLiteral("lastNatMapped")] = lastNatResult_.mappedAddress;
         res[QStringLiteral("darkTheme")] = darkTheme_;
+        return res;
+    }
+
+    if (cmd == QStringLiteral("inspect")) {
+        const QString view = obj.value("view").toString();
+        res["ok"] = view == "call" ? sipInspector_->focusMediaCall() :
+                    view == "media" ? sipInspector_->showMedia(true) : sipInspector_->showMedia(false);
+        res["visible"] = sipInspector_->visibleCount();
+        res["retained"] = sipInspector_->packetCount();
         return res;
     }
 

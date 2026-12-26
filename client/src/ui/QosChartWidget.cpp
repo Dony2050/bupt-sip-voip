@@ -302,15 +302,15 @@ private:
             aTx.reserve(data_->size());
             aRx.reserve(data_->size());
             for (const auto& s : *data_) {
-                vTx.push_back(std::max(0.0, s.videoTxKbps));
-                vRx.push_back(std::max(0.0, s.videoRxKbps));
-                aTx.push_back(std::max(0.0, s.audioTxKbps));
-                aRx.push_back(std::max(0.0, s.audioRxKbps));
+                vTx.push_back(s.video.txKbps);
+                vRx.push_back(s.video.rxKbps);
+                aTx.push_back(s.audio.txKbps);
+                aRx.push_back(s.audio.rxKbps);
                 maxKbps = std::max({maxKbps,
-                                    s.videoTxKbps * 1.2,
-                                    s.videoRxKbps * 1.2,
-                                    s.audioTxKbps * 1.2,
-                                    s.audioRxKbps * 1.2});
+                                    s.video.txKbps * 1.2,
+                                    s.video.rxKbps * 1.2,
+                                    s.audio.txKbps * 1.2,
+                                    s.audio.rxKbps * 1.2});
             }
         }
         maxKbps = std::ceil(maxKbps / 100.0) * 100.0;
@@ -410,9 +410,9 @@ void QosChartWidget::refreshSummary(const bupt::QosSnapshot& s) {
                                                                                        : QStringLiteral("#059669"))));
     lossSubLabel_->setText(QStringLiteral("TX %1 / RX %2").arg(s.txPackets).arg(s.rxPackets));
 
-    const QString codecMain = !s.videoCodec.isEmpty()
-                                  ? QStringLiteral("%1").arg(s.videoCodec)
-                                  : (s.audioCodec.isEmpty() ? QStringLiteral("--") : s.audioCodec);
+    const QString codecMain = !s.video.codec.isEmpty()
+                                  ? QStringLiteral("%1").arg(s.video.codec)
+                                  : (s.audio.codec.isEmpty() ? QStringLiteral("--") : s.audio.codec);
     codecValueLabel_->setText(codecMain);
     codecValueLabel_->setStyleSheet(QStringLiteral("color: %1;").arg(primaryCol));
 
@@ -425,12 +425,12 @@ void QosChartWidget::refreshSummary(const bupt::QosSnapshot& s) {
         return QStringLiteral("协商中");
     };
     QStringList paths;
-    if (!s.audioIcePair.isEmpty()) paths << QStringLiteral("音·") + summary(s.audioIcePair);
-    if (!s.videoIcePair.isEmpty()) paths << QStringLiteral("视·") + summary(s.videoIcePair);
+    if (!s.audio.path.isEmpty()) paths << QStringLiteral("音·") + summary(s.audio.path);
+    if (!s.video.path.isEmpty()) paths << QStringLiteral("视·") + summary(s.video.path);
     iceSubLabel_->setText(paths.isEmpty() ? QStringLiteral("等待媒体协商") : paths.join(QStringLiteral("  ")));
     const auto detail = QStringLiteral("音频 %1  TX %2 / RX %3\n视频 %4  TX %5 / RX %6\n%7")
-        .arg(s.audioCodec).arg(s.audioTxPackets).arg(s.audioRxPackets)
-        .arg(s.videoCodec).arg(s.videoTxPackets).arg(s.videoRxPackets).arg(s.icePairInfo);
+        .arg(s.audio.codec).arg(s.audio.txPackets).arg(s.audio.rxPackets)
+        .arg(s.video.codec).arg(s.video.txPackets).arg(s.video.rxPackets).arg(s.audio.path + QLatin1Char('\n') + s.video.path);
     iceSubLabel_->setToolTip(detail);
     codecValueLabel_->setToolTip(detail);
 }

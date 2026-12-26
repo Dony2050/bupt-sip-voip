@@ -9,6 +9,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QSyntaxHighlighter>
+#include <QStackedWidget>
 #include <QTableWidget>
 #include <QWidget>
 
@@ -25,6 +26,13 @@ public:
     void clear();
     void setDarkTheme(bool dark);
 
+    void updateMedia(const QosSnapshot& stats, bool videoSending, int remoteFrames);
+    void resetMedia();
+    void finishMedia();
+    bool showMedia(bool visible);
+    bool focusMediaCall();
+    bool writeTrace(const QString& path) const;
+    int visibleCount() const { return packetTable_->rowCount(); }
     int packetCount() const { return packets_.size(); }
     QList<bupt::SipPacketRecord> packets() const { return packets_; }
 
@@ -39,6 +47,11 @@ private:
     QLineEdit* filterEdit_ = nullptr;
     QCheckBox* sdpOnlyCheck_ = nullptr;
     QLabel* countLabel_ = nullptr;
+    QStackedWidget* detailStack_ = nullptr;
+    QPushButton* mediaBtn_ = nullptr;
+    QLabel* mediaTitle_ = nullptr;
+    QPlainTextEdit* mediaText_ = nullptr;
+    QString mediaCall_;
     QPushButton* focusBtn_ = nullptr;
     QString focusedCall_;
     QLabel* transactionLabel_ = nullptr;

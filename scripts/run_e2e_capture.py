@@ -310,7 +310,7 @@ def media(client, video=True, timeout=22):
                        s["audioRx"] > one["audioRx"] and (not video or
                        (s["remoteFrames"] > one["remoteFrames"] and s["videoRx"] > one["videoRx"] and
                         s["videoTx"] > one["videoTx"])), 12)
-    keys = ("audioCodec", "audioTx", "audioRx", "videoCodec", "videoTx", "videoRx", "remoteFrames",
+    keys = ("callId", "txAudioPT", "txVideoPT", "audioSSRC", "videoSSRC", "audioCodec", "audioTx", "audioRx", "videoCodec", "videoTx", "videoRx", "remoteFrames",
             "remoteWidth", "remoteHeight", "iceAudio", "iceVideo", "iceActive")
     client.lab.note("media", user=client.user, **{k: last[k] for k in keys})
     return last
@@ -433,6 +433,9 @@ def proxy(lab):
     b.screenshot(0, "01_page_call_video")
     a.screenshot(1, "02_page_dialpad_contacts")
     a.screenshot(2, "03_page_im_chat")
+    focus = a.command("inspect", view="call")
+    require(5 <= focus["visible"] < focus["retained"], "Call-ID filter did not isolate the dialog")
+    lab.note("focused_dialog", visible=focus["visible"], retained=focus["retained"])
     a.screenshot(3, "04_page_diagnostics_qos_sip")
     hangup(a, b)
 
@@ -459,6 +462,8 @@ def ice(lab, mode):
     media(a)
     media(b)
     if mode == "relay":
+        a.command("inspect", view="call")
+        a.command("inspect", view="media")
         a.screenshot(3, "07_page_turn")
     hangup(a, b)
 

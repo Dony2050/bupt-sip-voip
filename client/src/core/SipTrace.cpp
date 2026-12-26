@@ -4,6 +4,33 @@
 
 namespace bupt {
 
+QString mediaSummary(const QosSnapshot& stats, bool videoSending, int remoteFrames) {
+    QStringList lines;
+    auto stream = [&lines](const QString& kind, const RtpStreamSnapshot& s) {
+        if (s.path.isEmpty() && !s.hasStats) {
+            lines << kind + QStringLiteral("  ·  无活动流");
+            return;
+        }
+        lines << QStringLiteral("%1  ·  %2  ·  %3").arg(kind, s.codec.isEmpty() ? QStringLiteral("待采样") : s.codec, s.direction);
+        lines << s.path;
+        if (s.txPt >= 0 && s.rxPt >= 0) {
+            lines << QStringLiteral("PT 发/收 %1/%2   本端 SSRC 0x%3")
+                .arg(s.txPt).arg(s.rxPt).arg(s.localSsrc, 8, 16, QLatin1Char('0'));
+        }
+        if (s.hasStats) {
+            lines << QStringLiteral("RTP 发 %1  收 %2   丢 %3  乱序 %4  重复 %5")
+                .arg(s.txPackets).arg(s.rxPackets).arg(s.rxLost).arg(s.rxReordered).arg(s.rxDuplicate);
+        }
+    };
+    stream(QStringLiteral("音频"), stats.audio);
+    lines << QString();
+    stream(QStringLiteral("视频"), stats.video);
+    lines << QStringLiteral("本机视频%1  ·  本次已解码 %2 帧")
+             .arg(videoSending ? QStringLiteral("发送中") : QStringLiteral("未发送")).arg(remoteFrames);
+    lines << QString() << QStringLiteral("Call-ID  ") + stats.callId;
+    return lines.join(QLatin1Char('\n'));
+}
+
 void describeSignal(SipPacketRecord& packet) {
     auto raw = packet.rawMessage;
     raw.replace(QStringLiteral("\r\n"), QStringLiteral("\n"));

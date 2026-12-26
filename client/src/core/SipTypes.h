@@ -144,32 +144,38 @@ struct SipPacketRecord {
     int candidateCount = 0;
 };
 
+struct RtpStreamSnapshot {
+    QString codec;
+    QString path;
+    QString direction;
+    quint32 txPackets = 0;
+    quint32 rxPackets = 0;
+    quint32 rxLost = 0;
+    quint32 rxReordered = 0;
+    quint32 rxDuplicate = 0;
+    double txKbps = -1.0;
+    double rxKbps = -1.0;
+    int txPt = -1;
+    int rxPt = -1;
+    quint32 localSsrc = 0;
+    bool hasStats = false;
+    bool iceSelected = false;
+};
+
 struct QosSnapshot {
+    QString callId;
     qint64 timestampMs = 0;
     double rttMs = 0.0;
     double jitterMs = 0.0;
     double lossPercent = 0.0;
-    double audioTxKbps = 0.0;
-    double audioRxKbps = 0.0;
-    double videoTxKbps = 0.0;
-    double videoRxKbps = 0.0;
-    QString audioCodec;
-    QString videoCodec;
-    QString videoResolution;
-    double videoFps = 0.0;
     bool hasRtt = false;
     bool hasJitter = false;
-    quint32 audioTxPackets = 0;
-    quint32 audioRxPackets = 0;
-    quint32 videoTxPackets = 0;
-    quint32 videoRxPackets = 0;
-    QString audioIcePair;
-    QString videoIcePair;
-    quint32 txPackets = 0;
-    quint32 rxPackets = 0;
-    quint32 rxLost = 0;
+    quint64 txPackets = 0;
+    quint64 rxPackets = 0;
+    quint64 rxLost = 0;
+    RtpStreamSnapshot audio;
+    RtpStreamSnapshot video;
     bool iceActive = false;
-    QString icePairInfo;
 };
 
 struct NatProbeResult {

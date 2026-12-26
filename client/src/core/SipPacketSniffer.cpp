@@ -83,7 +83,7 @@ void fillCommonFields(SipPacketRecord& rec, const pjsip_msg* msg, bool outgoing)
     describeSignal(rec);
 
     if (!msg) {
-        const QString firstLine = rec.rawMessage.section(QStringLiteral("\r\n"), 0, 0).trimmed();
+        const QString firstLine = rec.rawMessage.section(QLatin1Char('\n'), 0, 0).trimmed();
         rec.methodOrStatus = firstLine.section(QLatin1Char(' '), 0, 1);
         rec.summary = firstLine;
         return;
