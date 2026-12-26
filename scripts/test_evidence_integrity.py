@@ -8,6 +8,7 @@ import sys
 import tempfile
 import unittest
 
+from analyze_pcaps import find_tshark
 from build_evidence import ROOT, load_verified
 import media_timeline
 
@@ -30,39 +31,52 @@ class EvidenceIntegrity(unittest.TestCase):
         sub[keys[-1]] = value
         path.write_text(json.dumps(document), encoding="utf-8")
 
-    def rejected(self, message):
-        with self.assertRaises((OSError, ValueError)):
-            load_verified(self.data)
-        result = subprocess.run([sys.executable, str(ROOT / "scripts/analyze_pcaps.py"),
-                                 "--captures", str(self.data)], capture_output=True)
-        self.assertEqual(result.returncode, 1)
+    def rejected_command(self, script, message, *extra):
+        result = subprocess.run([sys.executable, str(ROOT / "scripts" / script),
+                                 "--captures", str(self.data), *extra], capture_output=True)
+        self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn(message.encode(), result.stderr)
         self.assertEqual(self.index.read_bytes(), self.original)
         self.assertEqual(list(self.data.glob("*.tmp")), [])
 
+    def rejected(self, offline, analyzer):
+        # The viewer validates provenance without starting a dissector. Test
+        # its precise reason even when TShark is absent from the desktop.
+        with self.assertRaisesRegex((OSError, ValueError), offline):
+            load_verified(self.data)
+        output = self.data / "未生成"
+        self.rejected_command("build_evidence.py", offline, "--output-dir", str(output))
+        self.assertFalse(output.exists())
+        if shutil.which(find_tshark()):
+            self.rejected_command("analyze_pcaps.py", analyzer)
+
+    def test_missing_tshark_preserves_index(self):
+        self.rejected_command("analyze_pcaps.py", "FileNotFoundError",
+                              "--tshark", str(self.data / "not-installed" / "tshark"))
+
     def test_missing_capture(self):
         self.first.unlink()
-        self.rejected("FileNotFoundError")
+        self.rejected("01_register_digest_md5.pcapng", "FileNotFoundError")
 
     def test_truncated_capture(self):
         self.first.write_bytes(self.first.read_bytes()[:200])
-        self.rejected("SHA-256 mismatch")
+        self.rejected("SHA-256 mismatch", "SHA-256 mismatch")
 
     def test_failed_scenario(self):
         self.change(self.manifest, ["scenarios", "register", "passed"], False)
-        self.rejected("Scenario failed")
+        self.rejected("Unverified scenario: register", "Scenario failed")
 
     def test_mixed_runs(self):
         self.change(self.data/"network/network_report.json", ["runId"], "different")
-        self.rejected("Mixed runs")
+        self.rejected("Different experiment", "Mixed runs")
 
     def test_manifest_hash(self):
         self.change(self.manifest, ["scenarios", "register", "captureSha256"], "0" * 64)
-        self.rejected("SHA-256 mismatch")
+        self.rejected("Capture record mismatch", "SHA-256 mismatch")
 
     def test_missing_metadata(self):
         self.change(self.manifest, ["scenarios", "register", "events"], [])
-        self.rejected("Unexpected capture count")
+        self.rejected("Unverified scenario: register", "Unexpected capture count")
 
     def test_mismatched_audio(self):
         (self.data/"muted_3001.wav").write_bytes((self.data/"call_recording_3001_3002.wav").read_bytes())
@@ -111,4 +125,6 @@ class EvidenceIntegrity(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    print("Checking the offline viewer and " + ("TShark analyzer" if shutil.which(find_tshark())
+          else "missing-tool handling (no TShark available for additional analyzer checks)"))
     unittest.main()
