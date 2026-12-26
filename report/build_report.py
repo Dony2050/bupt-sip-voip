@@ -480,8 +480,8 @@ def build_cover_page(doc: Document) -> None:
 
     # Clean borderless 2-column info grid with thin black bottom underlines on value column only
     meta_rows = [
-        ("小组成员 1：", "[成员1姓名]（学号：[成员1学号]）"),
-        ("小组成员 2：", "[成员2姓名]（学号：[成员2学号]）"),
+        ("小组成员 1：", "李宇星（学号：2026110864）"),
+        ("小组成员 2：", "林艺翔（学号：2026110865）"),
         ("所在班级：", "[班级]"),
         ("指导教师：", "张海旸"),
         ("完成日期：", "2026 年 12 月"),

@@ -4,7 +4,7 @@ BUPT-SipPhone · 北邮音视频 SIP 通信系统 (macOS ARM64 便携版)
 
 适用平台：Apple Silicon Mac (M1 / M2 / M3 / M4, macOS arm64)
 依赖说明：本应用包 (BUPT-SipPhone.app) 已完整内置 Qt 6、OpenH264、
-         libvpx、SDL2、Opus、OpenSSL 3 及 FFmpeg 运行库，无需安装
+         libvpx、SDL2/SDL3、Opus、OpenSSL 3 及 FFmpeg 运行库，无需安装
          Homebrew 或任何第三方依赖即可直接运行。
 
 1. 首次启动（macOS Gatekeeper 未公证应用放行）

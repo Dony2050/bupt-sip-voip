@@ -3,8 +3,8 @@
 ## 《计算机网络实验》课程实验报告
 
 - **实验名称**：基于 PJSIP 的音视频 SIP 通信系统设计与实现
-- **小组成员 1**：[成员1姓名]（学号：[成员1学号]）
-- **小组成员 2**：[成员2姓名]（学号：[成员2学号]）
+- **小组成员 1**：李宇星（学号：2026110864）
+- **小组成员 2**：林艺翔（学号：2026110865）
 - **所在班级**：[班级]
 - **指导教师**：张海旸
 - **完成日期**：2026 年 12 月
@@ -374,8 +374,8 @@ def compute_digest_response(username: str, realm: str, password: str,
 
 | 小组成员 | 负责分支 | 负责目录与模块 | 主要产出 |
 | :--- | :--- | :--- | :--- |
-| [成员1姓名]（学号：[成员1学号]） | `feature/core-pjsip`<br>`feature/server-capture` | `client/src/core/*`、`client/config/config_site.h`、`client/CMakeLists.txt`、`server/*`、`scripts/run_e2e_capture.py` | 定义 `SipTypes.h`/`SipEngine.h` 公共契约；完成 PJSIP 核心引擎、视频会议桥、`BUPT Studio Cam`、ICE/STUN/TURN、本地 SIP 服务器及抓包分析脚本 |
-| [成员2姓名]（学号：[成员2学号]） | `feature/ui-qt6`<br>`ci/windows-release` | `client/src/ui/*`、`client/resources/*`、`client/src/main.cpp`、`.github/workflows/build-windows.yml`、`client/scripts/build_windows.ps1` | 实现五页浅/深双主题 Qt 6 界面、QoS 折线图与信令查看器；维护 Windows 自动打包流程、macOS 独立应用分发及回归验收 |
+| 李宇星（学号：2026110864） | `feature/core-pjsip`<br>`feature/server-capture` | `client/src/core/*`、`client/config/config_site.h`、`client/CMakeLists.txt`、`server/*`、`scripts/run_e2e_capture.py` | 定义 `SipTypes.h`/`SipEngine.h` 公共契约；完成 PJSIP 核心引擎、视频会议桥、`BUPT Studio Cam`、ICE/STUN/TURN、本地 SIP 服务器及抓包分析脚本 |
+| 林艺翔（学号：2026110865） | `feature/ui-qt6`<br>`ci/windows-release` | `client/src/ui/*`、`client/resources/*`、`client/src/main.cpp`、`.github/workflows/build-windows.yml`、`client/scripts/build_windows.ps1` | 实现五页浅/深双主题 Qt 6 界面、QoS 折线图与信令查看器；维护 Windows 自动打包流程、macOS 独立应用分发及回归验收 |
 
 开发前我们首先确定并冻结了 `SipTypes.h` 和 `SipEngine.h` 中的信号槽接口，因此界面从早期的三栏布局重构为五页布局时，核心协议代码无需返工。仓库通过 `.gitignore` 排除编译缓存、第三方源码和大型压缩包，保留了清晰的演进提交记录（最新版本 `main @ a42af1d`）。
 

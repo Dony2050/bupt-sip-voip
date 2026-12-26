@@ -551,8 +551,8 @@ def build_slide_01_cover(prs: Presentation):
         4.75,
         1.90,
         [
-            [("小组成员：", 11.0, C_COVER_ACC, True), ("[成员1姓名 / 学号]", 11.0, C_WHITE, False)],
-            [("　　　　　", 11.0, C_COVER_ACC, False), ("[成员2姓名 / 学号]", 11.0, C_WHITE, False)],
+            [("小组成员：", 11.0, C_COVER_ACC, True), ("李宇星（2026110864）", 11.0, C_WHITE, False)],
+            [("　　　　　", 11.0, C_COVER_ACC, False), ("林艺翔（2026110865）", 11.0, C_WHITE, False)],
             [("所属班级：", 11.0, C_COVER_ACC, True), ("[班级]", 11.0, C_WHITE, False)],
             [("指导教师：", 11.0, C_COVER_ACC, True), ("张海旸", 11.0, C_WHITE, False)],
             [("汇报日期：", 11.0, C_COVER_ACC, True), ("2026 年 12 月", 11.0, C_COVER_SUB, False)],
@@ -906,8 +906,8 @@ def build_slide_08_gitflow(prs: Presentation):
     add_textbox(slide, 0.45, 0.94, 5.45, 0.28, "职责分工与模块接口边界（以 SipTypes.h 与 Qt 信号槽解耦）", size_pt=11.4, color=C_NAVY, bold=True)
     div_rows = [
         ["成员", "负责分支", "核心模块与主要产出"],
-        ["[成员1姓名]", "feat/core-pjsip", "PJSIP 2.18 编译适配、SipEngine、SipPacketSniffer、VideoFrameSink、StudioTestCam、MediaStatsCollector、CMake"],
-        ["[成员2姓名]", "feat/ui & server", "Qt 6 五页面界面与双主题 QSS、bupt_sip_server.py、coturn 部署、双端 E2E 抓包分析、Win64/macOS 打包与文档"],
+        ["李宇星 (2026110864)", "feat/core-pjsip", "PJSIP 2.18 编译适配、SipEngine、SipPacketSniffer、VideoFrameSink、StudioTestCam、MediaStatsCollector、CMake"],
+        ["林艺翔 (2026110865)", "feat/ui & server", "Qt 6 五页面界面与双主题 QSS、bupt_sip_server.py、coturn 部署、双端 E2E 抓包分析、Win64/macOS 打包与文档"],
     ]
     add_academic_table(
         slide, 0.45, 1.26, 5.45, 2.02, div_rows,
@@ -1601,7 +1601,7 @@ def build_slide_21_summary_qa(prs: Presentation):
     )
     add_textbox(
         slide, 0.56, 6.26, 12.21, 0.36,
-        "汇报小组：[成员1姓名 / 学号] · [成员2姓名 / 学号]   |   [班级]   |   指导教师：张海旸   |   北京邮电大学计算机学院",
+        "汇报小组：李宇星 (2026110864) · 林艺翔 (2026110865)   |   [班级]   |   指导教师：张海旸   |   北京邮电大学计算机学院",
         size_pt=11.0, color=C_COVER_SUB, align=PP_ALIGN.CENTER,
     )
 
