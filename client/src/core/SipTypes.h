@@ -141,6 +141,25 @@ struct AccountConfig {
     }
 };
 
+// What is attached to the conference bridge. System means default devices
+// have been selected, not that the OS has granted access to the microphone.
+enum class AudioRoute { Unavailable, System, ClockOnly, WaveFile, NoDevice };
+
+inline AudioRoute selectAudioRoute(const AccountConfig& cfg, bool input, bool output) {
+    if (cfg.useNullAudio) return cfg.audioFile.isEmpty() ? AudioRoute::ClockOnly : AudioRoute::WaveFile;
+    return input && output ? AudioRoute::System : AudioRoute::NoDevice;
+}
+
+inline QString audioRouteId(AudioRoute route) {
+    switch (route) {
+    case AudioRoute::System: return QStringLiteral("system");
+    case AudioRoute::ClockOnly: return QStringLiteral("clock");
+    case AudioRoute::WaveFile: return QStringLiteral("wav");
+    case AudioRoute::NoDevice: return QStringLiteral("fallback");
+    default: return QStringLiteral("unavailable");
+    }
+}
+
 struct SipPacketRecord {
     int id = 0;
     QString timestamp;

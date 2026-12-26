@@ -20,6 +20,15 @@ int main(int argc, char** argv) {
     CHECK(canonicalPeerKey("sip:10.0.0.1:5060", "proxy", 5070) == "sip:10.0.0.1");
     CHECK(canonicalPeerKey("sips:Alice@proxy:5061") != canonicalPeerKey("sip:Alice@proxy"));
     auto cfg = AccountConfig::localServerPreset();
+    CHECK(selectAudioRoute(cfg, true, false) == AudioRoute::NoDevice);
+    CHECK(selectAudioRoute(cfg, false, true) == AudioRoute::NoDevice);
+    CHECK(selectAudioRoute(cfg, false, false) == AudioRoute::NoDevice);
+    CHECK(!cfg.useNullAudio && selectAudioRoute(cfg, true, true) == AudioRoute::System);
+    auto virtualAudio = cfg;
+    virtualAudio.useNullAudio = true;
+    CHECK(selectAudioRoute(virtualAudio, true, true) == AudioRoute::ClockOnly);
+    virtualAudio.audioFile = QStringLiteral("测试音.wav");
+    CHECK(selectAudioRoute(virtualAudio, false, false) == AudioRoute::WaveFile);
     cfg.registrarPort = 5070;
     cfg.audioCodec = "opus";
     cfg.videoCodec = "vp8";

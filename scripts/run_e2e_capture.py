@@ -118,18 +118,19 @@ def wait_until(description, query, predicate, timeout=15):
 
 
 class Client:
-    def __init__(self, lab, user, mode, *, tcp=False, ip=HOST, codecs=()):
+    def __init__(self, lab, user, mode, *, tcp=False, ip=HOST, codecs=(), tone=True):
         self.lab = lab
         self.user = user
         self.ctrl = choose_port(lab.ports)
         self.mode = mode
         self.home = lab.tmp / user
         lab.make_home(self.home)
-        generate_wav(self.home / "tone.wav", 440 if user == "3001" else 660)
         args = [str(lab.binary), "--profile", user, "--data-dir", str(self.home),
                 "--control-port", str(self.ctrl), "--local-ip", ip, "--port", "0",
-                "--user", user, "--null-audio", "--audio-file", str(self.home / "tone.wav"),
-                "--studio-cam" if user == "3001" else "--colorbar"]
+                "--user", user, "--null-audio", "--studio-cam" if user == "3001" else "--colorbar"]
+        if tone:
+            generate_wav(self.home / "tone.wav", 440 if user == "3001" else 660)
+            args += ["--audio-file", str(self.home / "tone.wav")]
         if mode == "direct":
             args += ["--p2p"]
         else:
@@ -169,7 +170,12 @@ class Client:
             self.wait("Digest REGISTER", lambda s: s["registered"] and s["regStatusCode"] == 200, 25)
         else:
             require(first["p2pMode"] and not first["registered"], "Direct endpoint registered")
-        lab.note("ready", user=user, endpoint=self.uri, source=first["source"])
+        require(first["audioRoute"] == ("wav" if tone else "clock") and
+                first["inputControl"] == tone and not first["playbackControl"],
+                f"Incorrect input or playback controls for {user}")
+        lab.note("ready", user=user, endpoint=self.uri, source=first["source"],
+                 audioRoute=first["audioRoute"], inputControl=first["inputControl"],
+                 playbackControl=first["playbackControl"])
 
     def command(self, cmd, expect=True, **args):
         require(self.proc.poll() is None, f"{self.user} exited {self.proc.returncode} before {cmd}")
@@ -385,7 +391,12 @@ def register(lab):
 
 def record(client, path):
     client.command("record", on=True, path=str(path))
-    client.wait("recorder active", lambda s: s["recording"])
+    client.wait("recorder active", lambda s: s["recording"] and s["recordChecked"])
+    duplicate = path.with_name("duplicate.wav")
+    client.command("record", on=True, path=str(duplicate), expect=False)
+    state = client.status()
+    require(state["recording"] and state["recordChecked"] and not duplicate.exists(),
+            "A duplicate start stopped or replaced the active recording")
     time.sleep(2.3)
     client.command("record", on=False)
     wait_until("WAV closed", lambda: path.exists() and path.stat().st_size > 16044, bool)
@@ -406,24 +417,41 @@ def proxy(lab):
     a.command("dtmf", digits="58#")
     pressed = b.wait("DTMF at peer", lambda s: s["dtmf"] == "58#")
     lab.note("dtmf_received", digits=pressed["dtmf"], method=pressed["dtmfMethod"])
+    long_path = lab.output / ("测试" * 35) / ("录音" * 12 + ".wav")
+    b.command("record", on=True, path=str(long_path), expect=False)
+    rejected = b.status()
+    require("路径过长" in rejected["lastError"] and not rejected["recording"] and not rejected["recordChecked"],
+            "Long UTF-8 filename not rejected cleanly")
     wav = lab.output / "call_recording_3001_3002.wav"
     two = record(b, wav)
     lab.note("recording", amplitudes=two, sha256=sha256(wav))
     require(min(two["440"], two["660"]) > 150, f"Missing audio in both-source recording: {two}")
+    before = sha256(wav)
+    b.command("record", on=True, path=str(wav), expect=False)
+    require(not b.status()["recording"] and sha256(wav) == before, "Existing WAV was overwritten")
+    lab.note("recording_guards", original=before, longPathBytes=len(str(long_path).encode("utf-8")))
     a.command("mute", on=True)
     time.sleep(0.6)
     muted = record(b, lab.output / "muted_3001.wav")
     lab.note("muted_at_receiver", mutedUser="3001", amplitudes=muted, sha256=sha256(lab.output / "muted_3001.wav"))
     require(muted["440"] < max(45, two["440"] * 0.12) and muted["660"] > 150, "Mute did not isolate 3001")
     a.command("mute", on=False)
+    a.command("record", on=True, path=str(a.home / "before-hold.wav"))
     a.command("hold", on=True)
     a.wait("local hold", lambda s: s["localHold"] and not s["remoteHold"])
     b.wait("remote hold", lambda s: s["remoteHold"] and not s["localHold"])
     lab.note("hold", local="3001", remote="3002")
+    require(a.status()["recordEnabled"], "Cannot stop recording while held")
+    a.command("record", on=False)
+    a.command("record", on=True, path=str(a.home / "during-hold.wav"), expect=False)
+    held = a.status()
+    require(not held["recordEnabled"] and not held["recordChecked"] and not held["recording"],
+            "Recording controls during hold differ from the actual recorder")
+    lab.note("recording_stopped_during_hold")
     time.sleep(0.7)
     a.command("hold", on=False)
     for c in (a, b):
-        c.wait("resume", lambda s: not s["onHold"])
+        c.wait("resume", lambda s: not s["onHold"] and s["recordEnabled"])
         media(c)
     lab.note("resume")
     a.command("video", on=False)
@@ -447,6 +475,10 @@ def proxy(lab):
     lab.note("change_video_source")
     media(b)
     b.screenshot(0, "01_page_call_video")
+    if lab.args.screenshots:
+        b.command("audio_drawer", on=True)
+        b.screenshot(0, "10_page_audio")
+        b.command("audio_drawer", on=False)
     a.screenshot(1, "02_page_dialpad_contacts")
     a.screenshot(2, "03_page_im_chat")
     focus = a.command("inspect", view="call")
@@ -510,7 +542,10 @@ def ivr(lab):
 def lifecycle(lab):
     a = Client(lab, "3001", "proxy")
     b = Client(lab, "3002", "proxy")
-    c = Client(lab, "3003", "proxy")
+    c = Client(lab, "3003", "proxy", tone=False)
+    c.command("mute", on=True, expect=False)
+    require(not c.status()["micMuted"], "Empty sound clock accepted a microphone operation")
+    c.screenshot(0, "11_page_clock")
     # Early cancellation must clear ringing UI and leave no active session.
     a.command("call", uri="3002", video=False)
     b.wait("ring", lambda s: s["incomingCallId"] >= 0)
@@ -647,7 +682,7 @@ def execute(args):
               "platform": platform.machine(), "qtPlatform": args.qt_platform,
               "binarySha256": sha256(args.binary), "commit": source_revision(),
               "runId": os.environ.get("GITHUB_RUN_ID", ""), "capture": "none" if args.no_capture else "dumpcap",
-              "input": "PCM16 mono 16000 Hz, 3001=440 Hz, 3002/3003=660 Hz. Studio Cam and color bars.",
+              "input": "PCM16 mono 16000 Hz, 3001=440 Hz, 3002=660 Hz, 3003=null audio only. Studio Cam and color bars.",
               "scenarios": {}}
     try:
         for name in scenarios:

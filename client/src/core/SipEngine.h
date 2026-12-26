@@ -39,7 +39,7 @@ public:
     Q_INVOKABLE void togglePreview(bool enabled);
     Q_INVOKABLE void setUseColorbarVideo(bool useColorbar);
     Q_INVOKABLE bool setVideoSourceMode(const QString& mode);  // "auto" | "studio" | "camera" | "colorbar"
-    Q_INVOKABLE void setUseNullAudio(bool useNullAudio);
+    AudioRoute audioRoute() const;
 
     Q_INVOKABLE bool sendDtmf(int callId, const QString& digits);
     Q_INVOKABLE bool sendInstantMessage(const QString& dstUri, const QString& text, quintptr pendingId);

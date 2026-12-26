@@ -29,19 +29,11 @@ jobs:
       run:
         shell: pwsh
 
-    env:
-      # Exclude MinGW/Strawberry Perl prefixes so MSVC CMake never picks up MinGW libs
-      PJ_IGNORE_PREFIX: C:/Strawberry/c;C:/msys64/mingw64;C:/msys64/usr
-      PJSIP_TAG: '2.18'
-
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Initialize MSVC x64 developer environment
-        uses: ilammy/msvc-dev-cmd@v1
+        uses: actions/checkout@v6
         with:
-          arch: x64
+          persist-credentials: false
 
       - name: Install Qt 6 (win64_msvc2022_64)
         id: qt
@@ -58,19 +50,17 @@ jobs:
           $vcpkgRoot = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { "C:\vcpkg" }
           $prefix = "$vcpkgRoot/installed/x64-windows" -replace '\\', '/'
           $cacheDir = "${{ runner.temp }}/vcpkg-cache" -replace '\\', '/'
-          $pjInstall = "${{ runner.temp }}/pjsip-install" -replace '\\', '/'
-          New-Item -ItemType Directory -Force -Path $cacheDir, $pjInstall | Out-Null
+          New-Item -ItemType Directory -Force -Path $cacheDir | Out-Null
           Add-Content $env:GITHUB_ENV "VCPKG_ROOT_DIR=$vcpkgRoot"
           Add-Content $env:GITHUB_ENV "VCPKG_PREFIX=$prefix"
           Add-Content $env:GITHUB_ENV "VCPKG_DEFAULT_BINARY_CACHE=$cacheDir"
-          Add-Content $env:GITHUB_ENV "PJSIP_INSTALL_DIR=$pjInstall"
           Add-Content $env:GITHUB_OUTPUT "image=$env:ImageVersion"
           Write-Host "VCPKG_ROOT_DIR=$vcpkgRoot"
           Write-Host "VCPKG_PREFIX=$prefix"
           Write-Host "QT_ROOT_DIR=$env:QT_ROOT_DIR"
 
       - name: Cache vcpkg binary archives
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/vcpkg-cache
           key: vcpkg-x64-windows-sdl2-openh264-vpx-opus-${{ steps.vcpkg.outputs.image }}
@@ -89,103 +79,22 @@ jobs:
 
       - name: Cache PJSIP 2.18 static install prefix
         id: cache-pjsip
-        uses: actions/cache@v4
+        uses: actions/cache@v5
         with:
-          path: ${{ runner.temp }}/pjsip-install
-          key: pjsip-${{ env.PJSIP_TAG }}-win64-msvc-${{ steps.vcpkg.outputs.image }}-${{ hashFiles('client/config/**', '.github/workflows/build-windows.yml') }}-${{ env.VCPKG_STATUS_HASH }}
+          path: client/third_party/pjsip-install
+          key: pj-2.18-msvc-x64-${{ steps.vcpkg.outputs.image }}-${{ hashFiles('client/config/**', 'client/scripts/build_windows.ps1') }}-${{ env.VCPKG_STATUS_HASH }}
 
-      - name: Clone, build, and install PJSIP 2.18 static libraries
-        if: steps.cache-pjsip.outputs.cache-hit != 'true'
+      - name: Run the local Windows build, CTest, deployment and isolated self-test
         run: |
-          $ErrorActionPreference = 'Stop'
-          $pjSrc = "${{ runner.temp }}/pjproject" -replace '\\', '/'
-          $pjBuild = "${{ runner.temp }}/pjsip-build" -replace '\\', '/'
-          $pjInstall = $env:PJSIP_INSTALL_DIR
-          $vcpkgPrefix = $env:VCPKG_PREFIX
-
-          if (Test-Path $pjSrc) { Remove-Item -Recurse -Force $pjSrc }
-          git clone --depth 1 --branch $env:PJSIP_TAG https://github.com/pjsip/pjproject.git $pjSrc
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          if ((git -C $pjSrc rev-parse HEAD) -ne "bd4a7189d83d94237b6f42f3b8274664dbe6ff94") { throw "Unexpected PJSIP revision" }
-
-          Copy-Item -Force "client/config/config_site.h" "$pjSrc/pjlib/include/pj/config_site.h"
-
-          cmake -S $pjSrc -B $pjBuild -G Ninja `
-            -DCMAKE_PROJECT_pjproject_INCLUDE="$env:GITHUB_WORKSPACE/client/config/pj_ice_update.cmake" `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DCMAKE_INSTALL_PREFIX="$pjInstall" `
-            -DCMAKE_PREFIX_PATH="$vcpkgPrefix" `
-            -DCMAKE_IGNORE_PREFIX_PATH="$env:PJ_IGNORE_PREFIX" `
-            -DOpenH264_ROOT="$vcpkgPrefix" `
-            -DVPX_ROOT="$vcpkgPrefix" `
-            -DOPUS_ROOT="$vcpkgPrefix" `
-            -DSDL2_ROOT="$vcpkgPrefix" `
-            -DBUILD_SHARED_LIBS=OFF `
-            -DPJ_WITH_CXX=ON `
-            -DPJ_BUILD_PJSUA2=ON `
-            -DPJ_BUILD_APPS=OFF `
-            -DBUILD_TESTING=OFF `
-            -DPJLIB_WITH_SSL=schannel `
-            -DSRTP_WITH_OPENSSL=OFF `
-            -DPJMEDIA_WITH_VIDEO=ON `
-            -DPJMEDIA_WITH_FFMPEG=OFF `
-            -DPJMEDIA_WITH_VIDEODEV_DSHOW=ON `
-            -DPJMEDIA_WITH_VIDEODEV_SDL=ON `
-            -DPJMEDIA_WITH_OPEN_H264_CODEC=ON `
-            -DPJMEDIA_WITH_VPX_CODEC=ON `
-            -DPJMEDIA_WITH_OPUS_CODEC=ON
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          # Verify required video/audio backends survived CMake probing
-          $cache = Get-Content "$pjBuild/CMakeCache.txt"
-          $required = @(
-            'PJMEDIA_WITH_VIDEO:BOOL=ON',
-            'PJMEDIA_WITH_VIDEODEV_DSHOW:BOOL=ON',
-            'PJMEDIA_WITH_VIDEODEV_SDL:BOOL=ON',
-            'PJMEDIA_WITH_OPEN_H264_CODEC:BOOL=ON',
-            'PJMEDIA_WITH_VPX_CODEC:BOOL=ON',
-            'PJMEDIA_WITH_OPUS_CODEC:BOOL=ON'
-          )
-          foreach ($entry in $required) {
-            if (-not ($cache -contains $entry)) {
-              Write-Error "Required PJSIP CMake option missing or disabled: $entry"
-              exit 1
-            }
-            Write-Host "Verified: $entry"
-          }
-
-          cmake --build $pjBuild --parallel
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          cmake --install $pjBuild
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Configure and build BUPT-SipPhone (Windows x64 Release)
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $qtRoot = ($env:QT_ROOT_DIR -replace '\\', '/')
-          $pjInstall = $env:PJSIP_INSTALL_DIR
-          $vcpkgPrefix = $env:VCPKG_PREFIX
-          $clientBuild = "client/build-win64"
-
-          cmake -S client -B $clientBuild -G Ninja `
-            -DCMAKE_BUILD_TYPE=Release `
-            -DPJSIP_PREFIX="$pjInstall" `
-            -DCMAKE_PREFIX_PATH="$pjInstall;$qtRoot;$vcpkgPrefix" `
-            -DCMAKE_IGNORE_PREFIX_PATH="$env:PJ_IGNORE_PREFIX" `
-            -DBUPT_WIN32_GUI=ON
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          cmake --build $clientBuild --parallel
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-          ctest --test-dir $clientBuild --output-on-failure
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Deploy Qt, codecs and CRT and check the portable executable
-        run: |
-          ./client/scripts/package_windows.ps1 -Binary client/build-win64/BUPT-SipPhone.exe -QtPrefix $env:QT_ROOT_DIR -VcpkgPrefix $env:VCPKG_PREFIX -Destination BUPT-SipPhone-win64
+          $ErrorActionPreference = "Stop"
+          $finder = Join-Path "${env:ProgramFiles(x86)}" 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $install = & $finder -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$install) { throw "Missing MSVC x64 build tools" }
+          & (Join-Path $install 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          if (!$env:VCToolsRedistDir) { throw "Visual Studio developer shell did not initialize" }
+          ./client/scripts/build_windows.ps1 -Generator Ninja -QtPrefix $env:QT_ROOT_DIR -VcpkgPrefix $env:VCPKG_PREFIX -ReusePjsipBuild
+          if ($LASTEXITCODE -ne 0) { throw "Local build failed" }
+          Move-Item -LiteralPath client/dist/BUPT-SipPhone-win64 -Destination BUPT-SipPhone-win64
 
       - name: Exercise Windows GUI, audio files and media in a Chinese path with spaces
         run: |
@@ -210,7 +119,7 @@ jobs:
 
       - name: Preserve Windows regression evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Windows-communication-tests
           path: windows-e2e/
@@ -218,7 +127,7 @@ jobs:
           retention-days: 14
 
       - name: Upload portable Windows x64 artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: BUPT-SipPhone-win64
           path: BUPT-SipPhone-win64

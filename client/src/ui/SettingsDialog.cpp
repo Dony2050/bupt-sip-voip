@@ -257,7 +257,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
         QStringLiteral("标准彩条信号（Colorbar）"),
         QStringLiteral("自动选择（优先真实摄像头）"),
     });
-    nullAudioCheck_ = new QCheckBox(QStringLiteral("音频测试模式（Null Audio · 多开防占用）"), card);
+    nullAudioCheck_ = new QCheckBox(QStringLiteral("空声卡（关闭麦克风和本机播放）"), card);
 
     auto* srcLbl = new QLabel(QStringLiteral("视频源"), card);
     srcLbl->setProperty("role", "muted");
@@ -529,6 +529,7 @@ bupt::AccountConfig SettingsPageWidget::config() const {
     cfg.videoSourceMode = comboIndexToVideoMode(videoSourceCombo_->currentIndex());
     cfg.useColorbarSource = (videoSourceCombo_->currentIndex() == 0 || videoSourceCombo_->currentIndex() == 2);
     cfg.useNullAudio = nullAudioCheck_->isChecked();
+    if (!cfg.useNullAudio) cfg.audioFile.clear();
 
     cfg.enableIce = enableIceCheck_->isChecked();
     cfg.stunServer = stunServerEdit_->text().trimmed();

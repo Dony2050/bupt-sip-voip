@@ -22,6 +22,7 @@ param(
     [ValidateSet("Release")][string]$BuildType = "Release",
     [string]$Generator = "Visual Studio 17 2022",
     [switch]$SkipPjsipBuild,
+    [switch]$ReusePjsipBuild,
     [bool]$Win32Gui = $true
 )
 
@@ -47,11 +48,14 @@ if ($QtPrefix -and (Split-Path $QtPrefix -Leaf) -eq "Qt6") {
     $QtPrefix = Resolve-Path (Join-Path $QtPrefix "..\..\..")
 }
 
-$PrefixPaths = @()
-if ($QtPrefix) { $PrefixPaths += $QtPrefix }
-if ($VcpkgPrefix) { $PrefixPaths += $VcpkgPrefix }
-if ($OpenH264Prefix) { $PrefixPaths += $OpenH264Prefix }
-if ($Sdl2Prefix) { $PrefixPaths += $Sdl2Prefix }
+if (!$QtPrefix -or !$VcpkgPrefix) { throw "Specify QtPrefix and VcpkgPrefix (installed/x64-windows)" }
+$QtPrefix = (Resolve-Path -LiteralPath $QtPrefix).Path -replace '\\', '/'
+$VcpkgPrefix = (Resolve-Path -LiteralPath $VcpkgPrefix).Path -replace '\\', '/'
+if (!$env:VCToolsRedistDir) { throw "Use the x64 Visual Studio developer PowerShell" }
+$IgnorePrefixes = "-DCMAKE_IGNORE_PREFIX_PATH=C:/Strawberry/c;C:/msys64/mingw64;C:/msys64/usr"
+$PrefixPaths = @($VcpkgPrefix)
+if ($OpenH264Prefix) { $PrefixPaths += ($OpenH264Prefix -replace '\\', '/') }
+if ($Sdl2Prefix) { $PrefixPaths += ($Sdl2Prefix -replace '\\', '/') }
 
 # 1. Ensure PJSIP 2.18 source exists
 New-Item -ItemType Directory -Force -Path $ThirdPartyDir | Out-Null
@@ -63,7 +67,6 @@ if (-not (Test-Path (Join-Path $PjSrcDir "CMakeLists.txt"))) {
 if ((git -C $PjSrcDir rev-parse HEAD) -ne "bd4a7189d83d94237b6f42f3b8274664dbe6ff94") { throw "Expected pjproject tag 2.18" }
 git -C $PjSrcDir diff --quiet HEAD --
 if ($LASTEXITCODE -ne 0) { throw "Modified pjproject source. Use a clean 2.18 checkout." }
-if (!$QtPrefix -or !$VcpkgPrefix) { throw "Specify QtPrefix and VcpkgPrefix (installed/x64-windows)" }
 
 # 2. Sync config_site.h
 if (Test-Path $SiteConfigSrc) {
@@ -84,10 +87,12 @@ $inputs = @(
     (Get-FileHash (Join-Path $VcpkgPrefix "..\vcpkg\status")).Hash,
     $Generator, $BuildType, ($PrefixPaths -join ";"), $env:VCToolsVersion
 ) -join "|"
-if ($SkipPjsipBuild) {
-    if (!(Test-Path $stampPath) -or (Get-Content -Raw $stampPath).Trim() -cne $inputs) {
-        throw "PJSIP inputs changed or no successful build found. Omit -SkipPjsipBuild."
-    }
+$match = (Test-Path -LiteralPath $stampPath) -and
+    (Test-Path -LiteralPath (Join-Path $PjInstallDir "lib\cmake\Pj\PjConfig.cmake")) -and
+    ((Get-Content -Raw -LiteralPath $stampPath).Trim() -ceq $inputs)
+if ($SkipPjsipBuild -and !$match) { throw "PJSIP inputs changed. Omit -SkipPjsipBuild to rebuild." }
+if ($match -and ($ReusePjsipBuild -or $SkipPjsipBuild)) {
+    Write-Host "[3/5] Reusing PJSIP after checking the toolchain, source and configuration"
 } else {
     Remove-Item -LiteralPath $stampPath -ErrorAction SilentlyContinue
     Write-Host "[3/5] Configuring and building PJSIP 2.18..." -ForegroundColor Yellow
@@ -104,7 +109,7 @@ if ($SkipPjsipBuild) {
         "-DPJMEDIA_WITH_VIDEO=ON", "-DPJMEDIA_WITH_FFMPEG=OFF",
         "-DPJMEDIA_WITH_VIDEODEV_DSHOW=ON", "-DPJMEDIA_WITH_VIDEODEV_SDL=ON",
         "-DPJMEDIA_WITH_OPEN_H264_CODEC=ON", "-DPJMEDIA_WITH_VPX_CODEC=ON", "-DPJMEDIA_WITH_OPUS_CODEC=ON",
-        "-DCMAKE_IGNORE_PREFIX_PATH=C:/Strawberry/c;C:/msys64/mingw64;C:/msys64/usr",
+        $IgnorePrefixes,
         "-DPJ_BUILD_APPS=OFF",
         "-DBUILD_TESTING=OFF"
     )
@@ -134,12 +139,13 @@ if ($SkipPjsipBuild) {
 
 # 4. Configure and build BUPT-SipPhone
 Write-Host "[4/5] Building BUPT-SipPhone..." -ForegroundColor Yellow
-$AppPrefixes = @($PjInstallDir) + $PrefixPaths
+$AppPrefixes = @(($PjInstallDir -replace '\\', '/'), $QtPrefix) + $PrefixPaths
 $AppCmakeArgs = @(
     "-S", $ClientDir,
     "-B", $AppBuildDir,
     "-G", $Generator,
     "-DPJSIP_PREFIX=$PjInstallDir",
+    $IgnorePrefixes,
     "-DCMAKE_PREFIX_PATH=$($AppPrefixes -join ';')",
     "-DBUPT_WIN32_GUI=$(if ($Win32Gui) { 'ON' } else { 'OFF' })"
 )

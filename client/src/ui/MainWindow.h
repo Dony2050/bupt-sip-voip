@@ -105,6 +105,7 @@ private:
     void refreshHeaderBadges();
     void refreshVideoSourceLabels();
     void updateCallControlStates();
+    void refreshAudioRoute();
     void updatePresetComboFromConfig();
     void ensureDefaultChatTarget();
     void selectChatPeer(const QString& rawUri, bool markRead = true);
@@ -116,6 +117,8 @@ private:
     QString extractPeerKey(const QString& uri) const;
     QString peerDisplayName(const QString& uri) const;
     QString defaultRecordingPath() const;
+    bool changeRecording(bool enabled, const QString& path);
+    QString recordingPath_;
     QString currentSourceDisplayName() const;
 
     bool sendInstantMessageTo(const QString& rawUri, const QString& text);
@@ -205,12 +208,15 @@ private:
     QLabel* idleLocalUriLabel_ = nullptr;
     MiniPreviewWidget* idlePreviewWidget_ = nullptr;
     QLabel* idleSourceLabel_ = nullptr;
+    QLabel* idleAudioLabel_ = nullptr;
     QPushButton* idlePreviewToggleBtn_ = nullptr;
 
     VideoStageWidget* videoStage_ = nullptr;
     QFrame* dtmfDrawer_ = nullptr;
     QLabel* dtmfDrawerLabel_ = nullptr;
     QFrame* audioDrawer_ = nullptr;
+    QLabel* txLabel_ = nullptr;
+    QLabel* rxLabel_ = nullptr;
     VuMeterBar* txVuBar_ = nullptr;
     VuMeterBar* rxVuBar_ = nullptr;
     QSlider* micVolSlider_ = nullptr;

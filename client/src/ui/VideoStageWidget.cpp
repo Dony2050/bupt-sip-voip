@@ -347,7 +347,7 @@ void VideoStageWidget::drawHudPill(QPainter& p, const QRectF& stageRect) {
     p.setFont(mono);
 
     const QFontMetrics fm(mono);
-    const QString text = hudText_.isEmpty() ? QStringLiteral("H.264 / VP8 · 就绪") : hudText_;
+    const QString text = hudText_.isEmpty() ? QStringLiteral("等待媒体协商") : hudText_;
     const qreal rightPad = recording_ ? 132.0 : 28.0;
     const qreal pillW = qMin(stageRect.width() - rightPad, qreal(fm.horizontalAdvance(text) + 52));
     const QRectF pillRect(stageRect.left() + 14.0, stageRect.top() + 14.0, pillW, 28.0);

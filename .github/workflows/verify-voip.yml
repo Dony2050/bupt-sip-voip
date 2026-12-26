@@ -5,6 +5,7 @@ on:
     branches: [main, 'review/voip-**']
     paths:
       - 'client/src/**'
+      - 'client/resources/**'
       - 'client/tests/**'
       - 'client/CMakeLists.txt'
       - 'client/config/**'
@@ -38,7 +39,7 @@ jobs:
     env:
       DEBIAN_FRONTEND: noninteractive
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - name: Check SIP, RTP, RTCP and STUN analysis
@@ -55,7 +56,7 @@ jobs:
           sudo systemctl stop coturn || true
       - name: Verify launcher ownership, rollback and port release
         run: python3 server/tests/test_testbed.py -v
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         id: cache
         with:
           path: ${{ runner.temp }}/pj-prefix
@@ -117,7 +118,7 @@ jobs:
           for file in evidence/network/*.pcapng; do capinfos -c -i -I "$file"; done
       - name: Verify all captures against SDP, sender identifiers and decoded media
         run: python3 scripts/analyze_pcaps.py --captures evidence
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         if: always()
         with:
           name: Linux-real-interface-captures

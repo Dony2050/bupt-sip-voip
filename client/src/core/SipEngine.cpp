@@ -189,6 +189,8 @@ QString configError(const AccountConfig& cfg) {
         return QStringLiteral("音频可选 auto、opus、pcmu 或 pcma，视频可选 h264 或 vp8");
     if (!QStringList{"auto", "studio", "camera", "colorbar"}.contains(cfg.videoSourceMode))
         return QStringLiteral("视频源可选 auto、studio、camera 或 colorbar");
+    if (cfg.audioFile.toUtf8().size() >= PJ_MAXPATH)
+        return QStringLiteral("WAV 测试音路径过长，请移到较短的目录（完整路径须小于 %1 字节）").arg(PJ_MAXPATH);
     if (!cfg.audioFile.isEmpty() && (!cfg.useNullAudio || !QFileInfo(cfg.audioFile).isFile())) {
         return QStringLiteral("WAV 测试音源需要有效文件和 --null-audio");
     }
@@ -210,7 +212,7 @@ struct SipEngine::Impl {
     std::shared_ptr<std::atomic_bool> localFramePending;
     std::shared_ptr<std::atomic_bool> remoteFramePending;
     bool registered = false;
-    bool forceNullAudio = false;
+    AudioRoute audioRoute = AudioRoute::Unavailable;
     bool micMuted = false;
     float micGain = 1.0f;
     float speakerGain = 1.0f;
@@ -461,7 +463,10 @@ struct SipEngine::Impl {
                     const auto rx = pjsua_conf_connect(slot, 0);
                     const auto tx = pjsua_conf_connect(impl.micSlot, slot);
                     audio = rx == PJ_SUCCESS && tx == PJ_SUCCESS;
-                    if (!audio) emit eng->logMessage(QStringLiteral("WARN"), QStringLiteral("音频桥连接失败，请检查设备或启用空音频"));
+                    if (!audio) {
+                        emit eng->logMessage(QStringLiteral("WARN"), QStringLiteral("音频桥未接通，请检查设备和麦克风权限 (%1)")
+                            .arg(pjStatusToString(rx != PJ_SUCCESS ? rx : tx)));
+                    }
                     if (impl.recorderSlot != PJSUA_INVALID_ID) {
                         pjsua_conf_connect(slot, impl.recorderSlot);
                         pjsua_conf_connect(impl.micSlot, impl.recorderSlot);
@@ -1015,9 +1020,6 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     shutdown();
 
     m_impl->config = cfg;
-    if (m_impl->forceNullAudio) {
-        m_impl->config.useNullAudio = true;
-    }
 
     {
         std::lock_guard<std::mutex> lock(g_engineMutex);
@@ -1119,26 +1121,32 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     }
     ensureStudioTestCamRegistered();
 
-    // Configure audio device with automatic null-audio fallback
-    if (m_impl->config.useNullAudio) {
-        pjsua_set_null_snd_dev();
-        emit logMessage(QStringLiteral("INFO"), QStringLiteral("已启用虚拟空音频设备 (Null Audio Mode)"));
-    } else {
-        pjmedia_aud_dev_info devs[32];
-        unsigned devCnt = 32;
-        const pj_status_t enumStatus = pjsua_enum_aud_devs(devs, &devCnt);
-        if (enumStatus != PJ_SUCCESS || devCnt == 0) {
-            pjsua_set_null_snd_dev();
-            emit logMessage(QStringLiteral("WARN"), QStringLiteral("未检测到硬件音频设备，自动回退至虚拟空音频设备"));
-        } else {
-            int capDev = -1;
-            int playDev = -1;
-            if (pjsua_get_snd_dev(&capDev, &playDev) != PJ_SUCCESS) {
-                if (pjsua_set_snd_dev(PJMEDIA_AUD_DEFAULT_CAPTURE_DEV, PJMEDIA_AUD_DEFAULT_PLAYBACK_DEV) != PJ_SUCCESS) {
-                    pjsua_set_null_snd_dev();
-                    emit logMessage(QStringLiteral("WARN"), QStringLiteral("打开默认硬件音频设备失败，自动回退至虚拟空音频设备"));
-                }
+    // pjsua_get_snd_dev() returns device IDs even before anything is open.
+    // Check both directions without opening a microphone on startup. Keep
+    // automatic fallback out of the saved preferences so a reapply can retry.
+    bool input = false, output = false;
+    if (!cfg.useNullAudio) {
+        const auto count = pjmedia_aud_dev_count();
+        for (unsigned i = 0; i < count && !(input && output); ++i) {
+            pjmedia_aud_dev_info dev{};
+            if (pjmedia_aud_dev_get_info(i, &dev) == PJ_SUCCESS) {
+                input |= dev.input_count > 0;
+                output |= dev.output_count > 0;
             }
+        }
+    }
+    m_impl->audioRoute = selectAudioRoute(cfg, input, output);
+    if (m_impl->audioRoute != AudioRoute::System) {
+        status = pjsua_set_null_snd_dev();
+        if (status != PJ_SUCCESS) {
+            const auto reason = pjStatusToString(status);
+            shutdown();
+            emit engineReady(false, QStringLiteral("无法启动音频时钟 (%1)").arg(reason));
+            return false;
+        }
+        if (m_impl->audioRoute == AudioRoute::NoDevice) {
+            emit logMessage(QStringLiteral("WARN"),
+                            QStringLiteral("缺少录音或播放设备，本机暂时无声。连接设备后请重新应用设置"));
         }
     }
 
@@ -1234,6 +1242,7 @@ void SipEngine::shutdown() {
     }
     m_impl->playerId = PJSUA_INVALID_ID;
     m_impl->micSlot = 0;
+    m_impl->audioRoute = AudioRoute::Unavailable;
     m_impl->initialized = false;
     m_impl->registered = false;
     if (m_impl->sniffer.isRegistered()) m_impl->sniffer.unregisterModule();
@@ -1333,8 +1342,12 @@ int SipEngine::makeCall(const QString& dstUri, bool withVideo) {
     if (st != PJ_SUCCESS) {
         m_impl->cameraConsent.store(false);
         if (enableVid && !m_impl->config.usesVirtualSource()) togglePreview(false);
+        auto reason = pjStatusToString(st);
+        // The default sound port opens lazily inside pjsua_call_make_call.
+        if (audioRoute() == AudioRoute::System && !pjsua_snd_is_active())
+            reason += QStringLiteral("。请同时检查系统默认音频设备和麦克风权限");
         emit logMessage(QStringLiteral("ERROR"),
-                        QStringLiteral("发起呼叫 %1 失败: %2").arg(normalized, pjStatusToString(st)));
+                        QStringLiteral("发起呼叫 %1 失败: %2").arg(normalized, reason));
         return PJSUA_INVALID_ID;
     }
 
@@ -1643,13 +1656,8 @@ bool SipEngine::setVideoSourceMode(const QString& mode) {
     return ok;
 }
 
-void SipEngine::setUseNullAudio(bool useNullAudio) {
-    m_impl->forceNullAudio = useNullAudio;
-    m_impl->config.useNullAudio = useNullAudio;
-    if (m_impl->initialized && useNullAudio) {
-        ensurePjThreadRegistered();
-        pjsua_set_null_snd_dev();
-    }
+AudioRoute SipEngine::audioRoute() const {
+    return m_impl->initialized ? m_impl->audioRoute : AudioRoute::Unavailable;
 }
 
 bool SipEngine::sendDtmf(int callId, const QString& digits) {
@@ -1720,15 +1728,24 @@ bool SipEngine::startCallRecording(int callId, const QString& wavPath) {
         return false;
     }
     ensurePjThreadRegistered();
-    stopCallRecording();
+    // A second start must never stop, overwrite or hide the active recording.
+    if (isRecording() || QFileInfo::exists(wavPath)) {
+        emit logMessage(QStringLiteral("WARN"), QStringLiteral("已有录音任务或同名文件，请先停止录音并使用新路径"));
+        return false;
+    }
 
     const int targetId = (callId >= 0) ? callId : m_impl->currentCallId.load();
-    if (targetId == PJSUA_INVALID_ID || !pjsua_call_is_active(targetId)) {
+    if (targetId == PJSUA_INVALID_ID || targetId != currentCallId() || !pjsua_call_is_active(targetId)) {
         emit logMessage(QStringLiteral("WARN"), QStringLiteral("当前无活跃通话，无法开始录音"));
         return false;
     }
 
     QByteArray pathUtf8 = wavPath.toUtf8();
+    if (pathUtf8.size() >= PJ_MAXPATH) {
+        emit logMessage(QStringLiteral("WARN"),
+                        QStringLiteral("录音路径过长，请缩短数据目录（完整路径须小于 %1 字节）").arg(PJ_MAXPATH));
+        return false;
+    }
     pj_str_t pjPath = pj_str(pathUtf8.data());
     pjsua_recorder_id recId = PJSUA_INVALID_ID;
     const pj_status_t st = pjsua_recorder_create(&pjPath, 0, nullptr, 0, 0, &recId);
@@ -1762,6 +1779,7 @@ bool SipEngine::startCallRecording(int callId, const QString& wavPath) {
 
     if (mic != PJ_SUCCESS || !connected) {
         pjsua_recorder_destroy(recId);
+        emit logMessage(QStringLiteral("WARN"), QStringLiteral("录音未能接入音频桥，请确认通话已接通且未保持"));
         return false;
     }
     m_impl->recorderId = recId;

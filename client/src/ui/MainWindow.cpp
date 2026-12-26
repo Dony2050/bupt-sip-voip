@@ -820,13 +820,13 @@ QWidget* MainWindow::buildCallPage() {
 
     auto* pInfoCol = new QVBoxLayout();
     pInfoCol->setSpacing(8);
-    auto* pTitle = new QLabel(QStringLiteral("本地视频采集预览"), previewCard);
+    auto* pTitle = new QLabel(QStringLiteral("本机音视频"), previewCard);
     pTitle->setProperty("role", "sectionTitle");
     idleSourceLabel_ = new QLabel(QStringLiteral("当前视频源: BUPT Studio Cam"), previewCard);
     idleSourceLabel_->setProperty("role", "muted");
-    auto* pHint = new QLabel(QStringLiteral("支持 H.264 / VP8 双向编码，通话时自动切换为右下角画中画。"), previewCard);
-    pHint->setProperty("role", "caption");
-    pHint->setWordWrap(true);
+    idleAudioLabel_ = new QLabel(previewCard);
+    idleAudioLabel_->setProperty("role", "caption");
+    idleAudioLabel_->setWordWrap(true);
 
     auto* pActions = new QHBoxLayout();
     pActions->setSpacing(8);
@@ -849,7 +849,7 @@ QWidget* MainWindow::buildCallPage() {
 
     pInfoCol->addWidget(pTitle);
     pInfoCol->addWidget(idleSourceLabel_);
-    pInfoCol->addWidget(pHint);
+    pInfoCol->addWidget(idleAudioLabel_);
     pInfoCol->addStretch(1);
     pInfoCol->addLayout(pActions);
     pcRow->addLayout(pInfoCol, 1);
@@ -897,8 +897,8 @@ QWidget* MainWindow::buildCallPage() {
     audRow->setContentsMargins(16, 9, 16, 9);
     audRow->setSpacing(10);
 
-    auto* txLbl = new QLabel(QStringLiteral("麦克风 TX"), audioDrawer_);
-    txLbl->setProperty("role", "caption");
+    txLabel_ = new QLabel(audioDrawer_);
+    txLabel_->setProperty("role", "caption");
     txVuBar_ = new VuMeterBar(audioDrawer_);
     micVolSlider_ = new QSlider(Qt::Horizontal, audioDrawer_);
     micVolSlider_->setRange(0, 200);
@@ -915,8 +915,8 @@ QWidget* MainWindow::buildCallPage() {
         }
     });
 
-    auto* rxLbl = new QLabel(QStringLiteral("扬声器 RX"), audioDrawer_);
-    rxLbl->setProperty("role", "caption");
+    rxLabel_ = new QLabel(audioDrawer_);
+    rxLabel_->setProperty("role", "caption");
     rxVuBar_ = new VuMeterBar(audioDrawer_);
     spkVolSlider_ = new QSlider(Qt::Horizontal, audioDrawer_);
     spkVolSlider_->setRange(0, 200);
@@ -933,12 +933,12 @@ QWidget* MainWindow::buildCallPage() {
         }
     });
 
-    audRow->addWidget(txLbl);
+    audRow->addWidget(txLabel_);
     audRow->addWidget(txVuBar_, 1);
     audRow->addWidget(micVolSlider_);
     audRow->addWidget(micVolValLabel_);
     audRow->addSpacing(12);
-    audRow->addWidget(rxLbl);
+    audRow->addWidget(rxLabel_);
     audRow->addWidget(rxVuBar_, 1);
     audRow->addWidget(spkVolSlider_);
     audRow->addWidget(spkVolValLabel_);
@@ -1547,6 +1547,7 @@ void MainWindow::onCallStateChanged(int callId,
         videoStage_->resetCallTimer();
         videoStage_->clearRemoteFrame();
         videoStage_->setRecording(false);
+        recordingPath_.clear();
         videoStage_->setHudInfo(QStringLiteral("等待媒体"));
         dialPad_->setInCall(false);
 
@@ -1683,6 +1684,16 @@ void MainWindow::onQosUpdated(const bupt::QosSnapshot& stats) {
             parts << QStringLiteral("ICE");
         } else if (config_.p2pMode) {
             parts << QStringLiteral("P2P");
+        }
+        if (activeCallConnected_ && !callOnHold_ && !callAudioActive_) {
+            parts.prepend(QStringLiteral("音频桥未接通"));
+        } else {
+            switch (engine_->audioRoute()) {
+            case AudioRoute::WaveFile: parts << QStringLiteral("WAV 输入 · 不外放"); break;
+            case AudioRoute::ClockOnly: parts.prepend(QStringLiteral("空声卡 · 本机无声")); break;
+            case AudioRoute::NoDevice: parts.prepend(QStringLiteral("设备不可用 · 本机无声")); break;
+            default: break;
+            }
         }
         if (stats.noIncomingMedia() && activeCallConnected_ && !callOnHold_)
             parts = QStringList{QStringLiteral("暂未收到媒体，请检查对端或网络")};
@@ -1847,31 +1858,33 @@ void MainWindow::onCycleVideoSource() {
 }
 
 void MainWindow::onRecordToggled(bool checked) {
-    if (!engine_) {
-        return;
-    }
-    if (checked) {
-        if (activeCallId_ < 0) {
-            recordBtn_->blockSignals(true);
-            recordBtn_->setChecked(false);
-            recordBtn_->blockSignals(false);
-            return;
-        }
-        const QString wavPath = defaultRecordingPath();
-        const bool ok = engine_->startCallRecording(activeCallId_, wavPath);
-        videoStage_->setRecording(ok);
-        if (!ok) {
-            recordBtn_->blockSignals(true);
-            recordBtn_->setChecked(false);
-            recordBtn_->blockSignals(false);
-        } else {
-            recordBtn_->setText(QStringLiteral("停止录音"));
-        }
+    changeRecording(checked, checked ? defaultRecordingPath() : QString());
+}
+
+bool MainWindow::changeRecording(bool enabled, const QString& path) {
+    bool accepted = false;
+    if (enabled) {
+        accepted = activeCallConnected_ && callAudioActive_ && activeCallId_ >= 0 &&
+                   engine_->startCallRecording(activeCallId_, path);
+        if (accepted) recordingPath_ = path;
     } else {
         engine_->stopCallRecording();
-        videoStage_->setRecording(false);
-        recordBtn_->setText(QStringLiteral("录音"));
+        accepted = !engine_->isRecording();
+        if (accepted && !recordingPath_.isEmpty()) {
+            const QFileInfo file(recordingPath_);
+            showNotice(file.size() > 44 ? QStringLiteral("录音已写入 %1").arg(QDir::toNativeSeparators(file.absoluteFilePath()))
+                                        : QStringLiteral("未检测到有效录音，请检查媒体和保存目录"));
+            recordingPath_.clear();
+        }
     }
+    const bool recording = engine_->isRecording();
+    videoStage_->setRecording(recording);
+    const QSignalBlocker block(recordBtn_);
+    recordBtn_->setChecked(recording);
+    recordBtn_->setText(recording ? QStringLiteral("停止录音") : QStringLiteral("录音"));
+    // A recording may be stopped during hold but cannot restart until resume.
+    recordBtn_->setEnabled(activeCallConnected_ && (callAudioActive_ || recording));
+    return accepted;
 }
 
 void MainWindow::onSendDtmf(const QString& digits) {
@@ -2377,6 +2390,10 @@ void MainWindow::refreshVideoSourceLabels() {
         idleSourceLabel_->setText(QStringLiteral("当前视频源: %1").arg(name));
     }
     if (sourceToggleBtn_) {
+        if (!engine_->isPreviewActive()) {
+            sourceToggleBtn_->setText(QStringLiteral("切换源"));
+            return;
+        }
         const QString shortTag = (name.contains(QStringLiteral("Studio")))
                                      ? QStringLiteral("Studio")
                                      : (name.contains(QStringLiteral("彩条"))
@@ -2464,7 +2481,47 @@ void MainWindow::syncVideoControls() {
     refreshVideoSourceLabels();
 }
 
+void MainWindow::refreshAudioRoute() {
+    const auto route = engine_->audioRoute();
+    const bool device = route == AudioRoute::System;
+    const bool file = route == AudioRoute::WaveFile;
+    const bool input = device || file;
+    QString detail;
+    switch (route) {
+    case AudioRoute::System:
+        detail = QStringLiteral("系统默认录音与播放设备。接通后请戴耳机确认双方声音。");
+        break;
+    case AudioRoute::ClockOnly:
+        detail = QStringLiteral("空声卡只提供时钟，本机不采集也不播放声音。");
+        break;
+    case AudioRoute::WaveFile:
+        detail = QStringLiteral("循环发送 WAV 测试音，不使用麦克风和扬声器。");
+        break;
+    case AudioRoute::NoDevice:
+        detail = QStringLiteral("缺少录音或播放设备，已切到空声卡。接入后请重新应用设置。");
+        break;
+    default: detail = QStringLiteral("音频未就绪"); break;
+    }
+    idleAudioLabel_->setText(detail);
+    audioDrawerBtn_->setToolTip(detail);
+    micMuteBtn_->setToolTip(detail);
+    micMuteBtn_->setEnabled(input);
+    micMuteBtn_->setText(input ? (engine_->isMicMuted() ? QStringLiteral("已静音") : QStringLiteral("静音"))
+                               : QStringLiteral("无输入"));
+    txLabel_->setText(file ? QStringLiteral("WAV TX") :
+                      (device ? QStringLiteral("麦克风 TX") : QStringLiteral("无输入")));
+    rxLabel_->setText(device ? QStringLiteral("扬声器 RX") : QStringLiteral("接收 RX · 不外放"));
+    micVolSlider_->setEnabled(input);
+    spkVolSlider_->setEnabled(device);
+    micVolSlider_->setVisible(input);
+    micVolValLabel_->setVisible(input);
+    spkVolSlider_->setVisible(device);
+    spkVolValLabel_->setVisible(device);
+    audioDrawerBtn_->setText(input ? QStringLiteral("音量") : QStringLiteral("电平"));
+}
+
 void MainWindow::updateCallControlStates() {
+    refreshAudioRoute();
     const bool idle = activeCallId_ < 0 && incomingCallId_ < 0;
     const bool confirmed = !idle && activeCallConnected_;
     holdBtn_->setEnabled(confirmed && (!remoteHold_ || localHold_));
@@ -2786,6 +2843,11 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("inCall")] = inCall_;
         res[QStringLiteral("callState")] = callStateText_;
         res[QStringLiteral("audioActive")] = callAudioActive_;
+        res["recordChecked"] = recordBtn_->isChecked();
+        res["recordEnabled"] = recordBtn_->isEnabled();
+        res["audioRoute"] = audioRouteId(engine_->audioRoute());
+        res["inputControl"] = micVolSlider_->isEnabled() && micMuteBtn_->isEnabled();
+        res["playbackControl"] = spkVolSlider_->isEnabled();
         res[QStringLiteral("videoActive")] = callVideoActive_;
         res[QStringLiteral("onHold")] = callOnHold_;
         res["confirmed"] = activeCallConnected_;
@@ -2852,6 +2914,12 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("lastNatType")] = lastNatResult_.natType;
         res[QStringLiteral("lastNatMapped")] = lastNatResult_.mappedAddress;
         res[QStringLiteral("darkTheme")] = darkTheme_;
+        return res;
+    }
+
+    if (cmd == QStringLiteral("audio_drawer")) {
+        audioDrawerBtn_->setChecked(obj.value("on").toBool(true));
+        res["ok"] = audioDrawer_->isVisible() == obj.value("on").toBool(true);
         return res;
     }
 
@@ -2980,6 +3048,10 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
 
     if (cmd == QStringLiteral("mute")) {
         const bool on = obj.value("on").toBool(true);
+        if (!micMuteBtn_->isEnabled()) {
+            res["ok"] = false;
+            return res;
+        }
         micMuteBtn_->setChecked(on);
         res["ok"] = engine_->isMicMuted() == on;
         return res;
@@ -3047,26 +3119,9 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
     if (cmd == QStringLiteral("record")) {
         const bool on = obj.value(QStringLiteral("on")).toBool(true);
         const QString path = obj.value(QStringLiteral("path")).toString();
-        if (on && engine_) {
-            const int cid = (activeCallId_ >= 0) ? activeCallId_ : engine_->currentCallId();
-            const QString targetPath = path.isEmpty() ? defaultRecordingPath() : path;
-            const bool ok = activeCallConnected_ && callAudioActive_ && !QFileInfo::exists(targetPath) && engine_->startCallRecording(cid, targetPath);
-            videoStage_->setRecording(ok);
-            recordBtn_->blockSignals(true);
-            recordBtn_->setChecked(ok);
-            recordBtn_->setText(ok ? QStringLiteral("停止录音") : QStringLiteral("录音"));
-            recordBtn_->blockSignals(false);
-            res[QStringLiteral("ok")] = ok;
-            res[QStringLiteral("path")] = targetPath;
-        } else if (engine_) {
-            engine_->stopCallRecording();
-            videoStage_->setRecording(false);
-            recordBtn_->blockSignals(true);
-            recordBtn_->setChecked(false);
-            recordBtn_->setText(QStringLiteral("录音"));
-            recordBtn_->blockSignals(false);
-            res[QStringLiteral("ok")] = true;
-        }
+        const QString target = on && path.isEmpty() ? defaultRecordingPath() : path;
+        res["ok"] = changeRecording(on, target);
+        if (on) res["path"] = target;
         return res;
     }
 

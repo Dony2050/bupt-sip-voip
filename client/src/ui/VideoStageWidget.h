@@ -78,7 +78,7 @@ private:
     QString peerUri_;
     QString localEndpointHint_;
     QString localSourceLabel_ = QStringLiteral("本地预览 · Studio Cam");
-    QString hudText_ = QStringLiteral("H.264 / VP8 · 就绪");
+    QString hudText_ = QStringLiteral("等待媒体协商");
 
     QTimer* durationTimer_ = nullptr;
     QTimer* animTimer_ = nullptr;
