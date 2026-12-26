@@ -27,7 +27,6 @@ jobs:
     timeout-minutes: 25
     env:
       DEBIAN_FRONTEND: noninteractive
-      PJ_PREFIX: ${{ runner.temp }}/pj-prefix
     steps:
       - uses: actions/checkout@v4
         with:
@@ -36,6 +35,7 @@ jobs:
         run: python3 server/tests/test_sip_server.py -v
       - name: Install Linux build, media and capture dependencies
         run: |
+          echo "PJ_PREFIX=$RUNNER_TEMP/pj-prefix" >> "$GITHUB_ENV"
           sudo apt-get update -qq
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             qt6-base-dev qt6-qpa-plugins ninja-build libopenh264-dev libvpx-dev libopus-dev \
