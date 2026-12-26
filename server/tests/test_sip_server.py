@@ -925,7 +925,7 @@ class TestBuptSipServer(unittest.IsolatedAsyncioTestCase):
         finally:
             rtp_rx.close()
 
-    # 6. Presence (SUBSCRIBE / NOTIFY / PUBLISH) + TCP Transport + Unregister
+    # 6. Unsupported presence methods + TCP Transport + Unregister
     async def test_06_presence_tcp_unregister_and_logs(self) -> None:
         uac = await self.make_client()
 
@@ -948,7 +948,9 @@ class TestBuptSipServer(unittest.IsolatedAsyncioTestCase):
             )
             uac.send(req, self.port)
             resp, _ = await uac.recv_matching(lambda m: m.call_id() == cid)
-            self.assertEqual(resp.status_code, 200, f"{method} should return 200 OK")
+            self.assertEqual(resp.status_code, 405)
+            self.assertNotIn(method, resp.get_header("Allow").split(", "))
+            self.assertIsNone(resp.get_header("SIP-ETag"))
 
         # Verify TCP SIP transport (REGISTER -> 401 -> REGISTER -> 200 OK)
         reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
@@ -1176,6 +1178,31 @@ class TestBuptSipServer(unittest.IsolatedAsyncioTestCase):
             with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
                 udp.bind(blocked.getsockname())
             await other.stop()
+
+    async def test_ivr_capabilities_and_proxy_hop_limit(self):
+        caller, peer = await self.make_client(), await self.make_client()
+        await register_client(peer, self.port, "3002", "bupt3002")
+        for method, code in [("OPTIONS", 200), ("MESSAGE", 405)]:
+            req = self.request(caller, method)
+            caller.send(req, self.port)
+            response, _ = await caller.recv_matching(lambda r: r.call_id() == req.call_id())
+            self.assertEqual(response.status_code, code)
+            allow = response.get_header("Allow").split(", ")
+            self.assertIn("INVITE", allow)
+            self.assertNotIn("MESSAGE", allow)
+            self.assertNotIn("REFER", allow)
+            self.assertNotIn("timer", response.get_header("Supported") or "")
+        for value, code in [("0", 483), ("256", 400), ("oops", 400), ("-1", 400)]:
+            req = self.request(caller, "OPTIONS", "3002")
+            req.set_header("Max-Forwards", value)
+            caller.send(req, self.port)
+            response, _ = await caller.recv_matching(lambda r: r.call_id() == req.call_id())
+            self.assertEqual(response.status_code, code)
+        req = self.request(caller, "OPTIONS", "3002")
+        req.set_header("Max-Forwards", "1")
+        caller.send(req, self.port)
+        forwarded, _ = await peer.recv_matching(lambda r: r.call_id() == req.call_id())
+        self.assertEqual(forwarded.get_header("Max-Forwards"), "0")
 
     async def test_options_waits_for_matching_final_response(self):
         a = await self.make_client()

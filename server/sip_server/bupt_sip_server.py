@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 BUPT-SIP-Server: Pure Python 3 (stdlib asyncio) RFC 3261 SIP Registrar,
-Stateful Proxy, Presence/IM Router, NAT-Aware (RFC 3581) Engine, and
+Stateful Proxy, IM Router, NAT-Aware (RFC 3581) Engine, and
 Built-in IVR Echo/Tone UAS (Extension 12345).
 
 Designed for the BUPT Computer Networks VoIP/SIP Audio & Video Project
@@ -46,8 +46,9 @@ DEFAULT_ACCOUNTS: Dict[str, str] = {
 
 ALLOW_METHODS = (
     "INVITE, ACK, CANCEL, BYE, OPTIONS, REGISTER, "
-    "MESSAGE, UPDATE, INFO, REFER, SUBSCRIBE, NOTIFY, PUBLISH"
+    "MESSAGE, UPDATE, INFO, REFER"
 )
+IVR_METHODS = "INVITE, ACK, CANCEL, BYE, OPTIONS, UPDATE"
 
 # RFC 3261 compact header names <-> canonical lowercase names
 COMPACT_TO_FULL: Dict[str, str] = {
@@ -1296,7 +1297,7 @@ def detect_lan_ip() -> str:
 
 class BuptSipServer:
     """
-    Full RFC 3261 Registrar + Stateful Proxy + Presence/IM + Built-in IVR 12345.
+    Teaching registrar + stateful proxy + IM + Built-in IVR 12345.
     """
 
     def __init__(
@@ -1710,7 +1711,8 @@ class BuptSipServer:
         elif method == "MESSAGE":
             self._handle_message(req, src_addr)
         elif method in ("SUBSCRIBE", "NOTIFY", "PUBLISH"):
-            self._handle_presence(req, src_addr)
+            # There is no subscription store, event state or NOTIFY engine.
+            self._method_not_allowed(req, src_addr, ALLOW_METHODS)
         else:
             resp = build_response(
                 req,
@@ -2006,22 +2008,23 @@ class BuptSipServer:
         ruri = parse_sip_uri(req.request_uri)
         target_user = (ruri.user or "").strip().lower()
         # Server self-check or IVR OPTIONS -> answer locally
-        if not target_user or target_user in ("bupt-server", self.config.ivr_extension):
+        if not target_user or target_user == "bupt-server" or target_user == self.config.ivr_extension.lower():
             resp = build_response(
                 req,
                 200,
                 "OK",
                 to_tag=self._new_tag(),
                 extra_headers=[
-                    ("Allow", ALLOW_METHODS),
+                    ("Allow", IVR_METHODS if target_user == self.config.ivr_extension.lower() else ALLOW_METHODS),
                     ("Accept", "application/sdp"),
-                    ("Supported", "replaces, timer"),
                 ],
             )
             self.send_response_via_stack(resp, src_addr)
             return
 
-        # Proxy OPTIONS to registered target if present, else answer locally
+        if not self._check_and_decrement_max_forwards(req, src_addr):
+            return
+        # Proxy OPTIONS only to a registered target.
         binding = self._lookup_registration(target_user)
         if binding is None:
             resp = build_response(
@@ -2152,6 +2155,10 @@ class BuptSipServer:
 
     # --- Built-in IVR (12345) UAS Implementation --------------------------
 
+    def _ivr_contact(self, address: str, transport: str) -> str:
+        suffix = ";transport=tcp" if transport.upper() == "TCP" else ""
+        return f"<sip:{self.config.ivr_extension}@{address}:{self.bound_port}{suffix}>"
+
     def _start_ivr_call(self, req: SipMessage, src_addr: Tuple[str, int, str]) -> None:
         cid = req.call_id()
         # Handle INVITE retransmission for existing IVR call
@@ -2179,7 +2186,7 @@ class BuptSipServer:
             "Ringing",
             to_tag=local_tag,
             extra_headers=[
-                ("Contact", f"<sip:{self.config.ivr_extension}@{adv_ip}:{self.bound_port}>"),
+                ("Contact", self._ivr_contact(adv_ip, src_addr[2])),
             ],
         )
         self.send_response_via_stack(ringing, src_addr)
@@ -2250,9 +2257,9 @@ class BuptSipServer:
                 extra_headers=[
                     (
                         "Contact",
-                        f"<sip:{self.config.ivr_extension}@{adv_ip}:{self.bound_port}>",
+                        self._ivr_contact(adv_ip, src_addr[2]),
                     ),
-                    ("Allow", ALLOW_METHODS),
+                    ("Allow", IVR_METHODS),
                 ],
                 body=sdp_bytes,
                 content_type="application/sdp",
@@ -2359,7 +2366,7 @@ class BuptSipServer:
             extra_headers=[
                 (
                     "Contact",
-                    f"<sip:{self.config.ivr_extension}@{adv_ip}:{self.bound_port}>",
+                    self._ivr_contact(adv_ip, src_addr[2]),
                 ),
             ],
             body=sdp_bytes,
@@ -2609,7 +2616,10 @@ class BuptSipServer:
             if req.method == "UPDATE" and req.body:
                 self.send_response_via_stack(build_response(req, 488), src_addr)
                 return
-            # INFO or target refresh without SDP
+            if req.method != "UPDATE":
+                self._method_not_allowed(req, src_addr, IVR_METHODS)
+                return
+            # UPDATE without an SDP offer
             session.last_activity = time.monotonic()
             self.send_response_via_stack(
                 build_response(req, 200, "OK", to_tag=session.local_tag),
@@ -2654,12 +2664,10 @@ class BuptSipServer:
                     parse_sip_uri(parse_name_addr(to_hdr).uri).user or ""
                 ).strip().lower()
 
-        # Built-in IVR extension accepts MESSAGE cleanly
+        # The echo endpoint has no text inbox. A 200 would incorrectly make
+        # a sending client report successful MESSAGE delivery.
         if target_user == self.config.ivr_extension.lower():
-            self.send_response_via_stack(
-                build_response(req, 200, "OK", to_tag=self._new_tag("ivr")),
-                src_addr,
-            )
+            self._method_not_allowed(req, src_addr, IVR_METHODS)
             return
 
         binding = self._lookup_registration(target_user)
@@ -2685,27 +2693,11 @@ class BuptSipServer:
             add_record_route=False,
         )
 
-    def _handle_presence(self, req: SipMessage, src_addr: Tuple[str, int, str]) -> None:
-        """Clean RFC 3265 / 3903 200 OK handler for SUBSCRIBE / NOTIFY / PUBLISH."""
-        adv_ip = self.advertised_ip_for(src_addr[0])
-        extra: List[Tuple[str, str]] = [
-            ("Contact", f"<sip:bupt-server@{adv_ip}:{self.bound_port}>"),
-        ]
-        if req.method in ("SUBSCRIBE", "PUBLISH"):
-            exp = req.get_header("Expires")
-            expires_val = exp.strip() if exp and exp.strip().isdigit() else "300"
-            extra.append(("Expires", expires_val))
-        if req.method == "PUBLISH":
-            extra.append(("SIP-ETag", secrets.token_hex(6)))
-
-        resp = build_response(
-            req,
-            200,
-            "OK",
-            to_tag=self._new_tag("pres"),
-            extra_headers=extra,
+    def _method_not_allowed(self, req: SipMessage, src_addr: Tuple[str, int, str], allowed: str) -> None:
+        self.send_response_via_stack(
+            build_response(req, 405, to_tag=get_header_tag(req.get_header("To")) or self._new_tag(),
+                           extra_headers=[("Allow", allowed)]), src_addr,
         )
-        self.send_response_via_stack(resp, src_addr)
 
     # --- Stateful Proxy Forwarding & Response Routing ---------------------
 
@@ -2715,21 +2707,21 @@ class BuptSipServer:
         src_addr: Tuple[str, int, str],
         send_error: bool = True,
     ) -> bool:
-        mf_raw = req.get_header("Max-Forwards")
-        if mf_raw is None:
+        values = req.get_headers("Max-Forwards")
+        if not values:
             req.set_header("Max-Forwards", "70")
             return True
-        if mf_raw.strip().isdigit():
-            val = int(mf_raw.strip())
-            if val <= 0:
-                if send_error:
-                    self.send_response_via_stack(
-                        build_response(req, 483, to_tag=self._new_tag()),
-                        src_addr,
-                    )
-                return False
-            req.set_header("Max-Forwards", str(val - 1))
-        return True
+        raw = values[0].strip()
+        if len(values) != 1 or not re.fullmatch(r"[0-9]{1,3}", raw) or int(raw) > 255:
+            status = 400
+        elif int(raw) == 0:
+            status = 483
+        else:
+            req.set_header("Max-Forwards", str(int(raw) - 1))
+            return True
+        if send_error:
+            self.send_response_via_stack(build_response(req, status, to_tag=self._new_tag()), src_addr)
+        return False
 
     def _strip_local_routes(self, req: SipMessage) -> None:
         routes = req.get_routes()
