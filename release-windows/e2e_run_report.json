@@ -1,0 +1,919 @@
+{
+  "startedUtc": "2026-12-26T17:59:25.446246+00:00",
+  "system": "Windows",
+  "platform": "AMD64",
+  "qtPlatform": "windows",
+  "binarySha256": "c8c785f5b1c01add066bb74594859bfd8235ff1a1c6e2d441360ff94c5dbd54b",
+  "commit": "c592413f5287fba4c4ad2ac1390e88638faa6fa5",
+  "runId": "51985581699",
+  "capture": "none",
+  "input": "PCM16 mono 16000 Hz, 3001=440 Hz, 3002/3003=660 Hz. Studio Cam and color bars.",
+  "scenarios": {
+    "register": {
+      "events": [
+        {
+          "event": "server",
+          "sipPort": 64066
+        },
+        {
+          "event": "ready",
+          "user": "3001",
+          "endpoint": "sip:3001@127.0.0.1:63242",
+          "source": "Studio Cam"
+        },
+        {
+          "event": "unregister_and_register"
+        }
+      ],
+      "passed": true
+    },
+    "direct": {
+      "events": [
+        {
+          "event": "ready",
+          "user": "3001",
+          "endpoint": "sip:3001@127.0.0.1:63244",
+          "source": "Studio Cam"
+        },
+        {
+          "event": "ready",
+          "user": "3002",
+          "endpoint": "sip:3002@127.0.0.1:63246",
+          "source": "彩条测试源"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "da24af81df5848768838bcbf118f6090",
+          "txAudioPT": 96,
+          "txVideoPT": 102,
+          "audioSSRC": 577981921,
+          "videoSSRC": 1052006680,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 44,
+          "audioRx": 44,
+          "videoCodec": "VP8",
+          "videoTx": 24,
+          "videoRx": 13,
+          "remoteFrames": 8,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:23654 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:23656 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "da24af81df5848768838bcbf118f6090",
+          "txAudioPT": 96,
+          "txVideoPT": 102,
+          "audioSSRC": 2705443,
+          "videoSSRC": 415131524,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 63,
+          "audioRx": 64,
+          "videoCodec": "VP8",
+          "videoTx": 21,
+          "videoRx": 38,
+          "remoteFrames": 14,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:18464 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:18466 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "preferred_codecs",
+          "audio": "opus",
+          "video": "VP8"
+        },
+        {
+          "event": "disconnected"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "86830072bf7743e698659d633b93f3c0",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 571680269,
+          "videoSSRC": 0,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 53,
+          "audioRx": 53,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:23658 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "86830072bf7743e698659d633b93f3c0",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 600602003,
+          "videoSSRC": 0,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 72,
+          "audioRx": 71,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:18468 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "direct_message_and_redial",
+          "contact": "sip:3001@127.0.0.1:63244"
+        },
+        {
+          "event": "disconnected"
+        }
+      ],
+      "passed": true
+    },
+    "proxy": {
+      "events": [
+        {
+          "event": "server",
+          "sipPort": 64151
+        },
+        {
+          "event": "ready",
+          "user": "3001",
+          "endpoint": "sip:3001@127.0.0.1:63248",
+          "source": "Studio Cam"
+        },
+        {
+          "event": "ready",
+          "user": "3002",
+          "endpoint": "sip:3002@127.0.0.1:63250",
+          "source": "彩条测试源"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "6599e6832bb143febc75340ee7a89616",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 1762601441,
+          "videoSSRC": 1403663877,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 40,
+          "audioRx": 40,
+          "videoCodec": "H264",
+          "videoTx": 52,
+          "videoRx": 14,
+          "remoteFrames": 5,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:23618 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:23620 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "6599e6832bb143febc75340ee7a89616",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 415131524,
+          "videoSSRC": 1256275308,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 52,
+          "audioRx": 52,
+          "videoCodec": "H264",
+          "videoTx": 18,
+          "videoRx": 67,
+          "remoteFrames": 9,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:17688 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:17690 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "bidirectional_message",
+          "receivedEach": 1,
+          "acceptedEach": 1
+        },
+        {
+          "event": "dtmf_received",
+          "digits": "58#",
+          "method": "RTP telephone-event"
+        },
+        {
+          "event": "recording",
+          "amplitudes": {
+            "rate": 16000,
+            "frames": 36800,
+            "440": 3987.2,
+            "660": 5411.32
+          },
+          "sha256": "69f02742de896736932cc1284048f5c176246ed73777ad92d6641f207e10843e"
+        },
+        {
+          "event": "muted_at_receiver",
+          "mutedUser": "3001",
+          "amplitudes": {
+            "rate": 16000,
+            "frames": 36800,
+            "440": 0.0,
+            "660": 5400.0
+          },
+          "sha256": "d89d9ba3f66bd3deeb870a893af0b59fa1c832da5f3b66025529dff77cc3d37b"
+        },
+        {
+          "event": "hold",
+          "local": "3001",
+          "remote": "3002"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "6599e6832bb143febc75340ee7a89616",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 1762601441,
+          "videoSSRC": 1403663877,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 52,
+          "audioRx": 53,
+          "videoCodec": "H264",
+          "videoTx": 67,
+          "videoRx": 18,
+          "remoteFrames": 112,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:23618 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:23620 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "6599e6832bb143febc75340ee7a89616",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 415131524,
+          "videoSSRC": 1256275308,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 65,
+          "audioRx": 64,
+          "videoCodec": "H264",
+          "videoTx": 25,
+          "videoRx": 87,
+          "remoteFrames": 117,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:17688 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:17690 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "resume"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "6599e6832bb143febc75340ee7a89616",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 1762601441,
+          "videoSSRC": 1403663877,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 202,
+          "audioRx": 203,
+          "videoCodec": "H264",
+          "videoTx": 116,
+          "videoRx": 72,
+          "remoteFrames": 157,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:23618 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:23620 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "6599e6832bb143febc75340ee7a89616",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 415131524,
+          "videoSSRC": 1256275308,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 214,
+          "audioRx": 214,
+          "videoCodec": "H264",
+          "videoTx": 76,
+          "videoRx": 124,
+          "remoteFrames": 125,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:17688 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:17690 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "pause_video_preserve_audio",
+          "rxAudioDelta": 74,
+          "rxVideoDelta": 0
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "6599e6832bb143febc75340ee7a89616",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 415131524,
+          "videoSSRC": 1256275308,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 239,
+          "audioRx": 239,
+          "videoCodec": "H264",
+          "videoTx": 86,
+          "videoRx": 136,
+          "remoteFrames": 133,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:17688 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:17690 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "change_video_source"
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "6599e6832bb143febc75340ee7a89616",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 415131524,
+          "videoSSRC": 1256275308,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 264,
+          "audioRx": 264,
+          "videoCodec": "H264",
+          "videoTx": 94,
+          "videoRx": 199,
+          "remoteFrames": 139,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:17688 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:17690 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "focused_dialog",
+          "visible": 13,
+          "retained": 23
+        },
+        {
+          "event": "disconnected"
+        }
+      ],
+      "passed": true
+    },
+    "ivr": {
+      "events": [
+        {
+          "event": "server",
+          "sipPort": 64270
+        },
+        {
+          "event": "ready",
+          "user": "3001",
+          "endpoint": "sip:3001@127.0.0.1:63252",
+          "source": "Studio Cam"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "7b3473253a7148f0b8c08047fa72024d",
+          "txAudioPT": 8,
+          "txVideoPT": -1,
+          "audioSSRC": 832569493,
+          "videoSSRC": 0,
+          "audioCodec": "PCMA/8kHz",
+          "audioTx": 55,
+          "audioRx": 57,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:63253 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "7b3473253a7148f0b8c08047fa72024d",
+          "txAudioPT": 8,
+          "txVideoPT": -1,
+          "audioSSRC": 832569493,
+          "videoSSRC": 0,
+          "audioCodec": "PCMA/8kHz",
+          "audioTx": 42,
+          "audioRx": 44,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:63253 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "7b3473253a7148f0b8c08047fa72024d",
+          "txAudioPT": 8,
+          "txVideoPT": -1,
+          "audioSSRC": 832569493,
+          "videoSSRC": 0,
+          "audioCodec": "PCMA/8kHz",
+          "audioTx": 192,
+          "audioRx": 194,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:63253 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "disconnected"
+        }
+      ],
+      "passed": true
+    },
+    "lifecycle": {
+      "events": [
+        {
+          "event": "server",
+          "sipPort": 64317
+        },
+        {
+          "event": "ready",
+          "user": "3001",
+          "endpoint": "sip:3001@127.0.0.1:63255",
+          "source": "Studio Cam"
+        },
+        {
+          "event": "ready",
+          "user": "3002",
+          "endpoint": "sip:3002@127.0.0.1:63257",
+          "source": "彩条测试源"
+        },
+        {
+          "event": "ready",
+          "user": "3003",
+          "endpoint": "sip:3003@127.0.0.1:63259",
+          "source": "彩条测试源"
+        },
+        {
+          "event": "disconnected"
+        },
+        {
+          "event": "cancel_reject_redial",
+          "rejected": 603
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "734752d629414c54bbefd4b69b6fe5ce",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 1061051760,
+          "videoSSRC": 0,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 52,
+          "audioRx": 50,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:23624 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "734752d629414c54bbefd4b69b6fe5ce",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 1764510336,
+          "videoSSRC": 0,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 62,
+          "audioRx": 63,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:20688 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "734752d629414c54bbefd4b69b6fe5ce",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 1061051760,
+          "videoSSRC": 0,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 77,
+          "audioRx": 75,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:23624 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "734752d629414c54bbefd4b69b6fe5ce",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 1764510336,
+          "videoSSRC": 0,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 87,
+          "audioRx": 88,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:20688 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "third_caller_busy",
+          "code": 486
+        },
+        {
+          "event": "disconnected"
+        },
+        {
+          "event": "rollback_after_bind_conflict"
+        },
+        {
+          "event": "owner_switch_restore",
+          "chats": 2,
+          "calls": 3
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "41fa6692e3ee4722b9440c1bf42e40ce",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 575831287,
+          "videoSSRC": 0,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 55,
+          "audioRx": 55,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:23618 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "41fa6692e3ee4722b9440c1bf42e40ce",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 415131524,
+          "videoSSRC": 0,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 64,
+          "audioRx": 64,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:23628 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "exit_while_recording",
+          "amplitudes": {
+            "rate": 16000,
+            "frames": 26560,
+            "440": 5399.82,
+            "660": 5406.95
+          },
+          "sha256": "10aa224aeaa337e844c43ec74a729fba7b6ca5012eba7d5af03daebe6742a0d7"
+        }
+      ],
+      "passed": true
+    },
+    "tcp": {
+      "events": [
+        {
+          "event": "server",
+          "sipPort": 64438
+        },
+        {
+          "event": "ready",
+          "user": "3001",
+          "endpoint": "sip:3001@127.0.0.1:64444;transport=tcp",
+          "source": "Studio Cam"
+        },
+        {
+          "event": "ready",
+          "user": "3002",
+          "endpoint": "sip:3002@127.0.0.1:64451;transport=tcp",
+          "source": "彩条测试源"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "e971c9b8195244768f0c0e1a1df684e2",
+          "txAudioPT": 0,
+          "txVideoPT": -1,
+          "audioSSRC": 1837258155,
+          "videoSSRC": 0,
+          "audioCodec": "PCMU/8kHz",
+          "audioTx": 34,
+          "audioRx": 39,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:23654 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "e971c9b8195244768f0c0e1a1df684e2",
+          "txAudioPT": 0,
+          "txVideoPT": -1,
+          "audioSSRC": 2705443,
+          "videoSSRC": 0,
+          "audioCodec": "PCMU/8kHz",
+          "audioTx": 62,
+          "audioRx": 58,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:18540 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "tcp_message"
+        },
+        {
+          "event": "disconnected"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "6640680f1e8242bfb38ea22e61be8c86",
+          "txAudioPT": 0,
+          "txVideoPT": -1,
+          "audioSSRC": 2119970440,
+          "videoSSRC": 0,
+          "audioCodec": "PCMU/8kHz",
+          "audioTx": 68,
+          "audioRx": 66,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:63269 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "tcp_ivr",
+          "callId": "6640680f1e8242bfb38ea22e61be8c86"
+        },
+        {
+          "event": "disconnected"
+        }
+      ],
+      "passed": true
+    },
+    "upgrade": {
+      "events": [
+        {
+          "event": "server",
+          "sipPort": 64497
+        },
+        {
+          "event": "ready",
+          "user": "3001",
+          "endpoint": "sip:3001@127.0.0.1:63271",
+          "source": "Studio Cam"
+        },
+        {
+          "event": "ready",
+          "user": "3002",
+          "endpoint": "sip:3002@127.0.0.1:63273",
+          "source": "彩条测试源"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "37fb5f59ef20479aa128af66abe3e59c",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 1945830648,
+          "videoSSRC": 0,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 51,
+          "audioRx": 51,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:23618 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "37fb5f59ef20479aa128af66abe3e59c",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 415131524,
+          "videoSSRC": 0,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 70,
+          "audioRx": 70,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 127.0.0.1:20822 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "video_receive_only_before_consent"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "37fb5f59ef20479aa128af66abe3e59c",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 1945830648,
+          "videoSSRC": 2146116994,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 151,
+          "audioRx": 151,
+          "videoCodec": "H264",
+          "videoTx": 53,
+          "videoRx": 14,
+          "remoteFrames": 6,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:23618 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:23620 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "37fb5f59ef20479aa128af66abe3e59c",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 415131524,
+          "videoSSRC": 1256275308,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 170,
+          "audioRx": 170,
+          "videoCodec": "H264",
+          "videoTx": 23,
+          "videoRx": 84,
+          "remoteFrames": 15,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:20822 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:20824 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "upgrade_to_video"
+        },
+        {
+          "event": "camera_stays_off_after_hold",
+          "holder": "3002"
+        },
+        {
+          "event": "camera_stays_off_after_hold",
+          "holder": "3001"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "37fb5f59ef20479aa128af66abe3e59c",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 1945830648,
+          "videoSSRC": 2146116994,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 177,
+          "audioRx": 177,
+          "videoCodec": "H264",
+          "videoTx": 68,
+          "videoRx": 22,
+          "remoteFrames": 19,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:23618 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:23620 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "37fb5f59ef20479aa128af66abe3e59c",
+          "txAudioPT": 96,
+          "txVideoPT": 97,
+          "audioSSRC": 415131524,
+          "videoSSRC": 1256275308,
+          "audioCodec": "speex/16kHz",
+          "audioTx": 196,
+          "audioRx": 195,
+          "videoCodec": "H264",
+          "videoTx": 28,
+          "videoRx": 94,
+          "remoteFrames": 105,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 127.0.0.1:20822 · 未使用 ICE",
+          "iceVideo": "RTP 来源 127.0.0.1:20824 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "disconnected"
+        }
+      ],
+      "passed": true
+    }
+  },
+  "finishedUtc": "2026-12-26T18:00:54.788063+00:00"
+}

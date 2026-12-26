@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; media-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>抓包复核　BUPT-SipPhone</title>
+<style>
+:root{--ink:#13273b;--muted:#546678;--rule:#dbe2e8;--blue:#154ea9;--selected:#e7f0ff;--green:#046f61;--dark:#0e263f;color:var(--ink);font:15px/1.6 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;font-variant-numeric:tabular-nums}
+*{box-sizing:border-box}body,h1,h2,h3,p,dl,dd{margin:0}button,a,input,select{font:inherit}button,a{cursor:pointer}button{background:none;border:0;color:inherit}input,select,.button{padding:7px 12px;background:transparent;border:1px solid #c8d3de;color:var(--ink);border-radius:6px;min-width:0}a{color:var(--blue);text-underline-offset:3px}.button{display:inline-block;text-decoration:none}.button:hover,.button:focus{border-color:var(--blue);color:var(--blue);background:var(--selected)}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,tr:focus-visible{outline:3px solid #438def;outline-offset:-2px}
+code,.mono,kbd{font:13px/1.55 ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+header{display:flex;justify-content:space-between;align-items:center;background:var(--dark);color:#fff;padding:0 28px;min-height:60px;gap:18px}
+header strong{font:700 19px/1.3 system-ui}header .mono{color:#b3c9df}header a{color:#c5efea}
+#layout{display:grid;grid-template-columns:250px minmax(0,1fr);min-height:calc(100vh - 60px);max-width:1900px;margin:auto}
+nav{background:#f4f7fa;border-right:1px solid var(--rule);padding:22px 12px}
+nav strong{font-size:.85rem;display:block;padding:12px;color:var(--muted);letter-spacing:.08em}
+nav a{display:flex;align-items:baseline;gap:10px;text-decoration:none;color:var(--ink);border-radius:5px;line-height:1.5;padding:10px 9px;font-size:14px}
+nav a:hover{background:#e6ecf1}nav a[aria-current=true]{color:var(--blue);font-weight:650;background:#dce9fd}
+nav span{color:#697a8c;font-size:12px}nav a[aria-current=true] span{color:inherit}
+main{padding:30px clamp(21px,3vw,55px) 24px;min-width:0}
+h1{font-size:clamp(24px,2.2vw,36px);line-height:1.3;letter-spacing:-.02em;margin-bottom:10px}
+h2{font-size:20px;line-height:1.4;margin:24px 0 12px}h3{font-size:16px;margin:18px 0 7px}p{max-width:75em;overflow-wrap:anywhere}#lead{color:var(--muted);margin-bottom:16px;max-width:66em}
+small,.muted{font-size:13px;color:var(--muted)}.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.spread{justify-content:space-between}
+#stats{padding:17px 0 23px;display:flex;gap:14px 38px;flex-wrap:wrap;border-top:1px solid var(--rule)}
+#stats dd{font-size:25px;font-weight:600;letter-spacing:-.03em}#stats dt{font-size:13px;color:var(--muted)}
+#tabs{display:flex;border-bottom:1px solid #c0ccda;gap:24px;overflow-x:auto}
+#tabs button{font-weight:600;font-size:15px;white-space:nowrap;padding:9px 0;border-bottom:3px solid transparent;color:var(--muted)}
+#tabs button[aria-pressed=true]{color:var(--blue);border-color:currentColor}
+#toolbar{margin:18px 0 14px;font-size:14px}select{max-width:min(310px,100%)}#search{max-width:230px}
+.split{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr);gap:22px;align-items:start}
+.scroll{overflow:auto;max-width:100%;border:1px solid var(--rule);border-radius:6px}
+#signals{max-height:clamp(365px,55vh,780px)}
+table{width:100%;border-collapse:separate;border-spacing:0;font-size:14px;line-height:1.5}
+th,td{text-align:left;vertical-align:top;border-bottom:1px solid var(--rule);padding:10px 12px;white-space:nowrap}
+th{font-size:13px;background:#f4f7fa;color:var(--muted);position:sticky;z-index:1;top:0;font-weight:600}
+tr:last-child td{border:0}tbody tr:hover td{background:#f5f9fc}
+tr.pick td{cursor:pointer}tr.pick[aria-selected=true] td{background:var(--selected)}
+tr.pick[aria-selected=true] td:first-child{box-shadow:inset 3px 0 0 var(--blue);font-weight:650}
+td small{display:block;margin-top:2px;font-size:12px}#signals td,#signals th{padding:8px 9px}
+.request{color:var(--blue);font-weight:600}.ok{color:var(--green);font-weight:600}.failure{color:#a63e1b;font-weight:600}
+#detail{min-width:0;max-height:clamp(365px,55vh,780px);overflow:auto;padding:2px 9px 8px 0}
+#detail h2{margin:0 0 12px;font-size:18px}#detail p{font-size:14px;margin:5px 0}
+.props{display:grid;grid-template-columns:max-content minmax(0,1fr);row-gap:7px;column-gap:14px;margin:12px 0 16px;font-size:14px;align-items:baseline}
+.props dt{color:var(--muted)}.props dd{overflow-wrap:anywhere}
+.jump{color:var(--blue);font-weight:600;padding:2px 4px;text-decoration:underline;text-underline-offset:3px}
+#hint{margin:14px 0;color:var(--muted);font-size:13px}
+#filter{flex:1 1 180px;max-width:640px;font:13px/1.6 ui-monospace,Consolas,monospace;background:#f5f8fb}
+#media-table td,#reports td{padding:12px}#media-detail{max-width:850px}
+.disclaimer{margin-top:22px;font-size:13px;color:var(--muted);line-height:1.8;max-width:90em}
+.subline{display:block;font-size:13px;font-weight:400;color:var(--muted);margin-top:4px}#paths p{margin:8px 0}
+#paths h2:not(:first-child){margin-top:28px}#paths .scroll,#media .scroll{margin:12px 0}
+audio{display:block;width:min(100%,400px);height:39px;margin:8px 0}
+footer{margin-top:24px;padding-top:15px;border-top:1px solid var(--rule);color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+[hidden]{display:none!important}#mobile{display:none}
+@media(max-width:1220px){#layout{grid-template-columns:216px minmax(0,1fr)}main{padding:24px}nav{padding:12px 6px}nav a{font-size:13px;gap:6px}.split{grid-template-columns:minmax(0,1.5fr) minmax(268px,1fr);gap:15px}#stats{gap:16px 28px}}
+@media(max-width:1000px){#layout{display:block}nav{display:none}#mobile{display:block;margin-bottom:18px;width:100%}#detail{max-height:none;overflow:visible}.split{grid-template-columns:100%;gap:20px}#signals{max-height:385px}header{padding:14px 20px}.runtime{display:none}#tabs{gap:18px}}
+@media(max-width:560px){main{padding:15px}header strong{font-size:16px}header a{font-size:13px}.row{gap:8px}#stats{gap:10px 24px}#stats dd{font-size:20px}#tabs button{font-size:14px}#tabs{gap:16px}#search,#toolbar select{width:100%;max-width:100%}.props{column-gap:9px}.scroll{font-size:13px}#filter{min-width:100%}}
+</style>
+</head>
+<body>
+<header><strong>BUPT-SipPhone　抓包复核</strong><span class="mono runtime" id="runtime"></span><a id="raw" download>下载当前抓包 ↓</a></header>
+<div id="layout"><nav aria-label="实验场景" id="nav"></nav>
+<main>
+<select id="mobile" aria-label="选择实验场景"></select>
+<h1 id="title"></h1>
+<p id="lead"></p><dl id="stats"></dl>
+<div id="tabs" role="group" aria-label="分析视角"><button data-tab="sip">信令与 SDP</button><button data-tab="media">媒体与 RTCP</button><button data-tab="paths">路径与事件</button></div>
+<section id="sip">
+<div class="row" id="toolbar">
+<select id="dialog" aria-label="选择对话"></select>
+<input id="search" type="search" placeholder="帧号、方法、状态或地址" aria-label="筛选 SIP 消息">
+<button id="reset" class="button">重置</button>
+<small id="count" role="status"></small>
+</div>
+<div class="split"><div id="signals" class="scroll" tabindex="0"></div><aside id="detail" aria-label="SIP 报文详情"></aside></div>
+<p id="hint">选择消息查看同一跳的请求与响应。时间相对本文件第一帧。SIP 事务耗时含对端处理，不等同于媒体 RTT。</p>
+</section>
+<section id="media" hidden></section>
+<section id="paths" hidden></section>
+<div class="row" id="filters"><label for="filter">Wireshark 过滤器</label><input id="filter" readonly><button id="copy" class="button">复制</button><span id="notice" class="muted" role="status"></span></div>
+<footer id="footer"></footer>
+</main></div>
+<script type="application/json" id="data">__VERIFIED_LAB_DATA__</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const data=JSON.parse($('data').textContent), cases=Object.values(data.captures);
+const pad=n=>String(n).padStart(2,'0'), hex=n=>'0x'+n.toString(16).padStart(8,'0').toUpperCase();
+const mediaName=s=>s==='audio'?'音频':'视频';
+function el(tag,text,cls){
+  const x=document.createElement(tag);
+  if (text!==undefined) x.textContent=text;
+  if (cls) x.className=cls;
+  return x;
+}
+function props(rows){
+  const dl=el('dl',undefined,'props');
+  for (const [k,v] of rows) {
+    const dd=el('dd');
+    dd.append(v instanceof Node ? v : (v===undefined || v===null || v===''?'—':String(v)));
+    dl.append(el('dt',k),dd);
+  }
+  return dl;
+}
+function cell(label,comment,cls){
+  const wrap=el('div');
+  wrap.append(el('span',label,cls));
+  if(comment) wrap.append(el('small',comment));
+  return wrap;
+}
+function tabulate(headings,rows,select){
+  const t=el('table'), b=t.createTBody(), head=t.createTHead().insertRow();
+  for(const name of headings) head.append(el('th',name));
+  rows.forEach((values,i)=>{
+    const tr=b.insertRow();
+    for(const v of values) tr.insertCell().append(v instanceof Node?v:String(v));
+    if(!select) return;
+    tr.className='pick';
+    tr.tabIndex=0;
+    tr.onclick=()=>select(i,tr);
+    tr.onkeydown=e=>{
+      if(['Enter',' '].includes(e.key)){e.preventDefault();tr.click()}
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+        const next=b.rows[i+(e.key==='ArrowDown'?1:-1)];
+        if(next){e.preventDefault();next.focus();next.click()}
+      }
+    };
+  });
+  return t;
+}
+function mark(tr){
+  for (const r of tr.parentElement.rows) r.setAttribute('aria-selected',String(r===tr));
+}
+function displayTable(parent,heads,rows){
+  const scroll=el('div',undefined,'scroll');
+  scroll.append(tabulate(heads,rows));
+  parent.append(scroll);
+}
+function filter(s){$('filter').value=s;$('notice').textContent=''}
+$('copy').onclick=async()=>{
+  try {await navigator.clipboard.writeText($('filter').value);$('notice').textContent='已复制'}
+  catch { $('filter').select(); $('notice').textContent=document.execCommand('copy')?'已复制':'请选择并复制' }
+};
+let current=0, item, selected, tab='sip', focusedStream=0;
+function showPage(){
+  current=Math.min(cases.length,Math.max(1,parseInt(location.hash.slice(1),10)||1))-1;
+  item=cases[current];selected=null;focusedStream=0;
+  $('title').textContent=pad(current+1)+'　'+data.guide[current][0];
+  $('lead').textContent=data.guide[current][1];
+  document.title=data.guide[current][0]+'　BUPT-SipPhone';
+  $('raw').href=data.base+'/'+item.filename;
+  $('mobile').value=String(current);
+  $('nav').querySelectorAll('a').forEach((a,i)=>a.setAttribute('aria-current',String(i===current)));
+  const stats=$('stats');stats.replaceChildren();
+  for(const [label,value] of [['接口 '+Object.keys(item.interfaces).join(', ')+' 帧数',item.frames],['SIP 消息',item.sip.length],['裸 RTP 包',item.rtpPackets],['RTCP 数据报',item.rtcpDatagrams],['ChannelData',item.channelData]]){
+    const group=el('div');group.append(el('dt',label),el('dd',value.toLocaleString('zh-CN')));stats.append(group);
+  }
+  const ids=[...new Set(item.sip.map(m=>m.callId))];
+  $('dialog').replaceChildren(new Option('全部 Call-ID（'+ids.length+'）',''));
+  for(const id of ids){
+    const msgs=item.sip.filter(m=>m.callId===id);
+    $('dialog').add(new Option(msgs[0].method+'  '+id.slice(0,12)+'…（'+msgs.length+'）',id));
+  }
+  $('footer').replaceChildren(el('p',item.filename+'　SHA-256  '+item.sha256),
+    el('p','捕获过滤器　'+item.captureFilter),el('p',data.tshark+'　源代码提交 '+data.commit));
+  $('search').value='';
+  changeTab('sip');
+  window.scrollTo(0,0);
+}
+function changeTab(id){
+  tab=id;
+  document.querySelectorAll('#tabs button').forEach(b=>{
+    const active=b.dataset.tab===id;
+    b.setAttribute('aria-pressed',String(active));
+    $(b.dataset.tab).hidden=!active;
+  });
+  if(id==='sip') showSip();
+  if(id==='media') showMedia();
+  if(id==='paths') showPaths();
+}
+function showSip(jump){
+  const q=$('search').value.trim().toLowerCase(), id=$('dialog').value;
+  const records=item.sip.filter(r=>(!id||r.callId===id)&&(!q||
+    ('#'+r.frame+' '+r.method+' '+(r.status||'')+' '+r.src+' '+r.dst+' '+r.cseq+' '+r.callId).toLowerCase().includes(q)));
+  $('count').textContent=records.length+' / '+item.sip.length+' 条';
+  $('detail').replaceChildren();
+  if(!records.length){
+    $('signals').replaceChildren(el('p','没有符合条件的消息。请调整关键词或重置。','muted'));
+    filter('sip');return;
+  }
+  const table=tabulate(['帧号','时间 / s','消息与 CSeq','路径'],records.map(r=>[
+    '#'+r.frame,(r.us/1e6).toFixed(4),
+    cell((r.status?r.status+' ':'')+r.method,r.cseq+(r.sdp?'　SDP':'')+(r.repeatOf?'　重传':''),
+      !r.status?'request':r.status<200?'':r.status<300?'ok':'failure'),
+    cell(r.src,'→ '+r.dst)]),(i,tr)=>{mark(tr);showDetail(records[i])});
+  $('signals').replaceChildren(table);
+  let index=records.indexOf(jump||selected);
+  if(index<0) index=0;
+  const row=table.tBodies[0].rows[index];
+  row.click();
+  $('signals').scrollTop=Math.max(0,row.offsetTop-table.offsetTop-$('signals').clientHeight/3);
+}
+function go(target){
+  const button=el('button','#'+target.frame+' '+(target.status||target.method),'jump');
+  button.onclick=()=>{$('search').value='';showSip(target)};
+  return button;
+}
+function showDetail(m){
+  selected=m;
+  const box=$('detail');
+  box.replaceChildren(el('h2','#'+m.frame+'　'+(m.status?m.status+' ':'')+m.method+' / '+m.transport));
+  const related=item.sip.filter(x=>x.callId===m.callId && x.cseq===m.cseq && x.method===m.method &&
+      x.branch===m.branch && (m.status?x.frame===m.requestFrame:x.requestFrame===(m.repeatOf||m.frame)));
+  const transaction=el('span');
+  for (const peer of related) transaction.append(go(peer));
+  if (!related.length) transaction.textContent=m.method==='ACK'?'ACK 无独立应答':'—';
+  const fields=[['方向',m.src+' → '+m.dst],['CSeq',m.cseq+' '+m.method],[m.status?'请求帧':'应答帧',transaction]];
+  if (m.elapsedMs!==undefined) fields.push(['同跳历时',m.elapsedMs+' ms']);
+  fields.push(['Call-ID',el('code',m.callId)],['Via 分支',el('code',m.branch)],['From 标签',m.fromTag],['To 标签',m.toTag]);
+  if(m.method==='REGISTER'){
+    fields.push(['Via sent-by',m.sentBy],['received',m.received],['rport',m.rport],['有效期',m.expires===''?'—':m.expires+' s']);
+    if(m.authorization||m.challenge) fields.push(['鉴权头',m.authorization?'已携带 Authorization':'WWW-Authenticate 质询']);
+  }
+  if(m.contact) fields.push(['Contact',el('code',m.contact)]);
+  box.append(props(fields));
+  for (const d of m.sdp||[]){
+    box.append(el('h3',mediaName(d.kind)+'　'+(d.port?d.direction:'端口 0，拒绝该媒体')));
+    const info=[['默认端点',d.address+':'+d.port],['会话版本',d.version],
+                ['格式列表',d.pt.join(' ')],['映射',Object.entries(d.rtpmap).map(([pt,v])=>pt+' '+v).join('，')]];
+    if(d.ssrc.length) info.push(['SSRC',d.ssrc.map(hex).join(', ')]);
+    for(const pair of d.candidates) info.push([pair.component===1?'RTP 候选':'RTCP 候选',pair.type+' '+pair.endpoint]);
+    box.append(props(info));
+  }
+  const focus=el('button','仅看此 Call-ID','button');
+  focus.onclick=()=>{$('dialog').value=m.callId;$('search').value='';showSip(m)};
+  box.append(focus);
+  box.scrollTop=0;
+  filter('frame.number == '+m.frame+related.map(r=>' || frame.number == '+r.frame).join(''));
+}
+function showMedia(){
+  const section=$('media');
+  section.replaceChildren(el('h2','按发送方向和 SSRC 分流'));
+  const streams=item.streams;
+  if(!streams.length) {
+    section.append(el('p', item.channelData?'本接口只看到封装的媒体。选取 12 的外侧接口可查中继之间的裸 RTP。':'本文件仅用于复核注册事务，没有音视频媒体。','muted'));
+    filter(item.firstChannel?'frame.number == '+item.firstChannel:'sip');
+    return;
+  }
+  const table=tabulate(['发送方','SSRC','载荷类型与包数','RTP 包','缺口','重复 / 乱序','抖动末值 / ms'],streams.map(s=>[
+    cell((s.user||'IVR')+'　'+mediaName(s.kind),s.src),el('code',hex(s.ssrc)),
+    Object.entries(s.byPt).map(([pt,n])=>pt+' '+s.codecs[pt]+' × '+n).join('，'),
+    s.packets,cell(s.internalGaps,'',s.internalGaps?'failure':''),
+    s.duplicates+' / '+s.reordered,s.finalJitterMs??'—'
+  ]),(i,tr)=>{mark(tr);focusedStream=i;showStream(streams[i])});
+  const pane=el('div',undefined,'scroll');pane.id='media-table';pane.append(table);
+  const detail=el('div');detail.id='media-detail';section.append(pane,detail);
+  table.tBodies[0].rows[focusedStream].click();
+}
+function showStream(s){
+  const detail=$('media-detail'),fp=s.firstPacket;
+  detail.replaceChildren(el('h3',(s.user||'IVR')+' 发出的'+mediaName(s.kind)+'流'));
+  const links=el('span');
+  for(const [offer,answer] of s.offersAnswers) {
+    for(const frame of [offer,answer]){
+      const msg=item.sip.find(m=>m.frame===frame && m.callId===s.callId && m.sdp);
+      if(!msg)continue;
+      const b=el('button','#'+frame,'jump');
+      b.onclick=()=>{$('dialog').value=s.callId;$('search').value='';selected=msg;changeTab('sip')};
+      links.append(b);
+    }
+    links.append('　');
+  }
+  detail.append(props([
+    ['方向',s.src+' → '+s.dst],['Call-ID',el('code',s.callId)],['SDP 报文',links],
+    ['首包头部','#'+fp.frame+'　PT '+fp.pt+'　序号 '+fp.seq+'　时间戳 '+fp.timestamp+'　M='+Number(fp.marker)],
+    ['首末帧','#'+s.first+' 至 #'+s.last+'（'+(s.durationMs/1000).toFixed(3)+' s）'],
+    ['有效载荷',s.payloadBytes.toLocaleString('zh-CN')+' 字节'],
+    ['抖动峰值',s.peakJitterMs==null?'无样本':s.peakJitterMs+' ms，见 #'+s.peakFrame+'。共 '+s.jitterSamples+' 个时差样本']
+  ]));
+  for(const gap of s.gapIntervals) detail.append(el('p','#'+gap.after+' 与 #'+gap.before+' 之间缺少序号 '+gap.fromSeq+' 至 '+gap.toSeq+'。','failure'));
+  if(s.events.length){
+    detail.append(el('h3','RFC 4733 电话事件'));
+    displayTable(detail,['按键','帧号','时间戳','时长 / ticks','结束包数'],
+      s.events.map(e=>[e.digit,'#'+e.first+' 至 #'+e.last,e.timestamp,e.duration,e.endPackets]));
+  }
+  const reports=item.rtcp.flatMap(block=>(block.reports||[]).filter(r=>r.ssrc===s.ssrc).map(r=>[block,r]));
+  detail.append(el('h3','引用此 SSRC 的 RTCP 接收报告'));
+  if(reports.length){
+    displayTable(detail,['帧号','类型','报告者 SSRC','累计丢包','区间丢包比例','抖动 / ticks'],reports.map(([b,r])=>[
+      '#'+b.frame,b.type===200?'SR':'RR',hex(b.ssrc),r.cumulativeLost,r.fraction256+'/256',r.jitterTicks]));
+  }else detail.append(el('p','当前文件未观察到针对该 SSRC 的接收报告块。','muted'));
+  detail.append(el('p','缺口是扩展序号区间内未观察到的序号。单点记录无法判定成因。表中抖动来自本接口的到达时刻和 RTP 时钟，接收报告中的抖动由对端计算。','disclaimer'));
+  filter('rtp.ssrc == '+hex(s.ssrc));
+}
+function showPaths(){
+  const p=$('paths');
+  p.replaceChildren();
+  filter('sip || rtp || rtcp || stun');
+  if(current===12||current===13) {
+    const a=data.linkComparison.application;
+    p.append(el('h2','双接口核对单向中断'),
+       el('p','路由器阻断 3002 发往 3001 的媒体约 '+(a.durationMs/1000).toFixed(3)+' s。按完整 RTP 数据报的 SHA-256 配对，两个方向分别取发送侧和接收侧，比较的是去重后的数据报。'));
+    displayTable(p,['方向','媒体','发送侧','接收侧','未匹配','缺失范围（发送侧帧号）'],
+      data.linkComparison.streams.map(s=>[s.user==='3002'?'3002 → 3001':'3001 → 3002',mediaName(s.kind),s.sent,s.received,
+        cell(s.unmatched,'',s.unmatched?'failure':''),s.firstAbsent?'#'+s.firstAbsent.senderFrame+' 至 #'+s.lastAbsent.senderFrame:'—']));
+    p.append(el('p','客户端读数为音频累计丢 '+a.audioLost+' 包、视频累计丢 '+a.videoLost+' 包。'+
+        (a.indicatorShown?'中断提示已出现。':'未观察到中断提示。')+'放行后本轮又观察到 '+a.decodedAfter+' 帧解码输出。'));
+    const r=data.linkComparison.streams.find(s=>s.user==='3002'&&s.kind==='audio');
+    filter('rtp.ssrc == '+hex(r.ssrc));
+  }
+  if(current===10||current===11){
+    const n=data.natCorrelation;
+    p.append(el('h2','注册请求经过地址转换'),props([
+      ['11 内侧 #'+n.inside,n.before],['12 外侧 #'+n.outside,n.after],['Call-ID',el('code',n.callId)],
+      ['CSeq',n.cseq+' REGISTER'],['外侧返回','#'+n.challenge+' 的 received 和 rport 指向 '+n.after],
+      ['外侧重发','#'+n.retry+' 携带更新后的 Contact']]));
+    filter(current===10?'frame.number == '+n.inside:
+      'frame.number == '+n.outside+' || frame.number == '+n.challenge+' || frame.number == '+n.retry);
+  }
+  if(item.selected){
+    p.append(el('h2','客户端报告的 ICE 选定路径'));
+    for(const c of item.selected) p.append(props([[c.user+' 音频',c.audio],[c.user+' 视频',c.video]]));
+    p.append(el('p','以上端点已与接口上的实际 RTP 源和目的地址比对。TURN 分配成功仅代表获得了中继地址。','muted'));
+  }
+  if(item.stun.length){
+    p.append(el('h2','STUN 与 TURN 消息'));
+    if(item.channelData) p.append(el('p','共 '+item.channelData+' 个 ChannelData 包，第一条见 #'+item.firstChannel+'。'));
+    const lines=item.stun.map(m=>[
+      '#'+m.frame,cell((m.legacy?'旧式 ':'')+m.method,m.kind+(m.code?' '+m.code:'')),
+      cell(m.src,'→ '+m.dst),m.relayed||m.peer||m.xorMapped||m.mapped||(m.useCandidate?'USE-CANDIDATE':'—'),el('code',m.transaction)]);
+    displayTable(p,['帧号','类型','方向','相关地址或提名','事务标识'],lines);
+    p.lastChild.style.maxHeight='360px';
+    if(current<10)filter('stun || turnchannel');
+  }
+  if(item.registration){
+    p.append(el('h2','已匹配的 REGISTER 事务'));
+    displayTable(p,['初次请求','401 质询','鉴权请求','200 应答','请求有效期'],
+      item.registration.map(r=>['#'+r.initial,'#'+r.challenge,'#'+r.retry,'#'+r.ok,r.expires+' s']));
+    p.append(el('p','同一注册 Call-ID 的后续请求也可能沿用先前的质询。按 SIP 分支、CSeq 与地址反向匹配应答。','muted'));
+  }
+  if(item.dialogs){
+    p.append(el('h2','成功的 INVITE 事务与对话结束'));
+    displayTable(p,['INVITE','200 / INVITE','ACK','BYE','200 / BYE'],
+      item.dialogs.map(d=>[d.invite,d.ok,d.ack,d.bye,d.byeOk].map(n=>'#'+n)));
+    p.append(el('p','同一对话的重邀请共享最终拆线事务。经过代理时，每跳单独显示。','muted'));
+  }
+  if(item.echo.matched){
+    const e=item.echo;
+    p.append(el('h2','回声载荷'),el('p','第一组输入 #'+e.inbound+' 与返回 #'+e.returned+' 含有相同的 '+e.payloadBytes+
+          ' 字节非恒定 G.711 载荷。共配对 '+e.matched+' 次，周期音重复，无法据此精确推算往返延迟。'));
+    filter('frame.number == '+e.inbound+' || frame.number == '+e.returned);
+  }
+  if(current===2||current===6){
+    p.append(el('h2','回放本轮测试录音'));
+    const keys=current===2?[['recording','双方通话'],['muted_at_receiver','3001 静音后在 3002 录制']]:[['exit_while_recording','通话中退出']];
+    for (const [key,title] of keys) {
+      const r=data.recordings[key], audio=el('audio');
+      audio.controls=true;audio.preload='none';audio.src=data.base+'/'+r.filename;
+      p.append(el('h3',title),el('p',r.rate+' Hz 单声道。440 Hz 和 660 Hz 的投影幅值分别为 '+r['440']+' 和 '+r['660']+'。'),audio);
+    }
+    p.append(el('p','录音为真实媒体桥中的校准音。请降低耳机音量后播放。','muted'));
+  }
+  p.append(el('p','可用 Wireshark 打开右上角的原始 pcapng 文件。临时 SIP 端口如未识别，先指定“解码为 SIP”。','disclaimer'));
+}
+data.guide.forEach(([name],i)=>{
+  if([0,3,5,9].includes(i))$('nav').append(el('strong',({0:'建立会话',3:'候选与中继',5:'业务与异常',9:'跨网络验证'})[i]));
+  const a=el('a');a.href='#'+pad(i+1);a.append(el('span',pad(i+1),'mono'),name);
+  $('nav').append(a);
+  $('mobile').add(new Option(pad(i+1)+'　'+name,String(i)));
+});
+$('runtime').textContent=data.system+' / dumpcap　'+data.commit.slice(0,7)+'　运行 '+data.runId;
+$('mobile').onchange=()=>{location.hash=pad(Number($('mobile').value)+1)};
+$('dialog').onchange=()=>showSip();
+$('search').oninput=()=>showSip();
+$('reset').onclick=()=>{$('dialog').value='';$('search').value='';selected=null;showSip()};
+document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>changeTab(b.dataset.tab));
+window.addEventListener('hashchange',showPage);
+showPage();
+</script>
+</body>
+</html>

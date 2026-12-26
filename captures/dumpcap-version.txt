@@ -1,0 +1,13 @@
+Dumpcap (Wireshark) 4.2.2 (Git v4.2.2 packaged as 4.2.2-1.1build3).
+
+Copyright 1998-2024 Gerald Combs <gerald@wireshark.org> and contributors.
+Licensed under the terms of the GNU General Public License (version 2 or later).
+This is free software; see the file named COPYING in the distribution. There is
+NO WARRANTY; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+
+Compiled (64-bit) using GCC 13.2.0, with GLib 2.80.0, with libpcap, with POSIX
+capabilities (Linux), with libnl 3, with binary plugins.
+
+Running on Linux 7.0.0-1020-azure, with AMD EPYC 7763 64-Core Processor (with
+SSE4.2), with 7932 MB of physical memory, with GLib 2.80.0, with libpcap 1.10.4
+(with TPACKET_V3), with LC_TYPE=C, binary plugins supported.

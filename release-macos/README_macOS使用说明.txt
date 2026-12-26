@@ -1,34 +1,33 @@
-============================================================
-BUPT-SipPhone · 北邮音视频 SIP 通信系统 (macOS ARM64 便携版)
-============================================================
+BUPT-SipPhone · Apple Silicon 便携版
 
-适用平台：Apple Silicon Mac (M1 / M2 / M3 / M4, macOS arm64)
-依赖说明：本应用包 (BUPT-SipPhone.app) 已完整内置 Qt 6、OpenH264、
-         libvpx、SDL2/SDL3、Opus、OpenSSL 3 及 FFmpeg 运行库，无需安装
-         Homebrew 或任何第三方依赖即可直接运行。
+使用访达或 ditto -x -k BUPT-SipPhone-macos-arm64.zip . 解压至本目录，保留框架符号链接。
+打开 BUPT-SipPhone.app。无需安装 Qt、PJSIP 或 Homebrew。此包只适用于 Apple Silicon。
+代码采用本地临时签名，未获 Apple 公证。校验来源，按系统策略处理首次打开提示。
+若策略禁止打开，请用源码构建，不要关闭系统保护。实际运行系统为 macOS 27.0.1。
+应用部署目标为 macOS 13.0，旧系统尚需实机确认。实体设备演示须授权麦克风与摄像头。
+设置和记录保存在 ~/.bupt_sipphone。记住密码会在本机明文保存，仅建议使用测试凭据。
 
-1. 首次启动（macOS Gatekeeper 未公证应用放行）
-   本应用使用本地 Ad-Hoc 签名，若从压缩包解压后双击提示“无法打开”
-   或“已损坏”，请在终端中执行以下一条命令移除隔离属性后即可正常打开：
+单机演示（回到源码根目录，需 Python 3，ICE 另需 coturn）
+  ./demo/start_dual_demo.command --virtual --no-turn
+  ./demo/stop_demo.command
+两端使用测试画面和空声卡，无真人声音。从 3001 拨 3002，另一窗口接听。
+要看候选对，停止后用 ./demo/start_dual_demo.command --virtual --ice 重开。
+移除 --virtual 可让 3001 使用真实设备，接入耳机拨 12345 检查回声。
+同机两端不要共用个人数据目录和同一监听端口。跨设备步骤见根目录 README.md。
 
-     xattr -cr BUPT-SipPhone.app
-     open BUPT-SipPhone.app
+离线核验
+  shasum -a 256 BUPT-SipPhone-macos-arm64.zip
+  codesign --verify --deep --strict BUPT-SipPhone.app
+  BUPT-SipPhone.app/Contents/MacOS/BUPT-SipPhone --self-test --null-audio --local-ip 127.0.0.1
 
-2. 权限授权
-   首次通话时 macOS 将请求摄像头、麦克风及本地网络访问权限，请选择“允许”。
-   若当前设备无摄像头或需快速演示，可在“设置 -> 账号与媒体”中选用内置
-   BUPT Studio Cam 虚拟测试视频源。
+应用源码    c592413f5287fba4c4ad2ac1390e88638faa6fa5
+ZIP SHA-256
+0c5d9104deddd2ce9a48ab0d7ee38846ec7c6f8ee131b423119daea2e5812e8d
+程序 SHA-256
+35b16306f226f329616b202f364db9726433d05fd5c1f9bb57cb79da8291460f
 
-3. 命令行启动与双端演示示例
-   # 引擎自检（验证 PJSIP 2.18 编解码器与视频设备）
-   ./BUPT-SipPhone.app/Contents/MacOS/BUPT-SipPhone --self-test --null-audio
-
-   # 本地 SIP 呼叫中心模式（需先在仓库根目录运行 ./server/start_testbed.sh）
-   ./BUPT-SipPhone.app/Contents/MacOS/BUPT-SipPhone \
-     --profile alice --user 3001 --password bupt3001 --server 127.0.0.1 --port 5062
-
-   # 无代理 P2P 直连模式
-   ./BUPT-SipPhone.app/Contents/MacOS/BUPT-SipPhone --p2p --port 5062
-
-   # 北邮校内 Freeiris2 平台模式
-   打开应用后在顶部快捷预设或“设置”页一键切换至 10.105.240.15:5060。
+mach-o.json 列出 10 个 arm64 对象的最低系统版本及哈希。使用 Qt 6.8.3、PJSIP 2.18、
+Opus 1.5.2、OpenH264 2.6.0、libvpx 1.15.2。包内 Resources/Notices 有依赖说明。
+e2e_run_report.json 记录 9 个 offscreen 回归场景，ice_repeated.json 为 10 轮独立 ICE 摘要。
+cocoa_direct.json 记录 Cocoa 插件下两个进程经本机非回环地址直连。本机地址已替换为编号。
+测试使用虚拟音视频源。没有由此证明不同物理设备或校园网可达。

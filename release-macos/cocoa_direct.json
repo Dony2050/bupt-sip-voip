@@ -1,0 +1,131 @@
+{
+  "startedUtc": "2026-12-26T17:58:22.642882+00:00",
+  "system": "Darwin",
+  "platform": "arm64",
+  "qtPlatform": "cocoa",
+  "binarySha256": "35b16306f226f329616b202f364db9726433d05fd5c1f9bb57cb79da8291460f",
+  "commit": "c592413f5287fba4c4ad2ac1390e88638faa6fa5",
+  "runId": "",
+  "capture": "none",
+  "input": "PCM16 mono 16000 Hz, 3001=440 Hz, 3002/3003=660 Hz. Studio Cam and color bars.",
+  "scenarios": {
+    "direct": {
+      "events": [
+        {
+          "event": "ready",
+          "user": "3001",
+          "endpoint": "sip:3001@[本机接口1]:49816",
+          "source": "Studio Cam"
+        },
+        {
+          "event": "ready",
+          "user": "3002",
+          "endpoint": "sip:3002@[本机接口1]:55692",
+          "source": "彩条测试源"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "F9AD928C-C7E3-4CE0-B0CB-F007FE2CF103",
+          "txAudioPT": 96,
+          "txVideoPT": 102,
+          "audioSSRC": 647050584,
+          "videoSSRC": 121976880,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 60,
+          "audioRx": 61,
+          "videoCodec": "VP8",
+          "videoTx": 36,
+          "videoRx": 18,
+          "remoteFrames": 12,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 [本机接口1]:20232 · 未使用 ICE",
+          "iceVideo": "RTP 来源 [本机接口1]:20234 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "F9AD928C-C7E3-4CE0-B0CB-F007FE2CF103",
+          "txAudioPT": 96,
+          "txVideoPT": 102,
+          "audioSSRC": 1869282592,
+          "videoSSRC": 1494251781,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 86,
+          "audioRx": 85,
+          "videoCodec": "VP8",
+          "videoTx": 27,
+          "videoRx": 48,
+          "remoteFrames": 12,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 [本机接口1]:20520 · 未使用 ICE",
+          "iceVideo": "RTP 来源 [本机接口1]:20522 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "preferred_codecs",
+          "audio": "opus",
+          "video": "VP8"
+        },
+        {
+          "event": "disconnected"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "3910F926-1767-46A7-9F39-00A1EEA82615",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 458866336,
+          "videoSSRC": 0,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 42,
+          "audioRx": 41,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 [本机接口1]:20236 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "3910F926-1767-46A7-9F39-00A1EEA82615",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 1153604377,
+          "videoSSRC": 0,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 66,
+          "audioRx": 67,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 [本机接口1]:20524 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "direct_message_and_redial",
+          "contact": "sip:3001@[本机接口1]:49816"
+        },
+        {
+          "event": "disconnected"
+        }
+      ],
+      "passed": true
+    }
+  },
+  "finishedUtc": "2026-12-26T17:58:33.804871+00:00",
+  "redactions": "已将本机非回环 IPv4 地址一致替换为 [本机接口N]。两个 SIP 进程运行在同一台 Mac 上。"
+}

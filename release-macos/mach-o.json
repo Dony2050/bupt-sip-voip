@@ -1,0 +1,52 @@
+{
+  "MacOS/BUPT-SipPhone": {
+    "arch": "arm64",
+    "minos": "13.0",
+    "sha256": "35b16306f226f329616b202f364db9726433d05fd5c1f9bb57cb79da8291460f"
+  },
+  "Frameworks/QtGui.framework/Versions/A/QtGui": {
+    "arch": "arm64",
+    "minos": "12.0",
+    "sha256": "b704803d5ab77430eda0ec6cdc1a8fac2d45e5845b8838907ceb0b0add2db531"
+  },
+  "Frameworks/QtDBus.framework/Versions/A/QtDBus": {
+    "arch": "arm64",
+    "minos": "12.0",
+    "sha256": "7bf26381444c01eced5e5ffbea8c6618f358c8856686553a7379f1abd00446bd"
+  },
+  "Frameworks/QtCore.framework/Versions/A/QtCore": {
+    "arch": "arm64",
+    "minos": "12.0",
+    "sha256": "eaa770109a8963c9b2d7d73559b78911156ccbeacaf357e7f76c72ee975e2e13"
+  },
+  "Frameworks/QtWidgets.framework/Versions/A/QtWidgets": {
+    "arch": "arm64",
+    "minos": "12.0",
+    "sha256": "ed9ae414b25791bdfea19199fd1d7df6f799e4f39eb5b8fd876eaca5a3d2ee01"
+  },
+  "Frameworks/QtNetwork.framework/Versions/A/QtNetwork": {
+    "arch": "arm64",
+    "minos": "12.0",
+    "sha256": "c2211416a91a27138aebe20a4a82d1af8f203969bc802e7b3a55f859129cde6e"
+  },
+  "PlugIns/platforms/libqoffscreen.dylib": {
+    "arch": "arm64",
+    "minos": "12.0",
+    "sha256": "7d385cfdbee2cc61d4fb08cb42325ba9fa644bf888ec2ce68abae11f2ae54dc0"
+  },
+  "PlugIns/platforms/libqcocoa.dylib": {
+    "arch": "arm64",
+    "minos": "12.0",
+    "sha256": "71e3e02087d8f83d9b025fad6a46f9a33d7f925fb89ed4f037007fd4410f6dbc"
+  },
+  "PlugIns/styles/libqmacstyle.dylib": {
+    "arch": "arm64",
+    "minos": "12.0",
+    "sha256": "60eccd0d78fb7ca7f40a01f4b45e04a162aa1706c643600d07faf929362aa786"
+  },
+  "PlugIns/imageformats/libqjpeg.dylib": {
+    "arch": "arm64",
+    "minos": "12.0",
+    "sha256": "a2824eb3ca0d32125da47db7b44beab392e4f44749990e36d124f808be8e17cb"
+  }
+}
