@@ -9,7 +9,7 @@ from zipfile import ZipFile
 import report_facts
 from package_submission import allowed
 from verify_delivery import (BASIC, REPORT, ROOT, STAMPS, WIN_ZIP, WINDOWS_DIR, check_run, check_stamps,
-                             check_windows_files, load)
+                             check_windows_files, check_long_call, load)
 
 
 class SnapshotTests(unittest.TestCase):
@@ -150,6 +150,37 @@ class SnapshotTests(unittest.TestCase):
         tables["1-1"][1][0] += "?"
         with self.assertRaisesRegex(ValueError, "Word table 1-1"):
             report_facts.compare_word(md, tables, word, refs)
+
+    def test_long_call_requires_continuous_decode_and_same_dialog(self):
+        base = ROOT / "release-macos/long-call"
+        sip, turn = [(base / name).read_text(encoding="utf-8") for name in ("server.txt", "coturn.txt")]
+        for key in ("remoteFrames", "callId", "iceVideo", "noIncomingMedia"):
+            with self.subTest(field=key):
+                trial = load(base / "result.json")
+                a, b = trial["samples"][3:5]
+                b["3001"][key] = {"remoteFrames": a["3001"]["remoteFrames"], "callId": "different",
+                                  "iceVideo": b["3001"]["iceAudio"], "noIncomingMedia": True}[key]
+                with self.assertRaises((RuntimeError, ValueError)):
+                    check_long_call(trial, sip, turn, self.stamps["macos"])
+
+    def test_long_call_requires_registration_and_relay_logs(self):
+        base = ROOT / "release-macos/long-call"
+        sip, turn = [(base / name).read_text(encoding="utf-8") for name in ("server.txt", "coturn.txt")]
+        report = load(base / "result.json")
+        check_long_call(report, sip, turn, self.stamps["macos"])
+        for field in ("Registered user=3001", "OPTIONS keep-alive", " -> UPDATE sip:", "Local relay addr:",
+                      "allocation refreshed,", "lifetime=0", "CHANNEL_BIND processed, success"):
+            with self.subTest(field=field):
+                with self.assertRaises((RuntimeError, ValueError)):
+                    check_long_call(report, sip.replace(field, ""), turn.replace(field, ""), self.stamps["macos"])
+
+    def test_long_call_rejects_repeated_registration_lines(self):
+        base = ROOT / "release-macos/long-call"
+        sip, turn = [(base / name).read_text(encoding="utf-8") for name in ("server.txt", "coturn.txt")]
+        report = load(base / "result.json")
+        attempts = [line for line in sip.splitlines() if "Registered user=3001 " in line]
+        with self.assertRaisesRegex(ValueError, "binding renewal"):
+            check_long_call(report, sip.replace(attempts[1], attempts[0]), turn, self.stamps["macos"])
 
     def test_changed_source(self):
         path = "client/src/core/SipEngine.cpp"

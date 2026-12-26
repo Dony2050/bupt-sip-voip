@@ -127,6 +127,10 @@ jobs:
       - name: Build with the documented developer shell, run CTest and call from the newly deployed EXE
         run: |
           $ErrorActionPreference = 'Stop'
+          # Capture the literal Unicode directory before initializing the MSVC
+          # environment. A legacy code page can round-trip environment paths
+          # as question marks, which PowerShell can treat as wildcards.
+          $source = (Resolve-Path -LiteralPath $env:SOURCE_TREE).ProviderPath
           $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { 'C:\vcpkg' }
           & "$root\vcpkg.exe" install sdl2 openh264 libvpx opus --triplet x64-windows
           if ($LASTEXITCODE) { throw 'vcpkg installation failed' }
@@ -134,11 +138,17 @@ jobs:
           $vs = & $finder -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
           if (!$vs) { throw 'Missing MSVC x64 build tools' }
           & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
-          Set-Location $env:SOURCE_TREE
+          if ($env:SOURCE_TREE -cne $source) { Write-Host 'Developer shell changed SOURCE_TREE, using saved path' }
+          Set-Location -LiteralPath $source
           python -c "import ctypes,os; print('ACP:',ctypes.windll.kernel32.GetACP(),'Source:',os.getcwd())"
           .\client\scripts\build_windows.ps1 -QtPrefix $env:QT_ROOT_DIR -VcpkgPrefix "$root\installed\x64-windows" -Generator Ninja
           if ($LASTEXITCODE) { throw 'Source build failed' }
-          $exe = Join-Path $env:SOURCE_TREE 'client\dist\BUPT-SipPhone-win64\BUPT-SipPhone.exe'
-          Get-FileHash -LiteralPath $exe -Algorithm SHA256 | Format-List
-          python scripts/run_e2e_capture.py --binary $exe --isolated-path --qt-platform windows --no-capture --scenarios register,direct,proxy,ivr,lifecycle,tcp,upgrade --output-dir "$env:RUNNER_TEMP\新编译程序 验证"
+          Set-Location -LiteralPath $source
+          $exe = '.\client\dist\BUPT-SipPhone-win64\BUPT-SipPhone.exe'
+          $digest = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+          Write-Host "Built executable SHA-256 $digest"
+          $report = Join-Path $env:RUNNER_TEMP '新编译程序 验证'
+          python scripts/run_e2e_capture.py --binary $exe --isolated-path --qt-platform windows --no-capture --scenarios register,direct,proxy,ivr,lifecycle,tcp,upgrade --output-dir $report
           if ($LASTEXITCODE) { throw 'Freshly built client did not complete the 7 scenarios' }
+          $tested = Get-Content -Raw -Encoding utf8 -LiteralPath "$report\e2e_run_report.json" | ConvertFrom-Json
+          if ($tested.binarySha256 -ne $digest) { throw 'Different executable used for the calls' }

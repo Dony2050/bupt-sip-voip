@@ -15,7 +15,7 @@
 | 环境 | 启动方法 | 已验证的范围 |
 |---|---|---|
 | Windows x64 | 完整解压后运行 `release-windows/BUPT-SipPhone-win64/BUPT-SipPhone.exe`，不要只复制 exe | [构建与哈希](release-windows/BUILD_VERIFICATION.txt) · [windows 平台插件 7 场景](release-windows/e2e_run_report.json) |
-| macOS Apple Silicon | 用访达将 `release-macos/BUPT-SipPhone-macos-arm64.zip` 解到同目录，再打开 app | [使用说明](release-macos/README_macOS使用说明.txt) · [9 场景](release-macos/e2e_run_report.json) · [10 轮 ICE](release-macos/ice_repeated.json) · [同机 Cocoa 直连](release-macos/cocoa_direct.json) |
+| macOS Apple Silicon | 用访达将 `release-macos/BUPT-SipPhone-macos-arm64.zip` 解到同目录，再打开 app | [使用说明](release-macos/README_macOS使用说明.txt) · [9 场景](release-macos/e2e_run_report.json) · [10 轮 ICE](release-macos/ice_repeated.json) · [持续通话](docs/持续通话复验.md) · [同机 Cocoa 直连](release-macos/cocoa_direct.json) |
 | Ubuntu 24.04 | [隔离测试工作流](.github/workflows/verify-voip.yml) 从源码构建真实 Qt 客户端 | [9 个回环场景](captures/e2e_run_report.json) · [3 个独立网络拓扑](captures/network/network_report.json) · [TShark 分析](captures/analysis_summary.json) |
 
 macOS 的 app 为本地临时签名，未做公证。部署目标为 13.0，本次在 27.0.1 实测。Windows CI 使用 Windows Server 2025。自动化使用空声卡、合成测试音和虚拟摄像头。现场请单独检查实体设备、两台电脑之间的连通性以及课程当期校内服务器。

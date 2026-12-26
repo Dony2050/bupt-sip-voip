@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from datetime import datetime
 import hashlib
 from io import BytesIO
 import json
@@ -16,6 +17,7 @@ from zipfile import BadZipFile, ZipFile
 
 import media_timeline
 import report_facts
+from verify_long_call import USERS, check_series, registration_stats
 from analyze_pcaps import verify_wav
 from build_evidence import ROOT, load_verified, render
 from run_e2e_capture import BASIC, SCENARIOS
@@ -230,6 +232,48 @@ def check_macos_runs(root, build):
               len(set(seq)) == old["uniqueResponseCSeq"], "Changed pre-fix ICE measurements")
 
 
+def check_long_call(trial, sip, turn, build):
+    """Reconcile the separate endurance test. These inputs are not a capture."""
+    check(trial["passed"] is True and trial["capture"] == "none" and
+          trial["binarySha256"] == build["binarySha256"], "Wrong long-call build or outcome")
+    seconds = trial["durationTargetSeconds"]
+    check(seconds >= 630, "Trial did not span the original TURN lifetime")
+    rows = trial["samples"]
+    check_series(rows, seconds)
+    leases, replies = registration_stats(sip, seconds)
+    check(leases == trial["registrationSeconds"] and replies == trial["keepAlive2xx"],
+          "Registration or keep-alive totals differ from the long-call log")
+    for user in USERS:
+        times = [datetime.strptime(line[:23], "%Y-%m-%d %H:%M:%S.%f") for line in sip.splitlines()
+                 if "Registered user=" + user + " " in line]
+        intervals = [(b-a).total_seconds() for a, b in zip(times, times[1:])]
+        check(0 < min(intervals) and max(intervals) < 300 and sum(intervals) > 300,
+              f"Missing binding renewal before expiry for {user}")
+    # Count once per received request. The debug log also has the TX leg.
+    cid = rows[0]["3001"]["callId"]
+    dialog = [line for line in sip.splitlines() if " RX UDP " in line and line.endswith("Call-ID=" + cid)]
+    for method in ("INVITE", "ACK", "BYE"):
+        check(any(" -> " + method + " sip:" in line for line in dialog), "Missing long-call " + method)
+    check(sum(" -> UPDATE sip:" in line for line in dialog) == trial["updates"] == 1 and
+          any(" 200 OK | CSeq=" in line and " UPDATE | " in line for line in dialog), "Unexpected long-call UPDATE")
+    relays = set(re.findall(r"Local relay addr: (\S+:\d+)", turn))
+    # Each audio/video RTP and RTCP component at both ends obtained an
+    # allocation. A final lifetime of zero releases one and is not a renewal.
+    def sessions(event):
+        return re.findall(event + r".*? \(session (\d+)\)", turn)
+
+    allocations = set(sessions(r"allocation new, .*?lifetime=600"))
+    renewed = set(sessions(r"allocation refreshed, .*?lifetime=600"))
+    released = set(sessions(r"allocation refreshed, .*?lifetime=0"))
+    bindings = sessions("CHANNEL_BIND processed, success")
+    check(len(allocations) == len(relays) == 8 and renewed == released == allocations and
+          all(bindings.count(k) >= 2 for k in allocations), "Missing coturn renewal, release or channel binding")
+    for sample in rows:
+        for name in ("iceAudio", "iceVideo"):
+            pair = set(re.findall(r"relay (\S+:\d+)", sample["3001"][name]))
+            check(len(pair) == 2 and pair <= relays, "Nominated relay address missing from coturn log")
+
+
 def check_windows_files(items, read, build):
     expected = build["files"]
     check(len(items) == len(set(items)) and set(items) == set(expected),
@@ -355,9 +399,12 @@ def verify(root=ROOT, *, binaries=False, require_zip=False, recheck=False, candi
     check_recordings(root / "release-windows/recordings", win)
     check_windows_regression(root)
     check_macos_runs(root, stamps["macos"])
+    folder = root / "release-macos/long-call"
+    check_long_call(load(folder / "result.json"), (folder / "server.txt").read_text(encoding="utf-8"),
+                    (folder / "coturn.txt").read_text(encoding="utf-8"), stamps["macos"])
     print("PASS  两个桌面包的 6 段 WAV、音频控件与 Windows 中文路径对照")
     check_documents(root, data, timeline)
-    print("PASS  源码指纹、双端记录、ICE 重复试验、30 页报告及表格、22 页课件及静音图表")
+    print("PASS  源码指纹、双端记录、ICE 重复试验与持续通话、30 页报告及表格、22 页课件及静音图表")
     if binaries or require_zip:
         check_windows(root, stamps["windows"], require_zip)
         check_macos(root, stamps["macos"])
