@@ -1145,6 +1145,7 @@ class ProxyTransaction:
     created_at: float = field(default_factory=time.monotonic)
     final_status: Optional[int] = None
     cancelled: bool = False
+    cancel_sent: Optional[float] = None
     provisional: bool = False
     retry: Optional[asyncio.TimerHandle] = None
 
@@ -1312,7 +1313,8 @@ class BuptSipServer:
         self.tcp_server: Optional[asyncio.AbstractServer] = None
         self.tcp_connections: Dict[Tuple[str, int], SipTcpConnection] = {}
         self.bound_port: int = self.config.port
-        self._lan_ip: str = detect_lan_ip()
+        self._lan_ip: str = (detect_lan_ip() if self.config.host in ("", "0.0.0.0", "::")
+                             else self.config.host)
 
         # Server state tables
         self.registrations: Dict[str, RegistrationBinding] = {}
@@ -1329,6 +1331,9 @@ class BuptSipServer:
         # Match retransmissions per incoming flow, branch, Call-ID and CSeq,
         # including the method (CANCEL shares the INVITE branch and number).
         self._responses: Dict[tuple, Tuple[float, SipMessage]] = {}
+        # UAS timers G/H for rejected UDP INVITEs, independent of the
+        # downstream client transaction and its hop-by-hop ACK.
+        self._awaiting_ack: Dict[tuple, asyncio.TimerHandle] = {}
         self._options_cseq: int = 1
         self._bg_tasks: List[asyncio.Task[Any]] = []
         self._running: bool = False
@@ -1365,15 +1370,11 @@ class BuptSipServer:
                     lambda: SipTcpConnection(self),
                     host=self.config.host,
                     port=self.bound_port,
-                    reuse_address=True,
                 )
-            except OSError as exc:
-                self.logger.warning(
-                    "Could not bind TCP on %s:%d (%s); continuing UDP-only.",
-                    self.config.host,
-                    self.bound_port,
-                    exc,
-                )
+            except BaseException:
+                udp_transport.close()
+                self.udp_transport = None
+                raise
 
         self._running = True
         self._bg_tasks.append(asyncio.create_task(self._maintenance_loop()))
@@ -1418,6 +1419,12 @@ class BuptSipServer:
         for txn in self.proxy_txns.values():
             if txn.retry:
                 txn.retry.cancel()
+        for handle in self._awaiting_ack.values():
+            handle.cancel()
+        self._awaiting_ack.clear()
+        for local in self.local_uac_txns.values():
+            if local.get("retry"):
+                local["retry"].cancel()
         for table in (self.proxy_txns, self.caller_branch_map, self._responses,
                       self.dialogs, self.local_uac_txns, self.registrations, self.nonces):
             table.clear()
@@ -1563,13 +1570,31 @@ class BuptSipServer:
         vias = resp.get_vias()
         if fallback_addr[2] == "UDP" and vias:
             key = self._txn_key(resp, fallback_addr)
-            self._responses[key] = (time.monotonic(), resp)
-            if len(self._responses) > 4096:
-                self._responses.pop(next(iter(self._responses)))
+            if key not in self._responses or self._responses[key][1] is not resp:
+                self._responses[key] = (time.monotonic(), resp)
+                if len(self._responses) > 4096:
+                    first = next(iter(self._responses))
+                    self._responses.pop(first)
+                    timer = self._awaiting_ack.pop(first, None)
+                    if timer:
+                        timer.cancel()
+                if key[-1] == "INVITE" and resp.status_code >= 300 and key not in self._awaiting_ack:
+                    self._schedule_final_retry(key, resp, time.monotonic() + 32.0, 0.5)
             dst_ip, dst_port, dst_transport = parse_via(vias[0]).response_target()
         else:
             dst_ip, dst_port, dst_transport = fallback_addr
         self.send_message(resp, dst_ip, dst_port, dst_transport)
+
+    def _schedule_final_retry(self, key: tuple, resp: SipMessage, until: float, delay: float) -> None:
+        def resend() -> None:
+            self._awaiting_ack.pop(key, None)
+            if not self._running or time.monotonic() >= until or key not in self._responses:
+                return
+            self.send_message(resp, *parse_via(resp.get_vias()[0]).response_target())
+            self._schedule_final_retry(key, resp, until, min(delay * 2, 4.0))
+
+        if self.loop:
+            self._awaiting_ack[key] = self.loop.call_later(min(delay, until - time.monotonic()), resend)
 
     def on_datagram(self, data: bytes, addr: Tuple[str, int]) -> None:
         msg = SipMessage.parse(data)
@@ -1618,6 +1643,15 @@ class BuptSipServer:
                 if vias and msg.method != "ACK":
                     self.send_response_via_stack(build_response(msg, 400), src_addr)
                 return
+            if msg.method == "ACK" and transport == "UDP":
+                invite_key = (*self._txn_key(msg, src_addr)[:-1], "INVITE")
+                final = self._responses.get(invite_key)
+                if final and final[1].status_code >= 300:
+                    if get_header_tag(msg.get_header("To")) == get_header_tag(final[1].get_header("To")):
+                        timer = self._awaiting_ack.pop(invite_key, None)
+                        if timer:
+                            timer.cancel()
+                    return
             if msg.method != "ACK" and transport == "UDP":
                 key = self._txn_key(msg, src_addr)
                 cached = self._responses.get(key)
@@ -1956,6 +1990,8 @@ class BuptSipServer:
             "kind": "options",
             "user": binding.aor_user,
             "binding": binding,
+            "flow": (binding.source_ip, binding.source_port, binding.transport),
+            "identity": (call_id, msg.get_cseq()),
             "sent_at": binding.last_options_sent,
         }
         self.stats["options_sent"] += 1
@@ -2484,8 +2520,17 @@ class BuptSipServer:
             return
 
         txn.cancelled = True
+        # RFC 3261 §9.1. Our 100 Trying does not mean the next hop has
+        # received the INVITE. Queue CANCEL until a downstream 1xx arrives.
+        if txn.provisional:
+            self._send_cancel(txn)
+
+    def _send_cancel(self, txn: ProxyTransaction) -> None:
+        if txn.cancel_sent is not None or txn.final_status is not None:
+            return
+        txn.cancel_sent = time.monotonic()
         # Construct hop-by-hop CANCEL with SAME branch and Request-URI as forwarded INVITE
-        cseq_num, _ = req.get_cseq()
+        cseq_num, _ = txn.original_request.get_cseq()
         fwd_inv = txn.forwarded_request
         cancel_headers: List[Tuple[str, str]] = []
         fwd_vias = fwd_inv.get_vias()
@@ -2506,11 +2551,21 @@ class BuptSipServer:
             headers=cancel_headers,
         )
         # Track CANCEL branch locally so 200 OK to CANCEL is consumed hop-by-hop
-        self.local_uac_txns[f"CANCEL:{txn.server_branch}"] = {
-            "kind": "cancel",
-            "sent_at": time.monotonic(),
-        }
-        self.send_message(cancel_msg, *txn.callee_addr)
+        key = f"CANCEL:{txn.server_branch}"
+        info = {"kind": "cancel", "sent_at": txn.cancel_sent,
+                "flow": txn.callee_addr, "identity": (txn.call_id, cancel_msg.get_cseq())}
+        self.local_uac_txns[key] = info
+
+        def transmit(delay: float) -> None:
+            if (not self._running or not self.loop or self.local_uac_txns.get(key) is not info or
+                    txn.final_status is not None or time.monotonic() - info["sent_at"] >= 32.0):
+                self.local_uac_txns.pop(key, None)
+                return
+            self.send_message(cancel_msg, *txn.callee_addr)
+            if txn.callee_addr[2] == "UDP":
+                info["retry"] = self.loop.call_later(delay, transmit, min(delay * 2, 4.0))
+
+        transmit(0.5)
 
     def _handle_in_dialog_request(
         self, req: SipMessage, src_addr: Tuple[str, int, str]
@@ -2774,8 +2829,8 @@ class BuptSipServer:
             return
         invite = txn.method == "INVITE"
         waiting = invite and txn.provisional
-        limit = 180.0 if waiting and not txn.cancelled else 32.0
-        elapsed = time.monotonic() - txn.created_at
+        limit = 180.0 if waiting and txn.cancel_sent is None else 32.0
+        elapsed = time.monotonic() - (txn.cancel_sent or txn.created_at)
         if elapsed >= limit:
             txn.final_status = 408
             self.send_response_via_stack(
@@ -2783,7 +2838,7 @@ class BuptSipServer:
             if invite and not get_header_tag(txn.original_request.get_header("To")):
                 self.dialogs.pop(txn.call_id, None)
             return
-        if txn.callee_addr[2] == "UDP" and not waiting and not txn.cancelled:
+        if txn.callee_addr[2] == "UDP" and not waiting and txn.cancel_sent is None:
             self.send_message(txn.forwarded_request, *txn.callee_addr)
         delay = min(4.0, interval * 2) if not invite else interval * 2
         if waiting or txn.callee_addr[2] == "TCP":
@@ -2834,8 +2889,14 @@ class BuptSipServer:
         _, cseq_method = resp.get_cseq()
 
         # 1. Response to our own UAC OPTIONS keep-alive
-        local_txn = self.local_uac_txns.get(branch)
+        key = f"CANCEL:{branch}" if cseq_method == "CANCEL" else branch
+        local_txn = self.local_uac_txns.get(key)
         if local_txn is not None:
+            if (local_txn["flow"] != src_addr or resp.status_code < 200 or
+                    local_txn["identity"] != (resp.call_id(), resp.get_cseq())):
+                return
+            if local_txn.get("retry"):
+                local_txn["retry"].cancel()
             if local_txn.get("kind") == "options":
                 user = local_txn.get("user", "")
                 rtt_ms = (time.monotonic() - local_txn["sent_at"]) * 1000.0
@@ -2849,13 +2910,7 @@ class BuptSipServer:
                     user,
                     rtt_ms,
                 )
-            self.local_uac_txns.pop(branch, None)
-            return
-
-        # 2. Response to our hop-by-hop CANCEL
-        cancel_key = f"CANCEL:{branch}"
-        if cseq_method == "CANCEL" and cancel_key in self.local_uac_txns:
-            self.local_uac_txns.pop(cancel_key, None)
+            self.local_uac_txns.pop(key, None)
             return
 
         # 3. Proxied response -> strip our topmost Via
@@ -2864,10 +2919,18 @@ class BuptSipServer:
         if (txn is None or txn.call_id != resp.call_id() or src_addr != txn.callee_addr or
                 txn.forwarded_request.get_cseq() != resp.get_cseq()):
             return
-        if txn.final_status is not None and resp.status_code < 200:
-            return
+        if txn.final_status is not None:
+            # Re-ACK repeated failures locally. Upstream UDP final responses
+            # have their own retransmission schedule. Repeated 2xx INVITE
+            # responses still need the end-to-end ACK from the caller.
+            if cseq_method == "INVITE" and resp.status_code >= 300:
+                self._send_hop_by_hop_ack(txn, resp)
+            if not (cseq_method == "INVITE" and 200 <= resp.status_code < 300 and txn.final_status < 300):
+                return
         if resp.status_code < 200:
             txn.provisional = True
+            if txn.cancelled:
+                self._send_cancel(txn)
         elif txn.retry:
             txn.retry.cancel()
             txn.retry = None

@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import os
 import secrets
+import socket
 import struct
 import sys
 import tempfile
@@ -727,9 +728,16 @@ class TestBuptSipServer(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(c_cancel_ok.status_code, 200)
 
+        # A local 100 does not mean the callee received INVITE yet.
+        with self.assertRaises(asyncio.TimeoutError):
+            await callee.recv_matching(lambda m: m.method == "CANCEL", timeout=0.1)
+        callee.send(build_response(b_inv, 180, to_tag="bc1"), self.port)
         b_cancel, _ = await callee.recv_matching(
             lambda m: m.is_request and m.method == "CANCEL" and m.call_id() == cid
         )
+        # Drop the first downstream CANCEL. Timer E must retry the same transaction.
+        retried, _ = await callee.recv_matching(lambda m: m.method == "CANCEL", timeout=1.2)
+        self.assertEqual(retried.serialize(), b_cancel.serialize())
         # Callee replies 200 OK to CANCEL and 487 to INVITE
         callee.send(
             SipMessage(
@@ -1119,6 +1127,54 @@ class TestBuptSipServer(unittest.IsolatedAsyncioTestCase):
         a.send(msg, self.port)
         self.assertEqual(ok.serialize(), (await a.recv())[0].serialize())
         self.assertEqual(self.server.stats["messages_proxied"], 1)
+
+    async def test_non_success_invite_response_retries_until_matching_ack(self):
+        caller = await self.make_client()
+        msg = self.request(caller, "INVITE", "unavailable")
+        caller.send(msg, self.port)
+        first = (await caller.recv())[0]
+        self.assertEqual(first.status_code, 404)
+        self.assertEqual((await caller.recv(1.5))[0].serialize(), first.serialize())
+        ack = msg.clone()
+        ack.method = "ACK"
+        ack.set_header("CSeq", "1 ACK")
+        ack.set_header("To", first.get_header("To"))
+        caller.send(ack, self.port)
+        await asyncio.sleep(0.06)
+        self.assertFalse(self.server._awaiting_ack)
+        with self.assertRaises(asyncio.TimeoutError):
+            await caller.recv(1.05)
+
+    async def test_tcp_bind_failure_releases_udp_and_aborts_start(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as blocked:
+            blocked.bind(("127.0.0.1", 0))
+            blocked.listen()
+            other = BuptSipServer(ServerConfig(host="127.0.0.1", port=blocked.getsockname()[1]))
+            with self.assertRaises(OSError):
+                await other.start()
+            await asyncio.sleep(0)
+            self.assertIsNone(other.udp_transport)
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                udp.bind(blocked.getsockname())
+            await other.stop()
+
+    async def test_options_waits_for_matching_final_response(self):
+        a = await self.make_client()
+        await register_client(a, self.port, "3001", "bupt3001")
+        await asyncio.sleep(0.04)
+        binding = self.server.registrations["3001"]
+        binding.last_options_ok = 0.0
+        self.server.send_options_ping(binding)
+        req = (await a.recv())[0]
+        a.send(build_response(req, 100), self.port)
+        wrong = build_response(req, 200)
+        wrong.set_header("CSeq", "700 OPTIONS")
+        a.send(wrong, self.port)
+        await asyncio.sleep(0.04)
+        self.assertEqual(binding.last_options_ok, 0)
+        a.send(build_response(req, 200), self.port)
+        await asyncio.sleep(0.04)
+        self.assertGreater(binding.last_options_ok, 0)
 
     async def test_tcp_split_and_coalesced_messages_without_rport(self):
         reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
