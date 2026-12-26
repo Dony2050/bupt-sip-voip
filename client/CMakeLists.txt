@@ -136,6 +136,12 @@ add_executable(BUPT-SipPhone
     ${BUPT_RESOURCES}
 )
 
+if(MSVC)
+    # PJMEDIA receives UTF-8 names from Qt and opens WAV files with Win32's
+    # narrow path API. Opt this process into UTF-8 even on legacy system ACPs.
+    target_sources(BUPT-SipPhone PRIVATE config/windows-utf8.manifest)
+endif()
+
 if(WIN32 AND BUPT_WIN32_GUI)
     set_target_properties(BUPT-SipPhone PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()

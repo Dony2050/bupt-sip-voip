@@ -12,6 +12,19 @@ if (Test-Path -LiteralPath $Destination) { throw "Use a new package directory: $
 $pkg = (New-Item -ItemType Directory -Path $Destination).FullName
 $exe = Join-Path $pkg "BUPT-SipPhone.exe"
 Copy-Item -LiteralPath $Binary -Destination $exe
+# Check the embedded resource, not just the source manifest. Both Visual
+# Studio and Ninja builds must carry this choice when run from another folder.
+$manifest = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+try {
+    & mt.exe -nologo "-inputresource:$exe;#1" "-out:$manifest"
+    if ($LASTEXITCODE -ne 0) { throw "Cannot read the executable manifest" }
+    [xml]$xml = Get-Content -Raw -LiteralPath $manifest -Encoding utf8
+    $codePage = $xml.SelectSingleNode("//*[local-name()='activeCodePage' and namespace-uri()='http://schemas.microsoft.com/SMI/2019/WindowsSettings']")
+    if (!$codePage -or $codePage.InnerText.Trim() -ne "UTF-8") { throw "Missing process UTF-8 code page" }
+    Write-Host "Verified embedded UTF-8 code page for WAV file paths"
+} finally {
+    Remove-Item -LiteralPath $manifest -ErrorAction SilentlyContinue
+}
 $deploy = Join-Path $QtPrefix "bin\windeployqt.exe"
 if (!(Test-Path $deploy)) { throw "windeployqt not found in $QtPrefix" }
 & $deploy --release --no-translations --no-compiler-runtime $exe
