@@ -19,8 +19,12 @@ pjmedia_vid_dev_index ensureStudioTestCamRegistered();
  */
 void unregisterStudioTestCam();
 
+// For --self-test, decode the entire selected loop. Zero indicates a
+// missing plugin, invalid resource or a broken frame.
+int verifyStudioTestClip();
+
 /**
- * Updates the active endpoint label rendered inside the live video feed
+ * Updates the endpoint label on the procedural fallback slate
  * (e.g., "SIP Endpoint 3001@127.0.0.1" or "P2P Endpoint 3001:5081").
  */
 void setStudioTestCamLabel(const QString& endpointLabel);

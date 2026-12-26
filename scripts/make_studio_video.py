@@ -1,26 +1,26 @@
 #!/usr/bin/env python3
-"""
-Generate a cinema-grade seamless looping video for BUPT Studio Cam:
-  1. demo/bupt_studio_cam.mp4                      (playable H.264 640x480 @ 24fps MP4)
-  2. client/resources/video/studio_loop.mjpg       (compact Motion-JPEG resource embedded in Qt)
+"""Generate the bundled test animation, or transcode a local movie to MJPEG.
 
-Also supports converting any user-supplied video via:
-  python scripts/make_studio_video.py --input /path/to/video.mp4
+Example: python scripts/make_studio_video.py --input movie.mp4 --output custom.mjpg
 """
+
+from __future__ import annotations
 
 import argparse
-import io
 import math
 import os
+from pathlib import Path
+import shutil
 import subprocess
+import tempfile
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
-ROOT = "/Users/dony/Project/计网"
-OUT_MP4 = os.path.join(ROOT, "demo", "bupt_studio_cam.mp4")
-OUT_MJPG = os.path.join(ROOT, "client", "resources", "video", "studio_loop.mjpg")
-PREVIEW_DIR = os.path.join(ROOT, "demo", "studio_preview")
+ROOT = Path(__file__).resolve().parents[1]
+OUT_MP4 = ROOT / "demo/bupt_studio_cam.mp4"
+OUT_MJPG = ROOT / "client/resources/video/studio_loop.mjpg"
+PREVIEW_DIR = ROOT / "demo/studio_preview"
 
 W, H = 640, 480
 SW, SH = W * 2, H * 2  # 2x supersampling for silky anti-aliased ribbons & text
@@ -30,6 +30,8 @@ NUM_FRAMES = 120  # 5.0 seconds seamless periodic loop
 
 def find_font(size: int, bold: bool = False):
     candidates = [
+        os.path.join(os.getenv("WINDIR", "C:/Windows"), "Fonts", "msyhbd.ttc" if bold else "msyh.ttc"),
+        "/usr/share/fonts/opentype/noto/NotoSansCJK-" + ("Bold" if bold else "Regular") + ".ttc",
         "/System/Library/Fonts/PingFang.ttc",
         "/System/Library/Fonts/Hiragino Sans GB.ttc",
         "/System/Library/Fonts/Supplemental/Arial Unicode.ttf",
@@ -44,7 +46,7 @@ def find_font(size: int, bold: bool = False):
                     return ImageFont.truetype(path, size=size)
                 except Exception:
                     pass
-    return ImageFont.load_default()
+    raise SystemExit("Install a CJK font such as Noto Sans CJK before rendering the bundled loop")
 
 
 def build_static_title_layer() -> Image.Image:
@@ -274,79 +276,64 @@ def generate_procedural_frames() -> list[Image.Image]:
     return frames
 
 
-def save_outputs(frames: list[Image.Image]):
-    os.makedirs(os.path.dirname(OUT_MP4), exist_ok=True)
-    os.makedirs(os.path.dirname(OUT_MJPG), exist_ok=True)
-    os.makedirs(PREVIEW_DIR, exist_ok=True)
-
-    for idx in (0, len(frames) // 3, (2 * len(frames)) // 3):
-        frames[idx].save(os.path.join(PREVIEW_DIR, f"frame_{idx:03d}.png"))
-
-    with open(OUT_MJPG, "wb") as f_mjpg:
-        for fr in frames:
-            buf = io.BytesIO()
-            fr.save(buf, format="JPEG", quality=86, subsampling=1, optimize=True)
-            f_mjpg.write(buf.getvalue())
-
-    cmd = [
-        "/opt/homebrew/bin/ffmpeg",
-        "-y",
-        "-f", "rawvideo",
-        "-vcodec", "rawvideo",
-        "-pix_fmt", "rgb24",
-        "-s", f"{W}x{H}",
-        "-r", str(FPS),
-        "-i", "-",
-        "-c:v", "libx264",
-        "-preset", "slow",
-        "-crf", "16",
-        "-pix_fmt", "yuv420p",
-        "-movflags", "+faststart",
-        OUT_MP4,
-    ]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-    assert proc.stdin is not None
-    for fr in frames:
-        proc.stdin.write(fr.tobytes())
-    proc.stdin.close()
-    assert proc.stderr is not None
-    err = proc.stderr.read()
-    proc.wait()
-    if proc.returncode != 0:
-        raise RuntimeError(f"ffmpeg failed: {err.decode('utf-8', 'ignore')}")
-
-    print(f"Generated MP4  : {OUT_MP4} ({os.path.getsize(OUT_MP4):,} bytes)")
-    print(f"Generated MJPG : {OUT_MJPG} ({os.path.getsize(OUT_MJPG):,} bytes, {len(frames)} frames @ {FPS}fps)")
+def validate_output(clip: Path):
+    if not 0 < clip.stat().st_size <= 64 * 1024 * 1024:
+        raise ValueError("Expected a non-empty MJPEG clip no larger than 64 MiB")
+    data = clip.read_bytes()
+    count = data.count(b"\xff\xd8")
+    if not 1 <= count <= 12 * FPS or not data.startswith(b"\xff\xd8") or not data.endswith(b"\xff\xd9"):
+        raise ValueError("No complete MJPEG loop in the output")
+    return count
 
 
-def transcode_custom_video(input_path: str, seconds: float):
-    os.makedirs(os.path.dirname(OUT_MJPG), exist_ok=True)
-    cmd = [
-        "/opt/homebrew/bin/ffmpeg",
-        "-y",
-        "-i", input_path,
-        "-t", str(seconds),
-        "-vf", f"fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H}",
-        "-q:v", "5",
-        "-f", "mjpeg",
-        OUT_MJPG,
-    ]
-    subprocess.run(cmd, check=True)
-    print(f"Converted {input_path} -> {OUT_MJPG} ({os.path.getsize(OUT_MJPG):,} bytes)")
+def encode(ffmpeg: str, source: Path | None, output: Path, seconds: float):
+    output.parent.mkdir(exist_ok=True, parents=True)
+    command = [ffmpeg, "-nostdin", "-v", "error", "-y"]
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix="studio-") as tmp:
+        clip = Path(tmp) / "clip.mjpg"
+        if source:
+            subprocess.run(command + ["-i", str(source), "-t", str(seconds), "-map", "0:v:0", "-an",
+                "-vf", f"fps={FPS},scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1",
+                "-q:v", "5", "-f", "mjpeg", str(clip)], check=True)
+        else:
+            frames = generate_procedural_frames()
+            with clip.open("wb") as f:
+                for frame in frames:
+                    frame.save(f, format="JPEG", quality=86, subsampling=1, optimize=True)
+            PREVIEW_DIR.mkdir(parents=True, exist_ok=True)
+            for idx in (0, len(frames) // 3, 2 * len(frames) // 3):
+                frames[idx].save(PREVIEW_DIR / f"frame_{idx:03d}.png")
+            OUT_MP4.parent.mkdir(parents=True, exist_ok=True)
+            with tempfile.TemporaryDirectory(dir=OUT_MP4.parent, prefix="studio-") as mp4_tmp:
+                mp4 = Path(mp4_tmp) / OUT_MP4.name
+                subprocess.run(command + ["-f", "mjpeg", "-framerate", str(FPS), "-i", str(clip),
+                    "-c:v", "libx264", "-preset", "slow", "-crf", "16", "-pix_fmt", "yuv420p",
+                    "-movflags", "+faststart", str(mp4)], check=True)
+                mp4.replace(OUT_MP4)
+        count = validate_output(clip)
+        clip.replace(output)
+        print(f"{output} ({output.stat().st_size:,} bytes, {count} frames at {FPS} fps)")
 
 
 def main():
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--input", help="Optional custom MP4/MOV to convert into studio_loop.mjpg")
-    parser.add_argument("--seconds", type=float, default=6.0, help="Clip duration when using --input")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", type=Path, help="Optional local movie with a video stream")
+    parser.add_argument("--output", type=Path, default=OUT_MJPG, help="Destination .mjpg (default Qt resource)")
+    parser.add_argument("--seconds", type=float, default=6.0, help="Clip duration with --input, up to 12 s")
     args = parser.parse_args()
-
-    if args.input:
-        transcode_custom_video(args.input, args.seconds)
-    else:
-        print(f"Rendering {NUM_FRAMES} 2x-supersampled seamless frames ({W}x{H} @ {FPS}fps)...")
-        frames = generate_procedural_frames()
-        save_outputs(frames)
+    ffmpeg = shutil.which("ffmpeg")
+    if not ffmpeg:
+        parser.error("ffmpeg must be on PATH")
+    if args.output.suffix.lower() not in (".mjpg", ".mjpeg"):
+        parser.error("Expected a .mjpg or .mjpeg output path")
+    if args.input and (not args.input.is_file() or args.input.resolve() == args.output.resolve()):
+        parser.error("Input must be an existing movie distinct from the output")
+    if not 1 / FPS <= args.seconds <= 12:
+        parser.error(f"--seconds must be between {1 / FPS:g} and 12")
+    try:
+        encode(ffmpeg, args.input.resolve() if args.input else None, args.output.resolve(), args.seconds)
+    except (OSError, subprocess.CalledProcessError, ValueError) as exc:
+        parser.exit(1, f"Could not create Studio Cam clip: {exc}\n")
 
 
 if __name__ == "__main__":

@@ -1,6 +1,7 @@
 #include "core/CallStorage.h"
 #include "core/SipEngine.h"
 #include "core/SipTypes.h"
+#include "core/StudioTestCam.h"
 #include "ui/MainWindow.h"
 
 #include <QApplication>
@@ -248,7 +249,13 @@ int runSelfTest(int argc, char* argv[]) {
         out << "  - " << c << "\n";
     }
 
+    const int studioFrames = bupt::verifyStudioTestClip();
+    out << "Studio Cam JPEG frames decoded: " << studioFrames << "\n";
     engine.shutdown();
+    if (studioFrames == 0) {
+        out << "FAIL: cannot decode the Studio Cam loop. Check the JPEG plugin and resources.\n";
+        return 3;
+    }
     out << "Self-Test completed cleanly.\n";
     out.flush();
     return 0;

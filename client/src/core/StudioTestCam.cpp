@@ -1,6 +1,9 @@
 #include "StudioTestCam.h"
 
+#include <QBuffer>
 #include <QByteArray>
+#include <QFileInfo>
+#include <QImageReader>
 #include <QFile>
 #include <QImage>
 #include <QtGlobal>
@@ -27,52 +30,48 @@ constexpr unsigned kDefaultWidth = 640;
 constexpr unsigned kDefaultHeight = 480;
 constexpr unsigned kDefaultFps = 24;
 
+// The project converter produces a sequence of standalone JPEG frames.
+// Keep the memory ceiling independent of the size reported by a file that
+// might still be growing. A bad override must never displace the bundled loop.
+std::vector<QByteArray> readStudioClip(const QString& path) {
+    constexpr qint64 maxBytes = 64 * 1024 * 1024;
+    QFile file(path);
+    if (!QFileInfo(file).isFile() || !file.open(QIODevice::ReadOnly) ||
+        file.size() < 4 || file.size() > maxBytes) return {};
+    const auto raw = file.read(file.size());
+    if (raw.size() > maxBytes || raw.size() != file.size()) return {};
+
+    std::vector<QByteArray> frames;
+    qsizetype pos = 0;
+    while (pos < raw.size()) {
+        if (frames.size() >= 12 * kDefaultFps || pos + 2 > raw.size() ||
+            raw[pos] != char(0xff) || raw[pos + 1] != char(0xd8))
+            return {};
+        const qsizetype end = raw.indexOf("\xff\xd9", pos + 2);
+        if (end < 0) return {};
+        auto jpeg = raw.mid(pos, end + 2 - pos);
+        QBuffer buffer(&jpeg);
+        buffer.open(QIODevice::ReadOnly);
+        QImageReader reader(&buffer, "JPG");
+        const auto size = reader.size();
+        if (size.isEmpty() || size.width() > 1920 || size.height() > 1080 ||
+            (frames.empty() && reader.read().isNull())) return {};
+        frames.emplace_back(std::move(jpeg));
+        pos = end + 2;
+    }
+    return frames;
+}
+
 const std::vector<QByteArray>& studioMjpegFrames() {
-    static std::once_flag once;
-    static std::vector<QByteArray> frames;
-    std::call_once(once, []() {
-        QByteArray raw;
-        const QByteArray customPath = qgetenv("BUPT_STUDIO_VIDEO");
+    static const auto frames = []() {
+        const QString customPath = qEnvironmentVariable("BUPT_STUDIO_VIDEO");
         if (!customPath.isEmpty()) {
-            QFile customFile(QString::fromUtf8(customPath));
-            if (customFile.open(QIODevice::ReadOnly)) {
-                raw = customFile.readAll();
-            }
+            auto custom = readStudioClip(customPath);
+            if (!custom.empty()) return custom;
+            qWarning("Invalid BUPT_STUDIO_VIDEO, falling back to bundled Studio Cam.");
         }
-        if (raw.isEmpty()) {
-            QFile resFile(QStringLiteral(":/video/studio_loop.mjpg"));
-            if (resFile.open(QIODevice::ReadOnly)) {
-                raw = resFile.readAll();
-            }
-        }
-        if (raw.size() < 4) {
-            return;
-        }
-        const auto* data = reinterpret_cast<const uint8_t*>(raw.constData());
-        const qsizetype len = raw.size();
-        qsizetype pos = 0;
-        while (pos + 3 < len) {
-            // Locate JPEG SOI (0xFF 0xD8)
-            while (pos + 1 < len && !(data[pos] == 0xFF && data[pos + 1] == 0xD8)) {
-                ++pos;
-            }
-            if (pos + 1 >= len) {
-                break;
-            }
-            const qsizetype start = pos;
-            pos += 2;
-            // Locate JPEG EOI (0xFF 0xD9)
-            while (pos + 1 < len && !(data[pos] == 0xFF && data[pos + 1] == 0xD9)) {
-                ++pos;
-            }
-            if (pos + 1 >= len) {
-                break;
-            }
-            const qsizetype end = pos + 2;
-            frames.emplace_back(raw.constData() + start, end - start);
-            pos = end;
-        }
-    });
+        return readStudioClip(QStringLiteral(":/video/studio_loop.mjpg"));
+    }();
     return frames;
 }
 
@@ -230,6 +229,7 @@ public:
                 static_cast<size_t>(std::max(0.0, std::floor(elapsedSec * static_cast<double>(kDefaultFps)))) %
                 clip.size();
             if (clipIdx != m_lastClipIdx || !m_hasClipFrame) {
+                m_hasClipFrame = false;
                 QImage decoded;
                 if (decoded.loadFromData(reinterpret_cast<const uchar*>(clip[clipIdx].constData()),
                                          static_cast<int>(clip[clipIdx].size()),
@@ -240,14 +240,15 @@ public:
                     if (decoded.format() != QImage::Format_RGB888) {
                         decoded = decoded.convertToFormat(QImage::Format_RGB888);
                     }
-                    const int rowBytes = m_w * 3;
-                    for (int y = 0; y < m_h; ++y) {
-                        std::memcpy(m_frameRgb.data() + static_cast<size_t>(y) * rowBytes,
-                                    decoded.constScanLine(y),
-                                    static_cast<size_t>(rowBytes));
+                    if (!decoded.isNull()) {
+                        const int rowBytes = m_w * 3;
+                        for (int y = 0; y < m_h; ++y) {
+                            std::memcpy(m_frameRgb.data() + static_cast<size_t>(y) * rowBytes,
+                                        decoded.constScanLine(y), static_cast<size_t>(rowBytes));
+                        }
+                        m_lastClipIdx = clipIdx;
+                        m_hasClipFrame = true;
                     }
-                    m_lastClipIdx = clipIdx;
-                    m_hasClipFrame = true;
                 }
             }
             if (m_hasClipFrame) {
@@ -265,7 +266,7 @@ public:
         const int scale2 = std::max(1, static_cast<int>(std::round(2.0 * std::min(sx, sy))));
         const int scale3 = std::max(2, static_cast<int>(std::round(3.0 * std::min(sx, sy))));
 
-        // 2. Top-left pulsing live indicator dot + "LIVE  H.264  WxH"
+        // 2. Top-left pulsing live indicator dot + "LIVE  I420  WxH"
         const double pulse = 0.5 + 0.5 * std::sin(elapsedSec * 3.4);
         const int dotCx = margin + static_cast<int>(20 * sx);
         const int dotCy = margin + static_cast<int>(22 * sy);
@@ -279,7 +280,7 @@ public:
         drawText(liveX, topTextY, "LIVE", scale2, Rgb{52, 211, 153}, true);
 
         char resSpec[48];
-        std::snprintf(resSpec, sizeof(resSpec), "H.264  %dx%d", m_w, m_h);
+        std::snprintf(resSpec, sizeof(resSpec), "I420  %dx%d", m_w, m_h);
         drawText(liveX + measureTextWidth("LIVE  ", scale2), topTextY, resSpec, scale2, Rgb{203, 213, 225}, true);
 
         // 3. Top-right elapsed time + monotonic frame counter
@@ -914,6 +915,14 @@ pjmedia_vid_dev_index findStudioCamDeviceIndex() {
 }
 
 }  // namespace
+
+int verifyStudioTestClip() {
+    const auto& clip = studioMjpegFrames();
+    for (const auto& frame : clip) {
+        if (QImage::fromData(frame, "JPG").isNull()) return 0;
+    }
+    return static_cast<int>(clip.size());
+}
 
 pjmedia_vid_dev_index ensureStudioTestCamRegistered() {
     std::lock_guard<std::mutex> lock(g_studioRegMutex);
