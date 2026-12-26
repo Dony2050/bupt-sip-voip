@@ -10,7 +10,10 @@ on:
       - 'client/config/**'
       - 'scripts/run_e2e_capture.py'
       - 'server/sip_server/**'
+      - 'server/lab_services.py'
       - 'server/tests/**'
+      - 'server/testbed.py'
+      - 'server/*_testbed.sh'
       - '.github/workflows/verify-voip.yml'
   workflow_dispatch:
 
@@ -41,6 +44,8 @@ jobs:
             qt6-base-dev qt6-qpa-plugins ninja-build libopenh264-dev libvpx-dev libopus-dev \
             libssl-dev libasound2-dev libsdl2-dev coturn tshark fonts-noto-cjk libcap2-bin iproute2
           sudo systemctl stop coturn || true
+      - name: Verify launcher ownership, rollback and port release
+        run: python3 server/tests/test_testbed.py -v
       - uses: actions/cache@v4
         id: cache
         with:

@@ -1,7 +1,5 @@
-#!/usr/bin/env bash
+#!/bin/bash
 set -euo pipefail
-ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-"$ROOT/server/start_testbed.sh"
-exec "$ROOT/client/build/BUPT-SipPhone" \
-  --data-dir "$ROOT/demo/profiles" \
-  --profile 3001
+root="$(cd "$(dirname "$0")/.." && pwd)"
+export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
+exec python3 "$root/server/testbed.py" demo --user 3001 "$@"

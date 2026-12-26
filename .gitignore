@@ -60,3 +60,7 @@ Thumbs.db
 .~lock.*
 ~$*.docx
 ~$*.pptx
+
+# The launcher writes only to its own run directory.
+server/run/
+server/logs/

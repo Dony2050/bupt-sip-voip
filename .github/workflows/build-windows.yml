@@ -9,6 +9,7 @@ on:
       - 'client/**'
       - 'scripts/run_e2e_capture.py'
       - 'server/sip_server/**'
+      - 'server/lab_services.py'
       - '.github/workflows/build-windows.yml'
   workflow_dispatch:
 

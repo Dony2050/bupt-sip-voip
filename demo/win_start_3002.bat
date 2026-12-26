@@ -1,4 +1,9 @@
 @echo off
-chcp 65001 >nul
-set ROOT=%~dp0..
-start "" "%ROOT%\release-windows\BUPT-SipPhone-win64\BUPT-SipPhone.exe" --data-dir "%ROOT%\demo\profiles" --profile 3002
+setlocal
+set "CLIENT=%~dp0..\release-windows\BUPT-SipPhone-win64\BUPT-SipPhone.exe"
+if not exist "%CLIENT%" (
+  echo Extract BUPT-SipPhone-win64 first.
+  pause
+  exit /b 1
+)
+start "" "%CLIENT%" --data-dir "%USERPROFILE%\.bupt_sipphone\demo\profiles" --profile 3002 --local-demo --user 3002 --local-ip 127.0.0.1 --port 0 --studio-cam --null-audio

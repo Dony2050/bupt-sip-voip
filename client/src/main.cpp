@@ -12,10 +12,17 @@
 #include <QFileInfo>
 #include <QLockFile>
 #include <QMessageBox>
+#include <QTimer>
+#include <csignal>
 #include <cstring>
 #include <memory>
 
 namespace {
+
+#ifdef Q_OS_UNIX
+volatile std::sig_atomic_t stopRequested = 0;
+void requestStop(int) { stopRequested = 1; }
+#endif
 
 bool hasSelfTestFlag(int argc, char* argv[]) {
     for (int i = 1; i < argc; ++i) {
@@ -32,6 +39,7 @@ void setupParser(QCommandLineParser& parser) {
     parser.addHelpOption();
     parser.addVersionOption();
 
+    parser.addOption({QStringLiteral("local-demo"), QStringLiteral("Use a fresh local demo account preset (3001/3002/3003), keeping profile history.")});
     parser.addOption({QStringLiteral("profile"),
                       QStringLiteral("Profile name for isolated config/contacts/history."),
                       QStringLiteral("name"), QStringLiteral("default")});
@@ -91,6 +99,10 @@ void setupParser(QCommandLineParser& parser) {
 }
 
 void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cfg) {
+    if (parser.isSet(QStringLiteral("local-demo"))) {
+        const QString user = parser.isSet(QStringLiteral("user")) ? parser.value(QStringLiteral("user")) : QStringLiteral("3001");
+        cfg = bupt::AccountConfig::localServerPreset(user, bupt::AccountConfig::demoPassword(user));
+    }
     if (parser.isSet(QStringLiteral("p2p"))) {
         const QString user = parser.isSet(QStringLiteral("user")) ? parser.value(QStringLiteral("user"))
                                                                   : cfg.username;
@@ -277,5 +289,16 @@ int main(int argc, char* argv[]) {
     bupt::MainWindow window(cfg, std::move(storage), autoAnswer, controlPort);
     window.show();
 
+#ifdef Q_OS_UNIX
+    // Keep async signal handling limited to a flag. QSaveFile, WAV finalization
+    // and PJSUA shutdown must run on the GUI thread via the normal close path.
+    std::signal(SIGTERM, requestStop);
+    std::signal(SIGINT, requestStop);
+    QTimer signalTimer;
+    QObject::connect(&signalTimer, &QTimer::timeout, &window, [&window] {
+        if (stopRequested) window.close();
+    });
+    signalTimer.start(150);
+#endif
     return app.exec();
 }
