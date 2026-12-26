@@ -40,6 +40,8 @@ private:
     QFrame* buildAccountCard();
     QFrame* buildNatCard();
     void updateP2pFieldStates();
+    void loadServerPreset(AccountConfig preset);
+    void resetNatProbe();
 
     SipEngine* engine_ = nullptr;
     bupt::AccountConfig baseConfig_;
@@ -57,6 +59,8 @@ private:
     QComboBox* transportCombo_ = nullptr;
     QCheckBox* p2pModeCheck_ = nullptr;
     QCheckBox* enableVideoCheck_ = nullptr;
+    QComboBox* audioCodecCombo_ = nullptr;
+    QComboBox* videoCodecCombo_ = nullptr;
     QComboBox* videoSourceCombo_ = nullptr;
     QCheckBox* nullAudioCheck_ = nullptr;
     QPushButton* applyBtn_ = nullptr;

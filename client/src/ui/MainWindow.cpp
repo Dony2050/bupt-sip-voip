@@ -2,6 +2,8 @@
 
 #include <QApplication>
 #include <QCloseEvent>
+#include <QScrollArea>
+#include <QScreen>
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
@@ -440,7 +442,9 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
       controlPort_(controlPort) {
     setWindowTitle(QStringLiteral("BUPT-SipPhone · 北邮音视频 SIP 通信终端"));
     setMinimumSize(1080, 680);
-    resize(1220, 780);
+    const auto available = screen()->availableGeometry().size() - QSize(12, 44);
+    const QSize preferred(1220, 780);
+    resize(QGuiApplication::platformName() == QStringLiteral("offscreen") ? preferred : preferred.boundedTo(available));
 
     engine_ = new SipEngine(this);
 
@@ -468,7 +472,7 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
         refreshConversationsList();
         refreshChatView();
         refreshHeaderBadges();
-        if (ok && config_.enableVideo) {
+        if (ok && config_.enableVideo && config_.usesVirtualSource()) {
             engine_->togglePreview(true);
         }
         syncVideoControls();
@@ -1307,7 +1311,13 @@ QWidget* MainWindow::buildDiagnosticsPage() {
 QWidget* MainWindow::buildSettingsPage() {
     settingsPage_ = new SettingsPageWidget(config_, engine_, this);
     connect(settingsPage_, &SettingsPageWidget::configApplied, this, &MainWindow::applyNewConfig);
-    return settingsPage_;
+    auto* scroll = new QScrollArea(this);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setWidget(settingsPage_);
+    settingsPage_->setAutoFillBackground(false);
+    scroll->viewport()->setAutoFillBackground(false);
+    return scroll;
 }
 
 void MainWindow::connectEngineSignals() {
@@ -1712,11 +1722,7 @@ void MainWindow::onHeaderPresetActivated(int comboIdx) {
         nextCfg = AccountConfig::localServerPreset(user, pass, config_.localUdpPort);
     }
     nextCfg.profileName = config_.profileName;
-    nextCfg.videoSourceMode = config_.videoSourceMode;
-    nextCfg.useColorbarSource = config_.useColorbarSource;
-    nextCfg.useNullAudio = config_.useNullAudio;
-    nextCfg.audioFile = config_.audioFile;
-    nextCfg.enableVideo = config_.enableVideo;
+    nextCfg.copyMediaFrom(config_);
     if (key == QStringLiteral("bupt") || (!nextCfg.p2pMode && pass.isEmpty())) {
         updatePresetComboFromConfig();
         settingsPage_->loadConfig(nextCfg);
@@ -2691,7 +2697,7 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
     settingsPage_->showApplyResult(ok && saved, ok && saved ? QStringLiteral("已保存，注册结果见顶栏") :
                                    QStringLiteral("应用失败，请检查配置"));
     updatePresetComboFromConfig();
-    if (engineInitialized_ && config_.enableVideo) engine_->togglePreview(true);
+    if (engineInitialized_ && config_.enableVideo && config_.usesVirtualSource()) engine_->togglePreview(true);
     refreshHeaderBadges();
     updateCallControlStates();
     return ok && saved;
@@ -2919,13 +2925,10 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         }
         nextCfg.localAddress = obj.value("localIp").toString();
         nextCfg.registrarPort = obj.value("serverPort").toInt(nextCfg.registrarPort);
+        nextCfg.copyMediaFrom(config_);
         nextCfg.enableVideo = obj.value("enableVideo").toBool(config_.enableVideo);
         nextCfg.useTcp = obj.value("tcp").toBool(config_.useTcp);
-        nextCfg.audioFile = config_.audioFile;
         nextCfg.profileName = config_.profileName;
-        nextCfg.videoSourceMode = config_.videoSourceMode;
-        nextCfg.useColorbarSource = config_.useColorbarSource;
-        nextCfg.useNullAudio = config_.useNullAudio;
         res[QStringLiteral("ok")] = applyNewConfig(nextCfg);
         return res;
     }

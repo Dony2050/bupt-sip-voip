@@ -118,7 +118,7 @@ def wait_until(description, query, predicate, timeout=15):
 
 
 class Client:
-    def __init__(self, lab, user, mode, *, tcp=False, ip=HOST):
+    def __init__(self, lab, user, mode, *, tcp=False, ip=HOST, codecs=()):
         self.lab = lab
         self.user = user
         self.ctrl = choose_port(lab.ports)
@@ -134,10 +134,13 @@ class Client:
             args += ["--p2p"]
         else:
             args += ["--server", lab.server_ip, "--server-port", str(lab.sip), "--password", "bupt" + user]
+        if codecs:
+            args += ["--audio-codec", codecs[0], "--video-codec", codecs[1]]
         if tcp:
             args += ["--tcp"]
         if mode in ("ice", "relay"):
-            args += ["--stun", f"{lab.server_ip}:{lab.stun}", "--turn", f"{lab.server_ip}:{lab.stun}"]
+            args += ["--stun", f"{lab.server_ip}:{lab.stun}", "--turn", f"{lab.server_ip}:{lab.stun}",
+                     "--turn-user", "bupt", "--turn-pass", "bupt2026"]
             if mode == "relay":
                 args += ["--force-relay"]
         env = os.environ.copy()
@@ -336,10 +339,15 @@ def hangup(a, b=None):
 
 
 def direct(lab):
-    a = Client(lab, "3001", "direct", ip=lab.args.direct_ip)
-    b = Client(lab, "3002", "direct", ip=lab.args.direct_ip)
+    a = Client(lab, "3001", "direct", ip=lab.args.direct_ip, codecs=("opus", "vp8"))
+    b = Client(lab, "3002", "direct", ip=lab.args.direct_ip, codecs=("opus", "vp8"))
     a.command("call", uri="3002", expect=False)
     connect(a, b)
+    for peer in a, b:
+        state = peer.status()
+        require(state["audioCodec"].lower().startswith("opus/") and state["videoCodec"].lower() == "vp8",
+                f"Codec preference not negotiated on {peer.user}: {state}")
+    lab.note("preferred_codecs", audio="opus", video="VP8")
     a.command("theme", dark=True)
     a.screenshot(0, "06_page_p2p_dark_mode")
     hangup(b, a)
@@ -591,6 +599,17 @@ def upgrade(lab):
     hangup(b, a)
 
 
+def source_revision():
+    if os.getenv("GITHUB_SHA"):
+        return os.environ["GITHUB_SHA"]
+    if not (ROOT / ".git").exists() or not shutil.which("git"):
+        return ""
+    files = ["client", "server", "scripts/run_e2e_capture.py", "scripts/run_network_lab.py"]
+    revision = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    changes = subprocess.check_output(["git", "status", "--porcelain", "--", *files], cwd=ROOT)
+    return revision + (" (modified inputs)" if changes else "")
+
+
 def execute(args):
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -602,7 +621,7 @@ def execute(args):
     args.output_dir.mkdir(parents=True, exist_ok=False)
     report = {"startedUtc": datetime.now(timezone.utc).isoformat(), "system": platform.system(),
               "platform": platform.machine(), "qtPlatform": args.qt_platform,
-              "binarySha256": sha256(args.binary), "commit": os.environ.get("GITHUB_SHA", ""),
+              "binarySha256": sha256(args.binary), "commit": source_revision(),
               "runId": os.environ.get("GITHUB_RUN_ID", ""), "capture": "none" if args.no_capture else "dumpcap",
               "input": "PCM16 mono 16000 Hz, 3001=440 Hz, 3002/3003=660 Hz. Studio Cam and color bars.",
               "scenarios": {}}

@@ -174,13 +174,14 @@ def start(manager, args, demo):
     for user in users:
         cmd = [str(binary), "--data-dir", str(manager.directory / "profiles"),
                "--profile", user, "--local-demo", "--user", user, "--local-ip", LOCAL,
-               "--server-port", str(args.sip_port), "--port", "0"]
+               "--server-port", str(args.sip_port), "--password", "bupt" + user, "--port", "0"]
         if user == "3002":
             cmd += ["--studio-cam", "--null-audio"]
         elif args.virtual:
             cmd += ["--colorbar", "--null-audio"]
         if args.ice:
-            cmd += ["--stun", f"{LOCAL}:{args.turn_port}", "--turn", f"{LOCAL}:{args.turn_port}"]
+            cmd += ["--stun", f"{LOCAL}:{args.turn_port}", "--turn", f"{LOCAL}:{args.turn_port}",
+                    "--turn-user", "bupt", "--turn-pass", "bupt2026"]
         manager.start(user, cmd, sip_log=manager.logs / "sip.log")
     print("本地演示已就绪。拨 12345 试音或呼叫另一个分机。结束时运行 demo/stop_demo.command")
 

@@ -184,6 +184,11 @@ QString configError(const AccountConfig& cfg) {
             return QStringLiteral("STUN 和 TURN 地址应为主机名或 IPv4，可附有效端口");
         }
     }
+    if (!QStringList{"auto", "opus", "pcmu", "pcma"}.contains(cfg.audioCodec) ||
+        !QStringList{"h264", "vp8"}.contains(cfg.videoCodec))
+        return QStringLiteral("音频可选 auto、opus、pcmu 或 pcma，视频可选 h264 或 vp8");
+    if (!QStringList{"auto", "studio", "camera", "colorbar"}.contains(cfg.videoSourceMode))
+        return QStringLiteral("视频源可选 auto、studio、camera 或 colorbar");
     if (!cfg.audioFile.isEmpty() && (!cfg.useNullAudio || !QFileInfo(cfg.audioFile).isFile())) {
         return QStringLiteral("WAV 测试音源需要有效文件和 --null-audio");
     }
@@ -387,6 +392,7 @@ struct SipEngine::Impl {
                 if (disconnected) {
                     impl.remoteFramePending.reset();
                     impl.remoteVideoSink.detach();
+                    if (impl.cameraConsent.load() && !impl.config.usesVirtualSource()) eng->togglePreview(false);
                     impl.cameraConsent.store(false);
                     impl.currentCallId.store(PJSUA_INVALID_ID);
                     if (eng->m_impl->recorderCallId == callId) {
@@ -669,14 +675,14 @@ struct SipEngine::Impl {
                     return d;
                 }
             }
-            return PJMEDIA_VID_DEFAULT_CAPTURE_DEV;
+            return PJMEDIA_VID_INVALID_DEV;
         };
 
         if (mode == QStringLiteral("colorbar")) {
-            return pickFirst({colorbarActive, colorbarAny, studioCam, realCam, nullCap});
+            return pickFirst({colorbarActive, colorbarAny, studioCam, nullCap});
         }
         if (mode == QStringLiteral("studio")) {
-            return pickFirst({studioCam, colorbarActive, colorbarAny, realCam, nullCap});
+            return pickFirst({studioCam, colorbarActive, colorbarAny, nullCap});
         }
         if (mode == QStringLiteral("camera")) {
             return pickFirst({realCam, studioCam, colorbarActive, colorbarAny, nullCap});
@@ -684,17 +690,34 @@ struct SipEngine::Impl {
 
         // "auto" mode: useColorbar (e.g. --colorbar) prefers BUPT Studio Cam first
         if (useColorbar) {
-            return pickFirst({studioCam, colorbarActive, colorbarAny, realCam, nullCap});
+            return pickFirst({studioCam, colorbarActive, colorbarAny, nullCap});
         }
         return pickFirst({realCam, studioCam, colorbarActive, colorbarAny, nullCap});
     }
 
-    void configureVideoCodecs() {
+    // Raise a preferred implementation without disabling interoperability.
+    // Dynamic RTP payload numbers come from each SDP negotiation.
+    void configureCodecs() {
+        if (config.audioCodec != QStringLiteral("auto")) {
+            pjsua_codec_info audio[64];
+            unsigned n = 64;
+            bool applied = false;
+            if (pjsua_enum_codecs(audio, &n) == PJ_SUCCESS) {
+                for (unsigned i = 0; i < n; ++i) {
+                    if (!pjStrToQString(audio[i].codec_id).startsWith(config.audioCodec + '/', Qt::CaseInsensitive))
+                        continue;
+                    applied = pjsua_codec_set_priority(&audio[i].codec_id, 254) == PJ_SUCCESS;
+                    break;
+                }
+            }
+            if (!applied) emitLog(QStringLiteral("WARN"), QStringLiteral("首选音频编码不可用，保留默认顺序"));
+        }
         pjsua_codec_info codecs[32];
         unsigned count = 32;
         if (pjsua_vid_enum_codecs(codecs, &count) != PJ_SUCCESS) {
             return;
         }
+        bool firstH264 = true;
         for (unsigned i = 0; i < count; ++i) {
             const QString cid = pjStrToQString(codecs[i].codec_id);
             pjmedia_vid_codec_param param;
@@ -713,12 +736,11 @@ struct SipEngine::Impl {
                 pjsua_vid_codec_set_param(&codecs[i].codec_id, &param);
             }
 
-            if (cid.startsWith(QStringLiteral("H264/97"), Qt::CaseInsensitive)) {
-                pjsua_vid_codec_set_priority(&codecs[i].codec_id, 250);
-            } else if (cid.startsWith(QStringLiteral("H264"), Qt::CaseInsensitive)) {
-                pjsua_vid_codec_set_priority(&codecs[i].codec_id, 245);
-            } else if (cid.startsWith(QStringLiteral("VP8"), Qt::CaseInsensitive)) {
-                pjsua_vid_codec_set_priority(&codecs[i].codec_id, 240);
+            if (cid.startsWith(QStringLiteral("H264/"), Qt::CaseInsensitive)) {
+                pjsua_vid_codec_set_priority(&codecs[i].codec_id, firstH264 ? 250 : 245);
+                firstH264 = false;
+            } else if (cid.startsWith(QStringLiteral("VP8/"), Qt::CaseInsensitive)) {
+                pjsua_vid_codec_set_priority(&codecs[i].codec_id, config.videoCodec == QStringLiteral("vp8") ? 254 : 240);
             }
         }
     }
@@ -879,6 +901,10 @@ struct SipEngine::Impl {
         accCfg.vid_in_auto_show = PJ_FALSE;
         accCfg.vid_out_auto_transmit = PJ_FALSE;  // See startAuthorizedVideo().
         accCfg.vid_cap_dev = selectCaptureDevice(cfg.useColorbarSource, cfg.videoSourceMode);
+        if (cfg.enableVideo && accCfg.vid_cap_dev == PJMEDIA_VID_INVALID_DEV) {
+            emitLog(QStringLiteral("ERROR"), QStringLiteral("所选视频源不可用，请更换视频源或禁用视频"));
+            return false;
+        }
         accCfg.vid_rend_dev = qtRenderDevId;
 
         // Bind/advertise clean local IP for non-ICE RTP/RTCP media (avoids VPN fake-IP 198.18.x.x).
@@ -1117,7 +1143,7 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     }
 
     // Configure H.264 / VP8 video codec parameters (640x480 @ 15fps, 512kbps)
-    m_impl->configureVideoCodecs();
+    m_impl->configureCodecs();
 
     // A direct call has no registrar. Never infer its interface from the
     // unused proxy field, and never announce an unopened transport.
@@ -1289,6 +1315,7 @@ int SipEngine::makeCall(const QString& dstUri, bool withVideo) {
     const bool enableVid = withVideo && m_impl->config.enableVideo;
     if (enableVid && !m_impl->previewActive) {
         togglePreview(true);
+        if (!m_impl->previewActive) return PJSUA_INVALID_ID;
     }
 
     pjsua_call_setting callOpt;
@@ -1304,6 +1331,8 @@ int SipEngine::makeCall(const QString& dstUri, bool withVideo) {
 
     const pj_status_t st = pjsua_call_make_call(m_impl->accId, &pjUri, &callOpt, nullptr, nullptr, &callId);
     if (st != PJ_SUCCESS) {
+        m_impl->cameraConsent.store(false);
+        if (enableVid && !m_impl->config.usesVirtualSource()) togglePreview(false);
         emit logMessage(QStringLiteral("ERROR"),
                         QStringLiteral("发起呼叫 %1 失败: %2").arg(normalized, pjStatusToString(st)));
         return PJSUA_INVALID_ID;
@@ -1333,6 +1362,7 @@ bool SipEngine::answerCall(int callId, bool withVideo) {
     const bool enableVid = withVideo && m_impl->config.enableVideo && (!info.rem_offerer || info.rem_vid_cnt > 0);
     if (enableVid && !m_impl->previewActive) {
         togglePreview(true);
+        if (!m_impl->previewActive) return false;
     }
 
     pjsua_call_setting callOpt;
@@ -1344,6 +1374,8 @@ bool SipEngine::answerCall(int callId, bool withVideo) {
 
     const pj_status_t st = pjsua_call_answer2(targetId, &callOpt, 200, nullptr, nullptr);
     if (st != PJ_SUCCESS) {
+        m_impl->cameraConsent.store(false);
+        if (enableVid && !m_impl->config.usesVirtualSource()) togglePreview(false);
         emit logMessage(QStringLiteral("ERROR"),
                         QStringLiteral("接听呼叫 #%1 失败: %2").arg(targetId).arg(pjStatusToString(st)));
     } else {
@@ -1451,6 +1483,11 @@ bool SipEngine::setVideoSending(int callId, bool enabled) {
         m_impl->cameraConsent.store(enabled);
         return true;
     }
+    const bool openForSend = enabled && !m_impl->previewActive;
+    if (openForSend) {
+        togglePreview(true);
+        if (!m_impl->previewActive) return false;
+    }
     const int vidIdx = pjsua_call_get_vid_stream_idx(targetId);
     bool negotiatedSend = false;
     for (unsigned i = 0; i < info.media_cnt; ++i) {
@@ -1465,7 +1502,6 @@ bool SipEngine::setVideoSending(int callId, bool enabled) {
     pj_status_t st = PJ_SUCCESS;
     const bool previousConsent = m_impl->cameraConsent.exchange(enabled);
     if (enabled && !negotiatedSend) {
-        if (!m_impl->previewActive) togglePreview(true);
         pjsua_call_setting offer;
         pjsua_call_setting_default(&offer);
         offer.aud_cnt = 1;
@@ -1482,6 +1518,7 @@ bool SipEngine::setVideoSending(int callId, bool enabled) {
 
     if (st != PJ_SUCCESS) {
         m_impl->cameraConsent.store(previousConsent);
+        if (openForSend) togglePreview(false);
         emit logMessage(QStringLiteral("WARN"),
                         QStringLiteral("切换视频发送状态失败: %1").arg(pjStatusToString(st)));
     }

@@ -30,10 +30,27 @@ struct AccountConfig {
     bool enableRport = true;
     bool allowContactRewrite = true;
     int keepAliveSec = 15;
+    QString audioCodec = QStringLiteral("auto");
+    QString videoCodec = QStringLiteral("h264");
     bool enableVideo = true;
     bool useColorbarSource = false;
     QString videoSourceMode = QStringLiteral("auto");  // "auto" | "studio" | "camera" | "colorbar"
     bool useNullAudio = false;
+
+    bool usesVirtualSource() const {
+        return videoSourceMode == QStringLiteral("studio") || videoSourceMode == QStringLiteral("colorbar") ||
+               (videoSourceMode == QStringLiteral("auto") && useColorbarSource);
+    }
+
+    void copyMediaFrom(const AccountConfig& source) {
+        enableVideo = source.enableVideo;
+        videoSourceMode = source.videoSourceMode;
+        useColorbarSource = source.useColorbarSource;
+        audioFile = source.audioFile;
+        useNullAudio = source.useNullAudio;
+        videoCodec = source.videoCodec;
+        audioCodec = source.audioCodec;
+    }
 
     static QString demoPassword(const QString& user) {
         if (user == QStringLiteral("3001") || user == QStringLiteral("3002") || user == QStringLiteral("3003"))

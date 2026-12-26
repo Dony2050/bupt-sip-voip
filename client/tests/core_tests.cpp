@@ -21,6 +21,14 @@ int main(int argc, char** argv) {
     CHECK(canonicalPeerKey("sips:Alice@proxy:5061") != canonicalPeerKey("sip:Alice@proxy"));
     auto cfg = AccountConfig::localServerPreset();
     cfg.registrarPort = 5070;
+    cfg.audioCodec = "opus";
+    cfg.videoCodec = "vp8";
+    auto mediaPreset = AccountConfig::p2pDirectPreset();
+    mediaPreset.copyMediaFrom(cfg);
+    CHECK(mediaPreset.p2pMode && mediaPreset.password.isEmpty() && mediaPreset.audioCodec == "opus");
+    CHECK(!mediaPreset.usesVirtualSource());
+    mediaPreset.videoSourceMode = "colorbar";
+    CHECK(mediaPreset.usesVirtualSource());
     CHECK(dialUri("3002", cfg) == "sip:3002@127.0.0.1:5070");
     CHECK(dialUri("sips:alice@proxy", cfg).isEmpty());
     CHECK(dialUri("127.0.0.1:65536", cfg).isEmpty());
@@ -101,6 +109,7 @@ int main(int argc, char** argv) {
     CHECK(store.save());
     CallStorage reloaded("tests", dir.path());
     CHECK(reloaded.load());
+    CHECK(reloaded.accountConfig().videoCodec == "vp8" && reloaded.accountConfig().audioCodec == "opus");
     reloaded.setAccountConfig(cfg);
     CHECK(reloaded.callHistory().size() == 1 && reloaded.contacts().isEmpty());
     CHECK(reloaded.chatMessages().size() == 3 && reloaded.chatMessages().at(2).deliveryState == 3);

@@ -12,7 +12,8 @@ QString mediaSummary(const QosSnapshot& stats, bool videoSending, int remoteFram
             return;
         }
         lines << QStringLiteral("%1  ·  %2  ·  %3").arg(kind, s.codec.isEmpty() ? QStringLiteral("待采样") : s.codec, s.direction);
-        lines << s.path;
+        if (s.iceSelected) lines << s.path.split(QStringLiteral(" · "));
+        else lines << s.path;
         if (s.txPt >= 0 && s.rxPt >= 0) {
             lines << QStringLiteral("PT 发/收 %1/%2   本端 SSRC 0x%3")
                 .arg(s.txPt).arg(s.rxPt).arg(s.localSsrc, 8, 16, QLatin1Char('0'));

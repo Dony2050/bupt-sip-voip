@@ -64,6 +64,8 @@ void setupParser(QCommandLineParser& parser) {
     parser.addOption({QStringLiteral("local-ip"), QStringLiteral("IPv4 address to bind and announce (auto if omitted)."), QStringLiteral("ipv4")});
     parser.addOption({QStringLiteral("tcp"), QStringLiteral("Use SIP over TCP; RTP remains UDP.")});
     parser.addOption({QStringLiteral("force-relay"), QStringLiteral("Use TURN relay candidates only for ICE testing.")});
+    parser.addOption({QStringLiteral("audio-codec"), QStringLiteral("Audio preference: auto | opus | pcmu | pcma."), QStringLiteral("codec")});
+    parser.addOption({QStringLiteral("video-codec"), QStringLiteral("Video preference: h264 | vp8."), QStringLiteral("codec")});
     parser.addOption({QStringLiteral("audio-file"), QStringLiteral("Loop a mono PCM16 WAV as the microphone with --null-audio."), QStringLiteral("path")});
     parser.addOption({QStringLiteral("no-video"), QStringLiteral("Disable preview and video calls.")});
     parser.addOption({QStringLiteral("stun"),
@@ -116,6 +118,7 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
         const auto server = parser.value(QStringLiteral("server")).trimmed();
         if (cfg.p2pMode || cfg.registrarHost.compare(server, Qt::CaseInsensitive) != 0) {
             cfg.password.clear();
+            cfg.rememberPasswords = false;
             cfg.stunServer.clear();
             cfg.enableIce = cfg.enableTurn = cfg.forceRelay = false;
             cfg.localAddress.clear();
@@ -123,6 +126,8 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
         cfg.p2pMode = false;
     }
     if (parser.isSet(QStringLiteral("local-ip"))) cfg.localAddress = parser.value(QStringLiteral("local-ip")).trimmed();
+    if (parser.isSet(QStringLiteral("audio-codec"))) cfg.audioCodec = parser.value(QStringLiteral("audio-codec")).trimmed().toLower();
+    if (parser.isSet(QStringLiteral("video-codec"))) cfg.videoCodec = parser.value(QStringLiteral("video-codec")).trimmed().toLower();
     if (parser.isSet(QStringLiteral("audio-file"))) cfg.audioFile = QFileInfo(parser.value(QStringLiteral("audio-file"))).absoluteFilePath();
     if (parser.isSet(QStringLiteral("tcp"))) cfg.useTcp = true;
     if (parser.isSet(QStringLiteral("force-relay"))) cfg.forceRelay = true;
@@ -130,8 +135,12 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
     if (parser.isSet(QStringLiteral("profile"))) {
         cfg.profileName = parser.value(QStringLiteral("profile"));
     }
+    if ((parser.isSet(QStringLiteral("server-port")) && parser.value(QStringLiteral("server-port")).toInt() != cfg.registrarPort) ||
+        (parser.isSet(QStringLiteral("user")) && cfg.username != parser.value(QStringLiteral("user")))) {
+        cfg.password.clear();
+        cfg.rememberPasswords = false;
+    }
     if (parser.isSet(QStringLiteral("user"))) {
-        if (cfg.username != parser.value(QStringLiteral("user"))) cfg.password.clear();
         cfg.username = parser.value(QStringLiteral("user"));
         cfg.displayName = QStringLiteral("BUPT 分机 %1").arg(cfg.username);
     }
@@ -152,6 +161,10 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
         cfg.enableIce = !cfg.stunServer.isEmpty();
     }
     if (parser.isSet(QStringLiteral("turn"))) {
+        if (cfg.turnServer != parser.value(QStringLiteral("turn"))) {
+            cfg.turnPass.clear();
+            cfg.rememberPasswords = false;
+        }
         cfg.turnServer = parser.value(QStringLiteral("turn"));
         cfg.enableTurn = !cfg.turnServer.isEmpty();
         if (cfg.enableTurn) {
@@ -159,6 +172,10 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
         }
     }
     if (parser.isSet(QStringLiteral("turn-user"))) {
+        if (cfg.turnUser != parser.value(QStringLiteral("turn-user"))) {
+            cfg.turnPass.clear();
+            cfg.rememberPasswords = false;
+        }
         cfg.turnUser = parser.value(QStringLiteral("turn-user"));
     }
     if (parser.isSet(QStringLiteral("turn-pass"))) {

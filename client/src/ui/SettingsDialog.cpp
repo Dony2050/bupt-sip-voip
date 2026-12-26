@@ -3,6 +3,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QStyle>
+#include <QSignalBlocker>
 #include <QNetworkInterface>
 #include <QVBoxLayout>
 
@@ -85,9 +86,12 @@ SettingsPageWidget::SettingsPageWidget(const bupt::AccountConfig& initialConfig,
     // Changing an identity must not silently forward its saved credentials.
     const auto clearPassword = [this] { passwordEdit_->clear(); rememberCheck_->setChecked(false); };
     connect(registrarHostEdit_, &QLineEdit::textEdited, this, clearPassword);
+    connect(registrarPortSpin_, &QSpinBox::valueChanged, this, clearPassword);
+    connect(stunServerEdit_, &QLineEdit::textEdited, this, &SettingsPageWidget::resetNatProbe);
     connect(usernameEdit_, &QLineEdit::textEdited, this, clearPassword);
-    connect(turnServerEdit_, &QLineEdit::textEdited, turnPassEdit_, &QLineEdit::clear);
-    connect(turnUserEdit_, &QLineEdit::textEdited, turnPassEdit_, &QLineEdit::clear);
+    const auto clearTurn = [this] { turnPassEdit_->clear(); rememberCheck_->setChecked(false); };
+    connect(turnServerEdit_, &QLineEdit::textEdited, this, clearTurn);
+    connect(turnUserEdit_, &QLineEdit::textEdited, this, clearTurn);
     loadConfig(initialConfig);
 }
 
@@ -96,7 +100,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     card->setProperty("card", true);
     auto* layout = new QVBoxLayout(card);
     layout->setContentsMargins(22, 20, 22, 20);
-    layout->setSpacing(11);
+    layout->setSpacing(8);
 
     auto* title = new QLabel(QStringLiteral("SIP 账号与媒体配置"), card);
     title->setProperty("role", "cardTitle");
@@ -114,13 +118,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
                                  : usernameEdit_->text().trimmed();
         const QString pass = AccountConfig::demoPassword(user);
         auto preset = AccountConfig::localServerPreset(user, pass, localPortSpin_->value());
-        preset.videoSourceMode = comboIndexToVideoMode(videoSourceCombo_->currentIndex());
-        preset.useColorbarSource = (videoSourceCombo_->currentIndex() == 0 || videoSourceCombo_->currentIndex() == 2);
-        preset.useNullAudio = nullAudioCheck_->isChecked();
-        preset.profileName = baseConfig_.profileName;
-        preset.enableVideo = enableVideoCheck_->isChecked();
-        preset.audioFile = baseConfig_.audioFile;
-        loadConfig(preset);
+        loadServerPreset(preset);
     });
 
     auto* p2pBtn = new QPushButton(QStringLiteral("P2P 直连"), card);
@@ -131,13 +129,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
                                  : usernameEdit_->text().trimmed();
         const int port = localPortSpin_->value() > 0 ? localPortSpin_->value() : 5062;
         auto preset = AccountConfig::p2pDirectPreset(user, port);
-        preset.videoSourceMode = comboIndexToVideoMode(videoSourceCombo_->currentIndex());
-        preset.useColorbarSource = (videoSourceCombo_->currentIndex() == 0 || videoSourceCombo_->currentIndex() == 2);
-        preset.useNullAudio = nullAudioCheck_->isChecked();
-        preset.profileName = baseConfig_.profileName;
-        preset.enableVideo = enableVideoCheck_->isChecked();
-        preset.audioFile = baseConfig_.audioFile;
-        loadConfig(preset);
+        loadServerPreset(preset);
     });
 
     auto* buptBtn = new QPushButton(QStringLiteral("北邮校内 10.105.240.15"), card);
@@ -147,13 +139,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
                                  ? QStringLiteral("3001")
                                  : usernameEdit_->text().trimmed();
         auto preset = AccountConfig::buptCampusPreset(user);
-        preset.videoSourceMode = comboIndexToVideoMode(videoSourceCombo_->currentIndex());
-        preset.useColorbarSource = (videoSourceCombo_->currentIndex() == 0 || videoSourceCombo_->currentIndex() == 2);
-        preset.useNullAudio = nullAudioCheck_->isChecked();
-        preset.profileName = baseConfig_.profileName;
-        preset.enableVideo = enableVideoCheck_->isChecked();
-        preset.audioFile = baseConfig_.audioFile;
-        loadConfig(preset);
+        loadServerPreset(preset);
     });
 
     presetRow->addWidget(localBtn);
@@ -260,7 +246,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
 
     auto* mediaForm = new QGridLayout();
     mediaForm->setHorizontalSpacing(14);
-    mediaForm->setVerticalSpacing(10);
+    mediaForm->setVerticalSpacing(7);
     mediaForm->setColumnStretch(1, 1);
 
     enableVideoCheck_ = new QCheckBox(QStringLiteral("启用视频通话（H.264 / VP8）"), card);
@@ -280,7 +266,27 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     mediaForm->addWidget(enableVideoCheck_, 0, 1);
     mediaForm->addWidget(srcLbl, 1, 0);
     mediaForm->addWidget(videoSourceCombo_, 1, 1);
-    mediaForm->addWidget(nullAudioCheck_, 2, 1);
+    auto* codecLabel = new QLabel(QStringLiteral("首选编码"), card);
+    codecLabel->setProperty("role", "muted");
+    codecLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    audioCodecCombo_ = new QComboBox(card);
+    audioCodecCombo_->addItem(QStringLiteral("音频自动"), QStringLiteral("auto"));
+    audioCodecCombo_->addItem(QStringLiteral("Opus"), QStringLiteral("opus"));
+    audioCodecCombo_->addItem(QStringLiteral("G.711 μ-law"), QStringLiteral("pcmu"));
+    audioCodecCombo_->addItem(QStringLiteral("G.711 A-law"), QStringLiteral("pcma"));
+    videoCodecCombo_ = new QComboBox(card);
+    videoCodecCombo_->addItem(QStringLiteral("H.264"), QStringLiteral("h264"));
+    videoCodecCombo_->addItem(QStringLiteral("VP8"), QStringLiteral("vp8"));
+    auto* codecs = new QHBoxLayout();
+    for (auto* box : {audioCodecCombo_, videoCodecCombo_}) {
+        box->setToolTip(QStringLiteral("调整优先级，保留其他可用编码。最终协商结果见诊断页。"));
+        codecs->addWidget(box, 1);
+    }
+    connect(enableVideoCheck_, &QCheckBox::toggled, videoCodecCombo_, &QWidget::setEnabled);
+    connect(enableVideoCheck_, &QCheckBox::toggled, videoSourceCombo_, &QWidget::setEnabled);
+    mediaForm->addWidget(codecLabel, 2, 0);
+    mediaForm->addLayout(codecs, 2, 1);
+    mediaForm->addWidget(nullAudioCheck_, 3, 1);
     layout->addLayout(mediaForm);
 
     layout->addStretch(1);
@@ -443,14 +449,13 @@ QFrame* SettingsPageWidget::buildNatCard() {
     return card;
 }
 
-void SettingsPageWidget::loadConfig(const bupt::AccountConfig& cfg) {
-    baseConfig_ = cfg;
-    displayNameEdit_->setText(cfg.displayName);
-    usernameEdit_->setText(cfg.username);
-    showPassBtn_->setChecked(false);
-    passwordEdit_->setText(cfg.password);
-    rememberCheck_->setChecked(cfg.rememberPasswords);
-    localAddressCombo_->setCurrentText(cfg.localAddress);
+void SettingsPageWidget::loadServerPreset(AccountConfig preset) {
+    preset.copyMediaFrom(config());
+    preset.profileName = baseConfig_.profileName;
+    loadConfig(preset);
+}
+
+void SettingsPageWidget::resetNatProbe() {
     natProbeBtn_->setEnabled(true);
     natProbeBtn_->setText(QStringLiteral("探测映射"));
     natTypeBadge_->setText(QStringLiteral("未探测"));
@@ -458,12 +463,30 @@ void SettingsPageWidget::loadConfig(const bupt::AccountConfig& cfg) {
     natMappedAddrLabel_->setText(QStringLiteral("映射地址  —"));
     natDetailLabel_->setText(QStringLiteral("向编辑框中的 STUN 服务器发送 Binding 请求，无需先保存。"));
     natRecommendLabel_->setText(QStringLiteral("仅反映本次 UDP 映射。实际媒体路径请在通话诊断页查看。"));
+    natTypeBadge_->style()->unpolish(natTypeBadge_);
+    natTypeBadge_->style()->polish(natTypeBadge_);
+}
+
+void SettingsPageWidget::loadConfig(const bupt::AccountConfig& cfg) {
+    const QSignalBlocker loadingPort(registrarPortSpin_);
+    baseConfig_ = cfg;
+    displayNameEdit_->setText(cfg.displayName);
+    usernameEdit_->setText(cfg.username);
+    showPassBtn_->setChecked(false);
+    passwordEdit_->setText(cfg.password);
+    rememberCheck_->setChecked(cfg.rememberPasswords);
+    localAddressCombo_->setCurrentText(cfg.localAddress);
+    resetNatProbe();
     registrarHostEdit_->setText(cfg.registrarHost);
     registrarPortSpin_->setValue(cfg.registrarPort > 0 ? cfg.registrarPort : 5060);
     localPortSpin_->setValue(cfg.localUdpPort);
     transportCombo_->setCurrentIndex(cfg.useTcp ? 1 : 0);
     p2pModeCheck_->setChecked(cfg.p2pMode);
     enableVideoCheck_->setChecked(cfg.enableVideo);
+    videoSourceCombo_->setEnabled(cfg.enableVideo);
+    videoCodecCombo_->setEnabled(cfg.enableVideo);
+    audioCodecCombo_->setCurrentIndex(qMax(0, audioCodecCombo_->findData(cfg.audioCodec)));
+    videoCodecCombo_->setCurrentIndex(qMax(0, videoCodecCombo_->findData(cfg.videoCodec)));
     videoSourceCombo_->setCurrentIndex(videoModeToComboIndex(cfg));
     nullAudioCheck_->setChecked(cfg.useNullAudio);
 
@@ -495,6 +518,8 @@ bupt::AccountConfig SettingsPageWidget::config() const {
     cfg.useTcp = (transportCombo_->currentIndex() == 1);
     cfg.p2pMode = p2pModeCheck_->isChecked();
     cfg.enableVideo = enableVideoCheck_->isChecked();
+    cfg.audioCodec = audioCodecCombo_->currentData().toString();
+    cfg.videoCodec = videoCodecCombo_->currentData().toString();
     cfg.videoSourceMode = comboIndexToVideoMode(videoSourceCombo_->currentIndex());
     cfg.useColorbarSource = (videoSourceCombo_->currentIndex() == 0 || videoSourceCombo_->currentIndex() == 2);
     cfg.useNullAudio = nullAudioCheck_->isChecked();
@@ -531,6 +556,8 @@ void SettingsPageWidget::triggerNatProbe() {
 }
 
 void SettingsPageWidget::updateNatProbeResult(const bupt::NatProbeResult& result) {
+    // Editing the server or switching a preset invalidates this observation.
+    if (natProbeBtn_->isEnabled()) return;
     natProbeBtn_->setEnabled(true);
     natProbeBtn_->setText(QStringLiteral("探测映射"));
 
