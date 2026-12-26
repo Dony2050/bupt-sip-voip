@@ -78,3 +78,67 @@ jobs:
           if ($LASTEXITCODE -eq 0) { throw 'Must never replace existing results' }
           if (!(Test-Path "$output\本次自检.txt")) { throw 'Previous result not preserved' }
           exit 0
+
+  rebuild-archive:
+    # This optional job rebuilds all of PJSIP in a directory without .git.
+    # It does not publish an EXE or replace the pinned classroom distribution.
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[rebuild-zip]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Recreate the source ZIP and extract it outside the checkout
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = Join-Path $env:RUNNER_TEMP '计网 源码'
+          $zips = Join-Path $env:RUNNER_TEMP '交付'
+          python scripts/package_submission.py --source-only --output-dir $zips
+          if ($LASTEXITCODE) { throw 'Source export failed' }
+          Expand-Archive -LiteralPath "$zips\BUPT-SipPhone-源代码.zip" -DestinationPath $dest
+          $tree = Join-Path $dest 'BUPT-SipPhone'
+          if ((Test-Path "$tree\.git") -or (Test-Path "$tree\client\third_party")) {
+            throw 'The source ZIP must not use an existing checkout or PJSIP'
+          }
+          "SOURCE_TREE=$tree" >> $env:GITHUB_ENV
+          "WINDOWS_IMAGE=$env:ImageVersion" >> $env:GITHUB_ENV
+          "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP\vcpkg-cache" >> $env:GITHUB_ENV
+          New-Item -ItemType Directory "$env:RUNNER_TEMP\vcpkg-cache" -Force | Out-Null
+
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          cache: true
+
+      - uses: actions/cache@v5
+        with:
+          path: ${{ runner.temp }}/vcpkg-cache
+          key: vcpkg-x64-windows-sdl2-openh264-vpx-opus-${{ env.WINDOWS_IMAGE }}
+
+      - name: Build with the documented developer shell, run CTest and call from the newly deployed EXE
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = if ($env:VCPKG_INSTALLATION_ROOT) { $env:VCPKG_INSTALLATION_ROOT } else { 'C:\vcpkg' }
+          & "$root\vcpkg.exe" install sdl2 openh264 libvpx opus --triplet x64-windows
+          if ($LASTEXITCODE) { throw 'vcpkg installation failed' }
+          $finder = Join-Path "${env:ProgramFiles(x86)}" 'Microsoft Visual Studio\Installer\vswhere.exe'
+          $vs = & $finder -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          if (!$vs) { throw 'Missing MSVC x64 build tools' }
+          & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
+          Set-Location $env:SOURCE_TREE
+          python -c "import ctypes,os; print('ACP:',ctypes.windll.kernel32.GetACP(),'Source:',os.getcwd())"
+          .\client\scripts\build_windows.ps1 -QtPrefix $env:QT_ROOT_DIR -VcpkgPrefix "$root\installed\x64-windows" -Generator Ninja
+          if ($LASTEXITCODE) { throw 'Source build failed' }
+          $exe = Join-Path $env:SOURCE_TREE 'client\dist\BUPT-SipPhone-win64\BUPT-SipPhone.exe'
+          Get-FileHash -LiteralPath $exe -Algorithm SHA256 | Format-List
+          python scripts/run_e2e_capture.py --binary $exe --isolated-path --qt-platform windows --no-capture --scenarios register,direct,proxy,ivr,lifecycle,tcp,upgrade --output-dir "$env:RUNNER_TEMP\新编译程序 验证"
+          if ($LASTEXITCODE) { throw 'Freshly built client did not complete the 7 scenarios' }

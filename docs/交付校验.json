@@ -71,7 +71,7 @@
   "files": {
     ".gitattributes": "f3d58a258423ff8906c50a969dda465a70bf774a37934192c2604568d0612a60",
     ".github/workflows/build-windows.yml": "b1b019df388c564453ee973bb2f74c30d6c023635571f862320d53b440781e65",
-    ".github/workflows/verify-delivery.yml": "31537ce5d152eb51934c940e89035a67c5bfb19b95ad403aeede63933d7ad929",
+    ".github/workflows/verify-delivery.yml": "a2d5eb05c7cf66f817cf96961987cf75ebb71f6628035b5e3e5b64595aeb906a",
     ".github/workflows/verify-voip.yml": "39f321f39ba8c01815bab1381909773b7a6c445500e0f6f980a09e51d40ccdfc",
     ".gitignore": "8af90fcbd93979e3164a328c3b469d06e62d2ae99ed2874569a9e17aad16ade3",
     "README.md": "9f35718424d09598bee6e87e155a9f6ca6dd6a3378c8b1e4430c9a686d4c11ef",
@@ -173,7 +173,7 @@
     "docs/windows-path/before.json": "028a4c805ad4726015092886cca0ea529877fbe152994ab8d99a605bf80eb2da",
     "docs/windows-path/before.txt": "7b99aa4618d8905b64d9b8d21d380e6334efce4d2a67c4648a5eaf806271311e",
     "docs/windows-path/english-path.json": "97f7432e6bd32aea3fd1cff7c34f36414ffc4a7d42ce875816c1d56df7979baa",
-    "docs/交付与复现.md": "26c6cb9e3d3fee8e5b33674c3f832cf5501a5adcbb10c847f7eaa884e87e2f91",
+    "docs/交付与复现.md": "43c09317f9dde03d44b690da562daec237e9906a4d5280de42b3cf01d2419518",
     "docs/全景审查报告.md": "27e6e402a24090eb5df5e7247ea7a4db4e93855a41030c0f72e6508610f6d679",
     "docs/媒体时间轴.json": "4c89b485bf979f525db9f81c7602c64f292d566635962f6af4ee34c5f852e888",
     "docs/现场记录表.md": "2d6b48933d8a2127e106aba03173d8cf9b75cef0845137b5d5754148d287c55a",
