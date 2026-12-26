@@ -1684,6 +1684,8 @@ void MainWindow::onQosUpdated(const bupt::QosSnapshot& stats) {
         } else if (config_.p2pMode) {
             parts << QStringLiteral("P2P");
         }
+        if (stats.noIncomingMedia() && activeCallConnected_ && !callOnHold_)
+            parts = QStringList{QStringLiteral("暂未收到媒体，请检查对端或网络")};
         videoStage_->setHudInfo(parts.join(QStringLiteral(" · ")));
     }
 }
@@ -2799,6 +2801,9 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res["audioRx"] = qint64(lastStats_.audio.rxPackets);
         res["videoTx"] = qint64(lastStats_.video.txPackets);
         res["videoRx"] = qint64(lastStats_.video.rxPackets);
+        res["audioLost"] = qint64(lastStats_.audio.rxLost);
+        res["videoLost"] = qint64(lastStats_.video.rxLost);
+        res["noIncomingMedia"] = lastStats_.noIncomingMedia() && activeCallConnected_ && !callOnHold_;
         res["callId"] = lastStats_.callId;
         res["txAudioPT"] = lastStats_.audio.txPt;
         res["txVideoPT"] = lastStats_.video.txPt;

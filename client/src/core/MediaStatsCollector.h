@@ -21,6 +21,9 @@ private:
         quint64 rx = 0;
         quint32 ssrc = 0;
         bool valid = false;
+        bool expecting = false;
+        quint32 received = 0;
+        qint64 quietMs = 0;
     };
     QElapsedTimer m_interval;
     Counters m_audio;

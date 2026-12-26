@@ -102,7 +102,8 @@ QosSnapshot MediaStatsCollector::collect(pjsua_call_id callId) {
     if (pjsua_call_get_info(callId, &ci) != PJ_SUCCESS) return snap;
     snap.callId = pjStrToQString(ci.call_id);
     snap.timestampMs = QDateTime::currentMSecsSinceEpoch();
-    const double interval = m_interval.isValid() ? m_interval.elapsed() / 1000.0 : 0.0;
+    const qint64 elapsedMs = m_interval.isValid() ? m_interval.elapsed() : 0;
+    const double interval = elapsedMs / 1000.0;
     m_interval.start();
 
     // The call policy allows one audio and one video stream. A re-INVITE
@@ -148,11 +149,14 @@ QosSnapshot MediaStatsCollector::collect(pjsua_call_id callId) {
         stream.rxReordered = rx.reorder;
         stream.rxDuplicate = rx.dup;
         stream.hasStats = true;
+        stream.expectingRtp = med.status == PJSUA_CALL_MEDIA_ACTIVE && (med.dir & PJMEDIA_DIR_DECODING);
         if (previous.valid && previous.ssrc == stream.localSsrc) {
             stream.txKbps = computeKbps(tx.bytes, previous.tx, interval);
             stream.rxKbps = computeKbps(rx.bytes, previous.rx, interval);
+            if (previous.expecting && stream.expectingRtp && rx.pkt == previous.received)
+                stream.withoutRxMs = previous.quietMs + elapsedMs;
         }
-        previous = {tx.bytes, rx.bytes, stream.localSsrc, true};
+        previous = {tx.bytes, rx.bytes, stream.localSsrc, true, stream.expectingRtp, rx.pkt, stream.withoutRxMs};
         snap.txPackets += tx.pkt;
         snap.rxPackets += rx.pkt;
         snap.rxLost += rx.loss;

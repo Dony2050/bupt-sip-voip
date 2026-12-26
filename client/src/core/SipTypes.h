@@ -177,6 +177,8 @@ struct RtpStreamSnapshot {
     quint32 localSsrc = 0;
     bool hasStats = false;
     bool iceSelected = false;
+    bool expectingRtp = false;
+    qint64 withoutRxMs = 0;  // Based on changes between samples, not exact packet arrival times.
 };
 
 struct QosSnapshot {
@@ -193,6 +195,14 @@ struct QosSnapshot {
     RtpStreamSnapshot audio;
     RtpStreamSnapshot video;
     bool iceActive = false;
+
+    bool noIncomingMedia() const {
+        // Silence suppression or a paused camera can also stop RTP. Only
+        // indicate the observation if every expected stream has stopped.
+        return (audio.expectingRtp || video.expectingRtp) &&
+               (!audio.expectingRtp || audio.withoutRxMs >= 2500) &&
+               (!video.expectingRtp || video.withoutRxMs >= 2500);
+    }
 };
 
 struct NatProbeResult {

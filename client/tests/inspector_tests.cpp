@@ -68,6 +68,16 @@ int main(int argc, char** argv) {
     snapshot.audio.localSsrc = 0x01234567;
     snapshot.audio.hasStats = true;
     snapshot.audio.path = "ICE relay A - relay B";
+    CHECK(!snapshot.noIncomingMedia());
+    snapshot.audio.expectingRtp = true;
+    snapshot.audio.withoutRxMs = 2800;
+    CHECK(snapshot.noIncomingMedia());
+    snapshot.video.expectingRtp = true;
+    CHECK(!snapshot.noIncomingMedia());
+    snapshot.video.withoutRxMs = 3100;
+    CHECK(snapshot.noIncomingMedia());
+    snapshot.audio.withoutRxMs = 0;
+    CHECK(!snapshot.noIncomingMedia());
     panel.updateMedia(snapshot, false, 0);
     CHECK(panel.showMedia(true));
     CHECK(media->toPlainText().contains("0x01234567") && media->toPlainText().contains("8/8"));

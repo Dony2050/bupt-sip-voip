@@ -19,10 +19,14 @@ QString mediaSummary(const QosSnapshot& stats, bool videoSending, int remoteFram
                 .arg(s.txPt).arg(s.rxPt).arg(s.localSsrc, 8, 16, QLatin1Char('0'));
         }
         if (s.hasStats) {
+            if (s.expectingRtp && s.withoutRxMs >= 2500)
+                lines << QStringLiteral("最近 %1 秒未观察到新收包").arg(s.withoutRxMs / 1000., 0, 'f', 1);
             lines << QStringLiteral("RTP 发 %1  收 %2   丢 %3  乱序 %4  重复 %5")
                 .arg(s.txPackets).arg(s.rxPackets).arg(s.rxLost).arg(s.rxReordered).arg(s.rxDuplicate);
         }
     };
+    if (stats.noIncomingMedia())
+        lines << QStringLiteral("暂未收到 RTP，请核对对端是否静音、停止视频或网络中断。");
     stream(QStringLiteral("音频"), stats.audio);
     lines << QString();
     stream(QStringLiteral("视频"), stats.video);
