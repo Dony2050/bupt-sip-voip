@@ -1,0 +1,14 @@
+BUPT-SipPhone 第三方组件清单
+
+PJSIP 2.18 (pjproject)   https://github.com/pjsip/pjproject/tree/2.18
+Qt 6.8.3 (qtbase)        https://code.qt.io/cgit/qt/qtbase.git/tree/?h=v6.8.3
+Opus                     https://github.com/xiph/opus
+OpenH264                 https://github.com/cisco/openh264
+libvpx                   https://github.com/webmproject/libvpx
+SDL2 (Windows)           https://github.com/libsdl-org/SDL/tree/SDL2
+
+构建方式与源码版本见配套源码中的 client/scripts/、scripts/ 和 .github/workflows/。
+Qt 框架按动态库方式随包提供，可替换为 ABI 兼容的库。macOS 更换后需重新本地签名。
+macOS 包从源码静态构建 Opus 1.5.2、OpenH264 2.6.0、libvpx 1.15.2 和 PJSIP。
+Windows 包使用 vcpkg x64-windows，随包附版本记录与对应组件的版权说明。
+本目录保留依赖中的许可和版权文本，不对项目自有代码另作授权声明。

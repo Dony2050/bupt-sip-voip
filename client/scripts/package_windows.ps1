@@ -27,12 +27,30 @@ $crt = Get-ChildItem (Join-Path $env:VCToolsRedistDir "x64") -Directory -Filter 
 if (!$crt) { throw "Missing x64 Visual C++ redistributable" }
 Get-ChildItem $crt.FullName -Filter "*.dll" | Copy-Item -Destination $pkg -Force
 foreach ($file in @("Qt6Core.dll","Qt6Gui.dll","Qt6Network.dll","Qt6Widgets.dll",
-                     "platforms\qwindows.dll","vcruntime140.dll","msvcp140.dll")) {
+                     "platforms\qwindows.dll","imageformats\qjpeg.dll","vcruntime140.dll","msvcp140.dll")) {
     if (!(Test-Path (Join-Path $pkg $file))) { throw "Missing required runtime $file" }
 }
 Copy-Item (Join-Path $PSScriptRoot "README_Windows.txt") $pkg
-$stamp = & git -C $PSScriptRoot rev-parse HEAD 2>$null
-if ($LASTEXITCODE -eq 0) { Set-Content (Join-Path $pkg "SOURCE_COMMIT.txt") $stamp -Encoding ascii }
+$notices = Join-Path $pkg "Notices"
+Copy-Item -Recurse (Join-Path $PSScriptRoot "..\notices") $notices
+$statusFile = Join-Path $VcpkgPrefix "..\vcpkg\status"
+$statusText = (Get-Content -Raw $statusFile) -replace "\r", ""
+$versions = foreach ($lib in @("sdl2","openh264","libvpx","opus")) {
+    Copy-Item (Join-Path $VcpkgPrefix "share\$lib\copyright") (Join-Path $notices "$lib-copyright.txt")
+    $installed = $statusText -split "\n\n" | Where-Object {
+        $_ -match "(?m)^Package: $lib$" -and $_ -match "(?m)^Architecture: x64-windows$" -and $_ -notmatch "(?m)^Feature:"
+    } | Select-Object -First 1
+    if (!$installed -or $installed -notmatch "(?m)^Version(?:-String|-Semver|-Date)?: (.+)$") { throw "Missing version of $lib in vcpkg status" }
+    "$lib x64-windows $($Matches[1])"
+}
+Set-Content (Join-Path $notices "VCPKG_VERSIONS.txt") $versions -Encoding ascii
+$repository = Join-Path $PSScriptRoot "..\.."
+if (Test-Path (Join-Path $repository ".git")) {
+    $stamp = & git -C $repository rev-parse HEAD
+    if ($LASTEXITCODE -ne 0) { throw "Cannot determine source revision" }
+    if (& git -C $repository status --porcelain -- client) { $stamp += " (modified build inputs)" }
+    Set-Content (Join-Path $pkg "SOURCE_COMMIT.txt") $stamp -Encoding ascii
+}
 $originalPath = $env:PATH
 $originalPlugins = $env:QT_PLUGIN_PATH
 $log = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())

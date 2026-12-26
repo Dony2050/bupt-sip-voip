@@ -60,6 +60,8 @@ if (-not (Test-Path (Join-Path $PjSrcDir "CMakeLists.txt"))) {
     if ($LASTEXITCODE -ne 0) { throw "PJSIP clone failed" }
 }
 if ((git -C $PjSrcDir rev-parse HEAD) -ne "bd4a7189d83d94237b6f42f3b8274664dbe6ff94") { throw "Expected pjproject tag 2.18" }
+git -C $PjSrcDir diff --quiet HEAD --
+if ($LASTEXITCODE -ne 0) { throw "Modified pjproject source. Use a clean 2.18 checkout." }
 if (!$QtPrefix -or !$VcpkgPrefix) { throw "Specify QtPrefix and VcpkgPrefix (installed/x64-windows)" }
 
 # 2. Sync config_site.h
@@ -72,7 +74,20 @@ if (Test-Path $SiteConfigSrc) {
 }
 
 # 3. Build & install PJSIP 2.18 static libraries
-if (-not $SkipPjsipBuild) {
+$stampPath = Join-Path $PjInstallDir "build-inputs.txt"
+$inputs = @(
+    (git -C $PjSrcDir rev-parse HEAD),
+    (Get-FileHash $SiteConfigSrc).Hash,
+    (Get-FileHash $PSCommandPath).Hash,
+    (Get-FileHash (Join-Path $VcpkgPrefix "..\vcpkg\status")).Hash,
+    $Generator, $BuildType, ($PrefixPaths -join ";"), $env:VCToolsVersion
+) -join "|"
+if ($SkipPjsipBuild) {
+    if (!(Test-Path $stampPath) -or (Get-Content -Raw $stampPath).Trim() -cne $inputs) {
+        throw "PJSIP inputs changed or no successful build found. Omit -SkipPjsipBuild."
+    }
+} else {
+    Remove-Item -LiteralPath $stampPath -ErrorAction SilentlyContinue
     Write-Host "[3/5] Configuring and building PJSIP 2.18..." -ForegroundColor Yellow
     $PjCmakeArgs = @(
         "-S", $PjSrcDir,
@@ -99,14 +114,19 @@ if (-not $SkipPjsipBuild) {
         $PjCmakeArgs += "-DCMAKE_PREFIX_PATH=$($PrefixPaths -join ';')"
     }
 
-    & cmake @PjCmakeArgs
+    & cmake --fresh @PjCmakeArgs
     if ($LASTEXITCODE -ne 0) { throw "PJSIP CMake configure failed" }
 
+    $cache = Get-Content (Join-Path $PjBuildDir "CMakeCache.txt")
+    foreach ($feature in @("VIDEO","VIDEODEV_DSHOW","VIDEODEV_SDL","OPEN_H264_CODEC","VPX_CODEC","OPUS_CODEC")) {
+        if ($cache -notcontains "PJMEDIA_WITH_$($feature):BOOL=ON") { throw "PJSIP disabled $feature" }
+    }
     & cmake --build $PjBuildDir --config $BuildType --parallel
     if ($LASTEXITCODE -ne 0) { throw "PJSIP build failed" }
 
     & cmake --install $PjBuildDir --config $BuildType
     if ($LASTEXITCODE -ne 0) { throw "PJSIP install failed" }
+    Set-Content $stampPath $inputs -Encoding utf8
 }
 
 # 4. Configure and build BUPT-SipPhone
@@ -126,7 +146,7 @@ if ($Generator -like "Visual Studio*") {
     $AppCmakeArgs += "-DCMAKE_BUILD_TYPE=$BuildType"
 }
 
-& cmake @AppCmakeArgs
+& cmake --fresh @AppCmakeArgs
 if ($LASTEXITCODE -ne 0) { throw "BUPT-SipPhone CMake configure failed" }
 
 & cmake --build $AppBuildDir --config $BuildType --parallel
