@@ -22,6 +22,7 @@ import math
 import os
 import random
 import re
+import ipaddress
 import secrets
 import signal
 import socket
@@ -494,9 +495,7 @@ def inject_via_nat_params(via_value: str, src_ip: str, src_port: int) -> str:
     via = parse_via(via_value)
     via.set_param("received", src_ip)
     if via.has_param("rport"):
-        existing = via.get_param("rport")
-        if existing is None or existing == "":
-            via.set_param("rport", str(src_port))
+        via.set_param("rport", str(src_port))
     return via.to_string()
 
 
@@ -724,8 +723,12 @@ class SipMessage:
             name = name.strip()
             val = val.strip()
             headers.append((name, val))
-            if canonical_header_name(name) == "content-length" and val.isdigit():
+            if canonical_header_name(name) == "content-length":
+                if content_length is not None or not re.fullmatch(r"[0-9]{1,7}", val):
+                    return None
                 content_length = int(val)
+                if content_length > len(body):
+                    return None
 
         if content_length is not None and len(body) > content_length:
             body = body[:content_length]
@@ -973,91 +976,55 @@ def build_ivr_sdp_answer(
     local_rtp_port: int,
     offer: Optional[ParsedSdp],
     session_id: int,
+    version: Optional[int] = None,
 ) -> Tuple[bytes, int, Optional[Tuple[str, int]], str]:
     """
     Build an RFC 3264 compliant SDP answer for IVR 12345.
     Returns (sdp_bytes, negotiated_audio_pt, remote_rtp_addr, answer_direction).
     """
-    audio_pt = 0  # Default PCMU
-    remote_addr: Optional[Tuple[str, int]] = None
-    answer_dir = "sendrecv"
-    dtmf_pt: Optional[str] = None
-
+    # This lab UAS requires an early IPv4 RTP/AVP offer. Never insert an
+    # unoffered m-line, codec, or secure profile into an answer (RFC 3264 §6).
+    if not offer or not offer.media:
+        raise ValueError("IVR requires an SDP offer")
     lines = [
         "v=0",
-        f"o=bupt-ivr {session_id} {session_id} IN IP4 {local_ip}",
+        f"o=bupt-ivr {session_id} {version if version is not None else session_id} IN IP4 {local_ip}",
         "s=BUPT IVR Echo & Tone Service (12345)",
         f"c=IN IP4 {local_ip}",
         "t=0 0",
     ]
-
-    if not offer or not offer.media:
-        lines.extend(
-            [
-                f"m=audio {local_rtp_port} RTP/AVP 0",
-                "a=rtpmap:0 PCMU/8000",
-                "a=ptime:20",
-                "a=sendrecv",
-            ]
-        )
-        return ("\r\n".join(lines) + "\r\n").encode("utf-8"), 0, None, "sendrecv"
-
-    audio_answered = False
+    accepted = None
+    reverse = {"sendonly": "recvonly", "recvonly": "sendonly",
+               "sendrecv": "sendrecv", "inactive": "inactive"}
     for m in offer.media:
-        if m.media_type == "audio" and not audio_answered and m.port > 0:
-            audio_answered = True
-            if "0" in m.formats:
-                audio_pt = 0
-            elif "8" in m.formats:
-                audio_pt = 8
-            else:
-                audio_pt = 0
-
-            for pt, codec_name in m.rtpmap.items():
-                if "telephone-event/8000" in codec_name:
-                    dtmf_pt = pt
-                    break
-
-            ip = m.connection_ip or offer.session_ip
-            if ip and m.port > 0 and ip != "0.0.0.0":
-                remote_addr = (ip, m.port)
-
-            if m.direction == "sendonly":
-                answer_dir = "recvonly"
-            elif m.direction == "recvonly":
-                answer_dir = "sendonly"
-            elif m.direction == "inactive":
-                answer_dir = "inactive"
-            else:
-                answer_dir = "sendrecv"
-
-            fmts = [str(audio_pt)]
-            if dtmf_pt:
-                fmts.append(dtmf_pt)
-            codec_label = "PCMU/8000" if audio_pt == 0 else "PCMA/8000"
-            lines.append(f"m=audio {local_rtp_port} RTP/AVP {' '.join(fmts)}")
-            lines.append(f"a=rtpmap:{audio_pt} {codec_label}")
-            if dtmf_pt:
-                lines.append(f"a=rtpmap:{dtmf_pt} telephone-event/8000")
-                lines.append(f"a=fmtp:{dtmf_pt} 0-16")
-            lines.append("a=ptime:20")
-            lines.append(f"a={answer_dir}")
-        else:
-            # RFC 3264: reject extra/video streams by setting port to 0
-            first_fmt = m.formats[0] if m.formats else "0"
-            lines.append(f"m={m.media_type} 0 {m.proto} {first_fmt}")
-
-    if not audio_answered:
-        lines.extend(
-            [
-                f"m=audio {local_rtp_port} RTP/AVP 0",
-                "a=rtpmap:0 PCMU/8000",
-                "a=ptime:20",
-                "a=sendrecv",
-            ]
-        )
-
-    return ("\r\n".join(lines) + "\r\n").encode("utf-8"), audio_pt, remote_addr, answer_dir
+        # Only static G.711 payloads are supported by the tone and echo loop.
+        codec = next(((pt, name) for pt, name in (("0", "PCMU/8000"), ("8", "PCMA/8000"))
+                      if pt in m.formats and m.rtpmap.get(pt, name.lower()) in
+                      (name.lower(), name.lower() + "/1")), None)
+        ip = m.connection_ip or offer.session_ip
+        if (accepted is not None or m.media_type != "audio" or not codec or
+                m.proto.upper() not in ("RTP/AVP", "RTP/AVPF") or
+                not ip or not (0 < m.port <= 65535)):
+            lines.append(f"m={m.media_type} 0 {m.proto} {m.formats[0]}")
+            continue
+        address = ipaddress.IPv4Address(ip)
+        if address.is_multicast or int(address) == 0xffffffff:
+            raise ValueError("IVR expects unicast RTP")
+        pt, name = codec
+        direction = "inactive" if address.is_unspecified else reverse[m.direction]
+        target = None if address.is_unspecified else (ip, m.port)
+        accepted = (int(pt), target, direction)
+        event = next((p for p in m.formats if m.rtpmap.get(p) == "telephone-event/8000"
+                      and p.isdigit() and 96 <= int(p) <= 127), None)
+        formats = f"{pt} {event}" if event else pt
+        lines.extend([f"m=audio {local_rtp_port} {m.proto} {formats}",
+                      f"a=rtpmap:{pt} {name}"])
+        if event:
+            lines.extend([f"a=rtpmap:{event} telephone-event/8000", f"a=fmtp:{event} 0-15"])
+        lines.extend(["a=ptime:20", f"a={direction}"])
+    if accepted is None:
+        raise ValueError("No compatible active G.711 audio stream")
+    return ("\r\n".join(lines) + "\r\n").encode("utf-8"), *accepted
 
 
 class IvrRtpProtocol(asyncio.DatagramProtocol):
@@ -1081,16 +1048,24 @@ class IvrRtpProtocol(asyncio.DatagramProtocol):
         header_len = 12 + 4 * csrc_count
         if len(data) <= header_len:
             return
-        # Symmetric RTP: lock onto caller's actual UDP source address
+        if self.session.direction not in ("recvonly", "sendrecv") or pt != self.session.payload_type:
+            return
+        if data[0] & 0x10:  # Extension length in 32-bit words, excluding the extension header
+            if len(data) < header_len + 4:
+                return
+            header_len += 4 + 4 * struct.unpack_from("!H", data, header_len + 2)[0]
+        padding = data[-1] if data[0] & 0x20 else 0
+        if header_len + padding >= len(data) or (data[0] & 0x20 and not padding):
+            return
         self.session.remote_rtp_addr = addr
         self.session.rx_packets += 1
         self.session.last_activity = time.monotonic()
-
-        # Echo matching G.711 audio frames (ignore RFC 2833 DTMF / unknown PT)
-        if pt == self.session.payload_type:
-            payload = data[header_len:]
-            if payload:
-                self.session.echo_queue.append(payload)
+        if self.session.direction == "sendrecv":
+            # G.711 has one sample per byte. Repacketize variable ptime as 20 ms.
+            self.session.samples.extend(data[header_len:len(data) - padding])
+            while len(self.session.samples) >= 160:
+                self.session.echo_queue.append(bytes(self.session.samples[:160]))
+                del self.session.samples[:160]
 
 
 @dataclass
@@ -1105,7 +1080,11 @@ class IvrSession:
     rtp_transport: Optional[asyncio.DatagramTransport] = None
     rtp_task: Optional[asyncio.Task[Any]] = None
     echo_queue: Deque[bytes] = field(default_factory=lambda: deque(maxlen=50))
-    on_hold: bool = False
+    samples: bytearray = field(default_factory=bytearray)
+    direction: str = "sendrecv"
+    last_invite_seq: int = 0
+    sdp_version: int = 1
+    answer_retry: Optional[asyncio.TimerHandle] = None
     confirmed: bool = False
     started_at: float = field(default_factory=time.monotonic)
     last_activity: float = field(default_factory=time.monotonic)
@@ -1117,6 +1096,8 @@ class IvrSession:
     sdp_session_id: int = field(default_factory=lambda: random.randint(100000, 9999999))
 
     async def stop(self) -> None:
+        if self.answer_retry:
+            self.answer_retry.cancel()
         if self.rtp_task and not self.rtp_task.done():
             self.rtp_task.cancel()
             try:
@@ -1145,6 +1126,7 @@ class RegistrationBinding:
     user_agent: str = ""
     last_options_sent: float = 0.0
     last_options_ok: float = 0.0
+    cseq: int = 0
 
     def is_expired(self, now: Optional[float] = None) -> bool:
         return (now if now is not None else time.monotonic()) >= self.expires_at
@@ -1163,6 +1145,8 @@ class ProxyTransaction:
     created_at: float = field(default_factory=time.monotonic)
     final_status: Optional[int] = None
     cancelled: bool = False
+    provisional: bool = False
+    retry: Optional[asyncio.TimerHandle] = None
 
 
 @dataclass
@@ -1182,7 +1166,7 @@ class DialogState:
 
 @dataclass
 class ServerConfig:
-    host: str = "0.0.0.0"
+    host: str = "127.0.0.1"
     port: int = DEFAULT_SIP_PORT
     advertised_ip: Optional[str] = None
     enable_tcp: bool = True
@@ -1254,22 +1238,24 @@ class SipTcpConnection(asyncio.Protocol):
             if sep_idx == -1:
                 sep_idx = self.buffer.find(b"\n\n")
                 sep_len = 2
-            if sep_idx == -1:
-                # Incomplete headers; wait for more bytes (guard against abuse)
-                if len(self.buffer) > 65536:
-                    self.buffer.clear()
+            # SIP over TCP needs one unambiguous Content-Length, including
+            # compact l:. Close on framing errors instead of desynchronizing.
+            if sep_idx > 65536 or (sep_idx == -1 and len(self.buffer) > 65536):
+                self.buffer.clear()
+                if self.transport:
+                    self.transport.close()
                 return
-
+            if sep_idx == -1:
+                return
             head_bytes = bytes(self.buffer[:sep_idx])
-            content_len = 0
-            for line in re.split(rb"\r\n|\n", head_bytes):
-                low = line.lower()
-                if low.startswith(b"content-length:") or low.startswith(b"l:"):
-                    val = line.split(b":", 1)[1].strip()
-                    if val.isdigit():
-                        content_len = int(val)
-                    break
-
+            lengths = re.findall(rb"(?im)^(?:content-length|l)[ \t]*:([^\r\n]*)", head_bytes)
+            if (len(lengths) != 1 or not re.fullmatch(rb"[0-9]{1,7}", lengths[0].strip())
+                    or int(lengths[0]) > 1024 * 1024):
+                self.buffer.clear()
+                if self.transport:
+                    self.transport.close()
+                return
+            content_len = int(lengths[0])
             total_len = sep_idx + sep_len + content_len
             if len(self.buffer) < total_len:
                 return
@@ -1281,6 +1267,9 @@ class SipTcpConnection(asyncio.Protocol):
     def connection_lost(self, exc: Optional[Exception]) -> None:
         if self.server.tcp_connections.get(self.peer) is self:
             del self.server.tcp_connections[self.peer]
+            for user, binding in list(self.server.registrations.items()):
+                if binding.transport == "TCP" and (binding.source_ip, binding.source_port) == self.peer:
+                    self.server.registrations.pop(user, None)
         self.server.logger.debug("TCP client disconnected: %s:%d", *self.peer)
 
 
@@ -1337,6 +1326,9 @@ class BuptSipServer:
         self.ivr_pending: Dict[
             str, Tuple[asyncio.Task[Any], SipMessage, str, Tuple[str, int, str]]
         ] = {}
+        # Match retransmissions per incoming flow, branch, Call-ID and CSeq,
+        # including the method (CANCEL shares the INVITE branch and number).
+        self._responses: Dict[tuple, Tuple[float, SipMessage]] = {}
         self._options_cseq: int = 1
         self._bg_tasks: List[asyncio.Task[Any]] = []
         self._running: bool = False
@@ -1418,9 +1410,17 @@ class BuptSipServer:
                 pass
         self._bg_tasks.clear()
 
-        for task, _, _, _ in list(self.ivr_pending.values()):
+        pending = [p[0] for p in self.ivr_pending.values()]
+        for task in pending:
             task.cancel()
+        await asyncio.gather(*pending, return_exceptions=True)
         self.ivr_pending.clear()
+        for txn in self.proxy_txns.values():
+            if txn.retry:
+                txn.retry.cancel()
+        for table in (self.proxy_txns, self.caller_branch_map, self._responses,
+                      self.dialogs, self.local_uac_txns, self.registrations, self.nonces):
+            table.clear()
 
         for session in list(self.ivr_sessions.values()):
             await session.stop()
@@ -1492,6 +1492,9 @@ class BuptSipServer:
         dst_port: int,
         transport: str = "UDP",
     ) -> None:
+        if not 0 < dst_port <= 65535:
+            self.logger.warning("Invalid SIP destination port")
+            return
         raw = msg.serialize()
         proto = transport.upper()
         self.stats["tx_messages"] += 1
@@ -1547,12 +1550,22 @@ class BuptSipServer:
         except OSError as exc:
             self.logger.warning("TCP connect %s:%d failed: %s", dst_ip, dst_port, exc)
 
+    @staticmethod
+    def _txn_key(msg: SipMessage, addr: Tuple[str, int, str]) -> tuple:
+        vias = msg.get_vias()
+        branch = parse_via(vias[0]).get_param("branch") if vias else ""
+        return (addr, msg.call_id(), branch, *msg.get_cseq())
+
     def send_response_via_stack(
         self, resp: SipMessage, fallback_addr: Tuple[str, int, str]
     ) -> None:
         """Route a response to the topmost Via header's received:rport (RFC 3581)."""
         vias = resp.get_vias()
-        if vias:
+        if fallback_addr[2] == "UDP" and vias:
+            key = self._txn_key(resp, fallback_addr)
+            self._responses[key] = (time.monotonic(), resp)
+            if len(self._responses) > 4096:
+                self._responses.pop(next(iter(self._responses)))
             dst_ip, dst_port, dst_transport = parse_via(vias[0]).response_target()
         else:
             dst_ip, dst_port, dst_transport = fallback_addr
@@ -1599,6 +1612,23 @@ class BuptSipServer:
                     },
                 },
             )
+            if (not vias or not msg.call_id() or not msg.get_header("From") or
+                    not msg.get_header("To") or not msg.get_header("CSeq") or
+                    msg.get_cseq()[1] != msg.method):
+                if vias and msg.method != "ACK":
+                    self.send_response_via_stack(build_response(msg, 400), src_addr)
+                return
+            if msg.method != "ACK" and transport == "UDP":
+                key = self._txn_key(msg, src_addr)
+                cached = self._responses.get(key)
+                if cached and time.monotonic() - cached[0] < 64.0:
+                    self.send_response_via_stack(cached[1], src_addr)
+                    return
+                # No response yet for a forwarded non-INVITE. Absorb duplicates.
+                branch = self.caller_branch_map.get((key[1], key[2]))
+                txn = self.proxy_txns.get(branch or "")
+                if txn and txn.method == msg.method and txn.caller_addr == src_addr:
+                    return
             self._handle_request(msg, src_addr)
         else:
             self.stats["rx_responses"] += 1
@@ -1709,11 +1739,20 @@ class BuptSipServer:
         username = params.get("username", "")
         realm = params.get("realm", "")
         nonce = params.get("nonce", "")
-        digest_uri = params.get("uri", req.request_uri)
+        digest_uri = params.get("uri", "")
         client_response = params.get("response", "").lower()
         qop = params.get("qop")
         nc = params.get("nc")
         cnonce = params.get("cnonce")
+
+        # Single-domain teaching registrar: no third-party registration.
+        if (username.lower() != aor_user or digest_uri != req.request_uri or
+                params.get("algorithm", "MD5").upper() != "MD5" or
+                not re.fullmatch(r"[0-9a-f]{32}", client_response) or
+                (qop is not None and (qop != "auth" or not cnonce or
+                                      not re.fullmatch(r"[0-9a-fA-F]{8}", nc or "")))):
+            self.send_response_via_stack(build_response(req, 403, to_tag=self._new_tag()), src_addr)
+            return
 
         # Validate nonce freshness
         nonce_ts = self.nonces.get(nonce)
@@ -1757,6 +1796,9 @@ class BuptSipServer:
         # Step 2: Process Contact bindings & Expires
         src_ip, src_port, transport = src_addr
         hdr_expires_raw = req.get_header("Expires")
+        if hdr_expires_raw is not None and not re.fullmatch(r"[0-9]{1,10}", hdr_expires_raw):
+            self.send_response_via_stack(build_response(req, 400, to_tag=self._new_tag()), src_addr)
+            return
         default_expires = (
             int(hdr_expires_raw.strip())
             if hdr_expires_raw and hdr_expires_raw.strip().isdigit()
@@ -1785,6 +1827,14 @@ class BuptSipServer:
             )
             return
 
+        # One binding per extension. Reject ambiguous batches before modifying it.
+        prior = self._lookup_registration(aor_user)
+        if len(contacts) != 1 or ("*" in contacts and default_expires != 0):
+            self.send_response_via_stack(build_response(req, 400, to_tag=self._new_tag()), src_addr)
+            return
+        if prior and prior.call_id == req.call_id() and prior.cseq >= req.get_cseq()[0]:
+            self.send_response_via_stack(build_response(req, 500, to_tag=self._new_tag()), src_addr)
+            return
         new_binding: Optional[RegistrationBinding] = None
         response_contacts: List[str] = []
 
@@ -1797,6 +1847,10 @@ class BuptSipServer:
                 continue
 
             c_exp_str = na.params.get("expires")
+            if (not na.uri.lower().startswith("sip:") or not parse_sip_uri(na.uri).host or
+                    (c_exp_str is not None and not re.fullmatch(r"[0-9]{1,10}", c_exp_str))):
+                self.send_response_via_stack(build_response(req, 400, to_tag=self._new_tag()), src_addr)
+                return
             if c_exp_str is not None and c_exp_str.isdigit():
                 c_expires = max(0, min(int(c_exp_str), 3600))
             else:
@@ -1804,14 +1858,14 @@ class BuptSipServer:
 
             if c_expires == 0:
                 existing = self.registrations.get(aor_user)
-                if existing and (
-                    existing.contact_uri == na.uri or len(contacts) == 1
-                ):
+                if existing and existing.contact_uri == na.uri:
                     self.registrations.pop(aor_user, None)
                     self.logger.info(
                         "Unregistered %s (contact=%s)", aor_user, na.uri
                     )
-                response_contacts.append(f"<{na.uri}>;expires=0")
+                elif existing:
+                    rem = max(1, int(existing.expires_at - time.monotonic()))
+                    response_contacts.append(f"<{existing.contact_uri}>;expires={rem}")
             else:
                 binding = RegistrationBinding(
                     aor_user=aor_user,
@@ -1823,6 +1877,7 @@ class BuptSipServer:
                     expires_duration=c_expires,
                     call_id=req.call_id(),
                     user_agent=req.get_header("User-Agent") or "",
+                    cseq=req.get_cseq()[0],
                 )
                 self.registrations[aor_user] = binding
                 new_binding = binding
@@ -1852,7 +1907,7 @@ class BuptSipServer:
                     },
                 },
             )
-        else:
+        elif not response_contacts:
             extra_headers.append(("Expires", "0"))
 
         resp = build_response(
@@ -1900,6 +1955,7 @@ class BuptSipServer:
         self.local_uac_txns[branch] = {
             "kind": "options",
             "user": binding.aor_user,
+            "binding": binding,
             "sent_at": binding.last_options_sent,
         }
         self.stats["options_sent"] += 1
@@ -1961,6 +2017,9 @@ class BuptSipServer:
         cid = req.call_id()
         to_tag = get_header_tag(req.get_header("To"))
 
+        if cid in self.ivr_pending:
+            self.send_response_via_stack(build_response(req, 491, "Request Pending"), src_addr)
+            return
         # 1. Check if this is an in-dialog re-INVITE to an active IVR session
         if cid in self.ivr_sessions:
             self._handle_ivr_reinvite(req, src_addr, self.ivr_sessions[cid])
@@ -2060,8 +2119,14 @@ class BuptSipServer:
         if cid in self.ivr_sessions:
             return
 
-        self.stats["ivr_calls"] += 1
         adv_ip = self.advertised_ip_for(src_addr[0])
+        try:
+            offer = parse_sdp(req.body)
+            build_ivr_sdp_answer(adv_ip, 1, offer, 1)
+        except ValueError:
+            self.send_response_via_stack(build_response(req, 488, to_tag=self._new_tag("ivr")), src_addr)
+            return
+        self.stats["ivr_calls"] += 1
         local_tag = self._new_tag("ivr")
         remote_tag = get_header_tag(req.get_header("From")) or ""
 
@@ -2082,7 +2147,7 @@ class BuptSipServer:
 
         if self.loop is not None:
             task = self.loop.create_task(
-                self._complete_ivr_answer(req, src_addr, local_tag, remote_tag, adv_ip)
+                self._complete_ivr_answer(req, src_addr, local_tag, remote_tag, adv_ip, offer)
             )
             self.ivr_pending[cid] = (task, req, local_tag, src_addr)
 
@@ -2093,14 +2158,15 @@ class BuptSipServer:
         local_tag: str,
         remote_tag: str,
         adv_ip: str,
+        offer: ParsedSdp,
     ) -> None:
         cid = req.call_id()
+        session = None
         try:
             if self.config.ivr_ring_ms > 0:
                 await asyncio.sleep(self.config.ivr_ring_ms / 1000.0)
 
             assert self.loop is not None
-            offer = parse_sdp(req.body) if req.body else None
             bind_ip = "127.0.0.1" if adv_ip.startswith("127.") else "0.0.0.0"
 
             session = IvrSession(
@@ -2127,11 +2193,12 @@ class BuptSipServer:
                 local_ip=adv_ip,
                 local_rtp_port=local_rtp_port,
                 offer=offer,
-                session_id=session.sdp_session_id,
+                session_id=session.sdp_session_id, version=session.sdp_version,
             )
             session.payload_type = audio_pt
             session.remote_rtp_addr = remote_rtp_addr
-            session.on_hold = answer_dir in ("recvonly", "inactive")
+            session.direction = answer_dir
+            session.last_invite_seq = req.get_cseq()[0]
 
             self.ivr_sessions[cid] = session
             session.rtp_task = self.loop.create_task(self._ivr_rtp_loop(session))
@@ -2151,7 +2218,7 @@ class BuptSipServer:
                 body=sdp_bytes,
                 content_type="application/sdp",
             )
-            self.send_response_via_stack(ok_resp, src_addr)
+            self._send_ivr_answer(session, ok_resp)
             self.logger.info(
                 "IVR %s answered Call-ID=%s | local_rtp=%s:%d | remote_rtp=%s | PT=%d",
                 self.config.ivr_extension,
@@ -2175,13 +2242,43 @@ class BuptSipServer:
         except asyncio.CancelledError:
             raise
         except Exception as exc:
+            self.ivr_sessions.pop(cid, None)
+            if session:
+                await session.stop()
             self.logger.exception("IVR answer failed for Call-ID=%s: %s", cid, exc)
             self.send_response_via_stack(
                 build_response(req, 500, "IVR Internal Error", to_tag=local_tag),
                 src_addr,
             )
         finally:
-            self.ivr_pending.pop(cid, None)
+            pending = self.ivr_pending.get(cid)
+            if pending and pending[0] is asyncio.current_task():
+                self.ivr_pending.pop(cid, None)
+
+    def _send_ivr_answer(self, session: IvrSession, answer: SipMessage) -> None:
+        # RFC 3261 §13.3.1.4: 2xx is retransmitted by the UAS until its ACK.
+        if session.answer_retry:
+            session.answer_retry.cancel()
+        session.confirmed = False
+        deadline = time.monotonic() + 32.0
+
+        def transmit(delay: float) -> None:
+            if (not self._running or not self.loop or session.confirmed or
+                    self.ivr_sessions.get(session.call_id) is not session):
+                return
+            if time.monotonic() >= deadline:
+                self.ivr_sessions.pop(session.call_id, None)
+                self.loop.create_task(session.stop())
+                return
+            self.send_response_via_stack(answer, session.caller_sip_addr)
+            session.answer_retry = self.loop.call_later(delay, transmit, min(4.0, delay * 2))
+
+        transmit(0.5)
+
+    @staticmethod
+    def _ivr_dialog_matches(req: SipMessage, session: IvrSession) -> bool:
+        return (get_header_tag(req.get_header("To")) == session.local_tag and
+                (get_header_tag(req.get_header("From")) or "") == session.remote_tag)
 
     def _handle_ivr_reinvite(
         self,
@@ -2190,17 +2287,29 @@ class BuptSipServer:
         session: IvrSession,
     ) -> None:
         adv_ip = self.advertised_ip_for(src_addr[0])
-        offer = parse_sdp(req.body) if req.body else None
-        sdp_bytes, audio_pt, remote_rtp_addr, answer_dir = build_ivr_sdp_answer(
-            local_ip=adv_ip,
-            local_rtp_port=session.local_rtp_port,
-            offer=offer,
-            session_id=session.sdp_session_id,
-        )
+        if not self._ivr_dialog_matches(req, session):
+            self.send_response_via_stack(build_response(req, 481), src_addr)
+            return
+        if req.get_cseq()[0] <= session.last_invite_seq:
+            self.send_response_via_stack(build_response(req, 500), src_addr)
+            return
+        try:
+            sdp_bytes, audio_pt, remote_rtp_addr, answer_dir = build_ivr_sdp_answer(
+                local_ip=adv_ip, local_rtp_port=session.local_rtp_port,
+                offer=parse_sdp(req.body), session_id=session.sdp_session_id,
+                version=session.sdp_version + 1,
+            )
+        except ValueError:
+            self.send_response_via_stack(build_response(req, 488), src_addr)
+            return
+        session.sdp_version += 1
+        session.last_invite_seq = req.get_cseq()[0]
+        session.caller_sip_addr = src_addr
         session.payload_type = audio_pt
-        if remote_rtp_addr:
-            session.remote_rtp_addr = remote_rtp_addr
-        session.on_hold = answer_dir in ("recvonly", "inactive")
+        session.remote_rtp_addr = remote_rtp_addr
+        session.direction = answer_dir
+        session.echo_queue.clear()
+        session.samples.clear()
         session.last_activity = time.monotonic()
 
         ok_resp = build_response(
@@ -2217,7 +2326,7 @@ class BuptSipServer:
             body=sdp_bytes,
             content_type="application/sdp",
         )
-        self.send_response_via_stack(ok_resp, src_addr)
+        self._send_ivr_answer(session, ok_resp)
 
     async def _ivr_rtp_loop(self, session: IvrSession) -> None:
         """
@@ -2225,9 +2334,6 @@ class BuptSipServer:
         Plays the welcome 440Hz/880Hz chime first, then echoes incoming caller
         audio when present or continues the gentle 440Hz/880Hz test tone.
         """
-        tone_frames = (
-            _PCMU_TONE_FRAMES if session.payload_type == 0 else _PCMA_TONE_FRAMES
-        )
         frame_idx = 0
         welcome_frames = 80  # First 1.6s always plays crisp welcome chime
         next_tick = time.monotonic()
@@ -2235,7 +2341,7 @@ class BuptSipServer:
         try:
             while self._running and session.call_id in self.ivr_sessions:
                 if (
-                    not session.on_hold
+                    session.direction in ("sendrecv", "sendonly")
                     and session.remote_rtp_addr is not None
                     and session.rtp_transport is not None
                     and not session.rtp_transport.is_closing()
@@ -2243,6 +2349,7 @@ class BuptSipServer:
                     if frame_idx >= welcome_frames and session.echo_queue:
                         payload = session.echo_queue.popleft()
                     else:
+                        tone_frames = _PCMU_TONE_FRAMES if session.payload_type == 0 else _PCMA_TONE_FRAMES
                         payload = tone_frames[frame_idx % len(tone_frames)]
 
                     marker = 0x80 if session.tx_packets == 0 else 0x00
@@ -2283,8 +2390,14 @@ class BuptSipServer:
 
         # 1. ACK for IVR 12345
         if cid in self.ivr_sessions:
-            self.ivr_sessions[cid].confirmed = True
-            self.ivr_sessions[cid].last_activity = time.monotonic()
+            session = self.ivr_sessions[cid]
+            if not self._ivr_dialog_matches(req, session) or req.get_cseq()[0] != session.last_invite_seq:
+                return
+            session.confirmed = True
+            if session.answer_retry:
+                session.answer_retry.cancel()
+                session.answer_retry = None
+            session.last_activity = time.monotonic()
             self.logger.debug("IVR %s received ACK for Call-ID=%s", self.config.ivr_extension, cid)
             return
 
@@ -2303,7 +2416,10 @@ class BuptSipServer:
                     )
                     return
 
-        # 3. End-to-end ACK for 2xx -> forward via Route / Dialog / Registration / R-URI
+        # Local final errors (e.g. 404, 488) also consume their non-2xx ACK.
+        if cid not in self.dialogs:
+            return
+        # 3. End-to-end ACK for 2xx follows the established dialog.
         if not self._check_and_decrement_max_forwards(req, src_addr, send_error=False):
             return
         self._strip_local_routes(req)
@@ -2326,9 +2442,13 @@ class BuptSipServer:
         cid = req.call_id()
 
         # 1. CANCEL pending IVR call before 200 OK (RFC 3261 Section 9.2)
-        pending_ivr = self.ivr_pending.pop(cid, None)
+        pending_ivr = self.ivr_pending.get(cid)
         if pending_ivr is not None:
             task, orig_inv, local_tag, inv_src_addr = pending_ivr
+            if self._txn_key(req, src_addr)[:-1] != self._txn_key(orig_inv, inv_src_addr)[:-1]:
+                self.send_response_via_stack(build_response(req, 481, to_tag=self._new_tag()), src_addr)
+                return
+            self.ivr_pending.pop(cid, None)
             task.cancel()
             self.send_response_via_stack(
                 build_response(req, 200, "OK", to_tag=local_tag),
@@ -2346,7 +2466,8 @@ class BuptSipServer:
         srv_branch = self.caller_branch_map.get((cid, caller_branch or ""))
         txn = self.proxy_txns.get(srv_branch) if srv_branch else None
 
-        if txn is None:
+        if (txn is None or txn.method != "INVITE" or txn.caller_addr != src_addr or
+                txn.original_request.get_cseq()[0] != req.get_cseq()[0]):
             self.send_response_via_stack(
                 build_response(req, 481, to_tag=self._new_tag()),
                 src_addr,
@@ -2399,6 +2520,9 @@ class BuptSipServer:
         # 1. Built-in IVR 12345 dialog handling (BYE / INFO / UPDATE)
         if cid in self.ivr_sessions:
             session = self.ivr_sessions[cid]
+            if not self._ivr_dialog_matches(req, session):
+                self.send_response_via_stack(build_response(req, 481), src_addr)
+                return
             if req.method == "BYE":
                 self.ivr_sessions.pop(cid, None)
                 if self.loop is not None:
@@ -2424,7 +2548,10 @@ class BuptSipServer:
                 )
                 return
 
-            # INFO (e.g. SIP INFO DTMF) / UPDATE -> reply 200 OK cleanly
+            if req.method == "UPDATE" and req.body:
+                self.send_response_via_stack(build_response(req, 488), src_addr)
+                return
+            # INFO or target refresh without SDP
             session.last_activity = time.monotonic()
             self.send_response_via_stack(
                 build_response(req, 200, "OK", to_tag=session.local_tag),
@@ -2445,9 +2572,6 @@ class BuptSipServer:
                 src_addr,
             )
             return
-
-        if req.method == "BYE" and cid in self.dialogs:
-            self.dialogs[cid].ended_at = time.monotonic()
 
         self._proxy_request_to_target(
             req,
@@ -2565,72 +2689,19 @@ class BuptSipServer:
     def _resolve_in_dialog_target(
         self, req: SipMessage, src_addr: Tuple[str, int, str]
     ) -> Tuple[str, Optional[Tuple[str, int, str]]]:
-        """
-        4-tier destination resolution so in-dialog ACK/re-INVITE/BYE always
-        reach the peer across NAT or localhost multi-port setups:
-          1. Remaining Route header (non-local)
-          2. Active Dialog table lookup by Call-ID (caller <-> callee)
-          3. Active Registration binding matching R-URI user
-          4. Direct R-URI host:port fallback (if non-local)
-        """
-        # Tier 1: Remaining external Route header
-        routes = req.get_routes()
-        if routes:
-            route_uri = parse_sip_uri(parse_name_addr(routes[0]).uri)
-            if route_uri.host:
-                proto = (route_uri.params.get("transport") or "UDP").upper()
-                port = route_uri.port if route_uri.port is not None else 5060
-                return req.request_uri, (route_uri.host, port, proto)
-
-        # Tier 2: Dialog table lookup by Call-ID
-        cid = req.call_id()
-        dlg = self.dialogs.get(cid)
-        if dlg is not None:
-            from_tag = get_header_tag(req.get_header("From")) or ""
-            is_from_caller = False
-            is_from_callee = False
-            if from_tag and dlg.caller_tag and from_tag == dlg.caller_tag:
-                is_from_caller = True
-            elif from_tag and dlg.callee_tag and from_tag == dlg.callee_tag:
-                is_from_callee = True
-            elif (src_addr[0], src_addr[1]) == (dlg.caller_addr[0], dlg.caller_addr[1]):
-                is_from_caller = True
-            elif (src_addr[0], src_addr[1]) == (dlg.callee_addr[0], dlg.callee_addr[1]):
-                is_from_callee = True
-
-            if is_from_caller:
-                target_uri = (
-                    req.request_uri
-                    if not self.is_local_uri(req.request_uri)
-                    else dlg.callee_contact
-                )
-                return target_uri, dlg.callee_addr
-            if is_from_callee:
-                target_uri = (
-                    req.request_uri
-                    if not self.is_local_uri(req.request_uri)
-                    else dlg.caller_contact
-                )
-                return target_uri, dlg.caller_addr
-
-        # Tier 3: Registered binding matching Request-URI user
-        ruri = parse_sip_uri(req.request_uri)
-        if ruri.user:
-            binding = self._lookup_registration(ruri.user)
-            if binding is not None:
-                return binding.contact_uri, (
-                    binding.source_ip,
-                    binding.source_port,
-                    binding.transport,
-                )
-
-        # Tier 4: Direct non-local Request-URI host:port
-        if ruri.host and not self.is_local_uri(req.request_uri):
-            proto = (ruri.params.get("transport") or src_addr[2]).upper()
-            port = ruri.port if ruri.port is not None else 5060
-            return req.request_uri, (ruri.host, port, proto)
-
-        return req.request_uri, None
+        """One registrar domain and one call leg per endpoint. No external relay."""
+        dlg = self.dialogs.get(req.call_id())
+        if dlg is None or dlg.ended_at is not None or req.get_routes():
+            return req.request_uri, None
+        from_tag = get_header_tag(req.get_header("From")) or ""
+        to_tag = get_header_tag(req.get_header("To")) or ""
+        if (from_tag, to_tag) == (dlg.caller_tag, dlg.callee_tag):
+            contact, target = dlg.callee_contact, dlg.callee_addr
+        elif (from_tag, to_tag) == (dlg.callee_tag, dlg.caller_tag):
+            contact, target = dlg.caller_contact, dlg.caller_addr
+        else:
+            return req.request_uri, None
+        return (contact if self.is_local_uri(req.request_uri) else req.request_uri), target
 
     def _proxy_request_to_target(
         self,
@@ -2693,7 +2764,31 @@ class BuptSipServer:
             self.caller_branch_map[(req.call_id(), caller_branch)] = server_branch
 
         self.send_message(fwd, callee_ip, callee_port, callee_proto)
+        if self.loop:
+            txn.retry = self.loop.call_later(0.5, self._advance_proxy, txn, 0.5)
         return txn
+
+    def _advance_proxy(self, txn: ProxyTransaction, interval: float) -> None:
+        """Single-target client transaction. No UDP INVITE retransmission after 1xx."""
+        if not self._running or not self.loop or txn.final_status is not None:
+            return
+        invite = txn.method == "INVITE"
+        waiting = invite and txn.provisional
+        limit = 180.0 if waiting and not txn.cancelled else 32.0
+        elapsed = time.monotonic() - txn.created_at
+        if elapsed >= limit:
+            txn.final_status = 408
+            self.send_response_via_stack(
+                build_response(txn.original_request, 408, to_tag=self._new_tag()), txn.caller_addr)
+            if invite and not get_header_tag(txn.original_request.get_header("To")):
+                self.dialogs.pop(txn.call_id, None)
+            return
+        if txn.callee_addr[2] == "UDP" and not waiting and not txn.cancelled:
+            self.send_message(txn.forwarded_request, *txn.callee_addr)
+        delay = min(4.0, interval * 2) if not invite else interval * 2
+        if waiting or txn.callee_addr[2] == "TCP":
+            delay = 4.0
+        txn.retry = self.loop.call_later(min(limit - elapsed, delay), self._advance_proxy, txn, delay)
 
     def _send_hop_by_hop_ack(
         self, txn: ProxyTransaction, resp: SipMessage
@@ -2745,10 +2840,11 @@ class BuptSipServer:
                 user = local_txn.get("user", "")
                 rtt_ms = (time.monotonic() - local_txn["sent_at"]) * 1000.0
                 binding = self.registrations.get(user)
-                if binding:
+                if (binding is local_txn.get("binding") and binding and
+                        200 <= resp.status_code < 300 and cseq_method == "OPTIONS"):
                     binding.last_options_ok = time.monotonic()
                 self.logger.debug(
-                    "OPTIONS keep-alive %d OK from %s (%.1f ms)",
+                    "OPTIONS keep-alive %d from %s (%.1f ms)",
                     resp.status_code,
                     user,
                     rtt_ms,
@@ -2765,13 +2861,29 @@ class BuptSipServer:
         # 3. Proxied response -> strip our topmost Via
         txn = self.proxy_txns.get(branch)
 
+        if (txn is None or txn.call_id != resp.call_id() or src_addr != txn.callee_addr or
+                txn.forwarded_request.get_cseq() != resp.get_cseq()):
+            return
+        if txn.final_status is not None and resp.status_code < 200:
+            return
+        if resp.status_code < 200:
+            txn.provisional = True
+        elif txn.retry:
+            txn.retry.cancel()
+            txn.retry = None
+
         # RFC 3261 Section 16.7: Stateful proxy consumes downstream 100 Trying
         if resp.status_code == 100:
             return
 
         # Update dialog state with callee Contact & To-tag on 18x / 200 to INVITE
         cid = resp.call_id()
-        if cseq_method == "INVITE" and cid in self.dialogs:
+        if (cseq_method == "INVITE" and resp.status_code >= 300 and
+                not get_header_tag(txn.original_request.get_header("To"))):
+            self.dialogs.pop(cid, None)
+        if cseq_method == "BYE" and resp.status_code >= 200 and cid in self.dialogs:
+            self.dialogs[cid].ended_at = time.monotonic()
+        if cseq_method == "INVITE" and resp.status_code < 300 and cid in self.dialogs:
             dlg = self.dialogs[cid]
             to_tag = get_header_tag(resp.get_header("To"))
             if to_tag and not dlg.callee_tag:
@@ -2820,10 +2932,9 @@ class BuptSipServer:
             for rr in rr_list:
                 fwd_resp.add_header("Record-Route", rr)
 
-        # Route upstream using the new topmost Via's received & rport!
-        upstream_via = parse_via(remaining_vias[0])
-        dst_ip, dst_port, dst_proto = upstream_via.response_target()
-        self.send_message(fwd_resp, dst_ip, dst_port, dst_proto)
+        # Preserve TCP response flow; UDP uses the received/rport of our request.
+        fwd_resp.set_vias(txn.original_request.get_vias())
+        self.send_response_via_stack(fwd_resp, txn.caller_addr)
 
     # --- Background Maintenance & Keep-Alive Loops ------------------------
 
@@ -2846,6 +2957,13 @@ class BuptSipServer:
                 await asyncio.sleep(10.0)
                 now = time.monotonic()
 
+                for key, (sent_at, _) in list(self._responses.items()):
+                    if now - sent_at > 64.0:
+                        self._responses.pop(key, None)
+                for user, binding in list(self.registrations.items()):
+                    if binding.is_expired(now):
+                        self.registrations.pop(user, None)
+
                 # Expire old nonces
                 for nonce, ts in list(self.nonces.items()):
                     if now - ts > self.config.nonce_ttl * 2:
@@ -2853,7 +2971,7 @@ class BuptSipServer:
 
                 # Expire old proxy transactions
                 for branch, txn in list(self.proxy_txns.items()):
-                    if now - txn.created_at > 64.0:
+                    if txn.final_status is not None and now - txn.created_at > 64.0:
                         self.proxy_txns.pop(branch, None)
                         self.caller_branch_map.pop(
                             (txn.call_id, txn.caller_branch), None
@@ -2905,7 +3023,7 @@ def build_arg_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="BUPT Computer Networks RFC 3261 SIP Server + Built-in IVR (12345)"
     )
-    p.add_argument("--host", default="0.0.0.0", help="Bind IP address (default: 0.0.0.0)")
+    p.add_argument("--host", default="127.0.0.1", help="Bind IP address (default: 127.0.0.1)")
     p.add_argument(
         "--port",
         "--sip-port",

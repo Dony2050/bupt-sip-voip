@@ -21,6 +21,8 @@ if SERVER_DIR not in sys.path:
 
 from bupt_sip_server import (  # noqa: E402
     BuptSipServer,
+    build_ivr_sdp_answer,
+    build_response,
     ServerConfig,
     SipMessage,
     compute_digest_response,
@@ -134,6 +136,7 @@ async def register_client(
     expires: int = 300,
     via_host: str = "127.0.0.1",
     via_port: Optional[int] = None,
+    to_user: Optional[str] = None,
 ) -> Tuple[SipMessage, SipMessage, Optional[SipMessage]]:
     """Perform full REGISTER -> 401 -> Digest MD5 REGISTER -> 200 OK (+ OPTIONS)."""
     vport = via_port if via_port is not None else client.port
@@ -149,7 +152,7 @@ async def register_client(
             ("Via", f"SIP/2.0/UDP {via_host}:{vport};rport;branch=z9hG4bK-{secrets.token_hex(6)}"),
             ("Max-Forwards", "70"),
             ("From", f"<sip:{user}@127.0.0.1>;tag={from_tag}"),
-            ("To", f"<sip:{user}@127.0.0.1>"),
+            ("To", f"<sip:{to_user or user}@127.0.0.1>"),
             ("Call-ID", call_id),
             ("CSeq", "1 REGISTER"),
             ("Contact", f"<sip:{user}@127.0.0.1:{client.port};ob>"),
@@ -210,7 +213,7 @@ async def register_client(
             ("Via", f"SIP/2.0/UDP {via_host}:{vport};rport;branch=z9hG4bK-{secrets.token_hex(6)}"),
             ("Max-Forwards", "70"),
             ("From", f"<sip:{user}@127.0.0.1>;tag={from_tag}"),
-            ("To", f"<sip:{user}@127.0.0.1>"),
+            ("To", f"<sip:{to_user or user}@127.0.0.1>"),
             ("Call-ID", call_id),
             ("CSeq", "2 REGISTER"),
             ("Contact", f"<sip:{user}@127.0.0.1:{client.port};ob>"),
@@ -1003,6 +1006,140 @@ class TestBuptSipServer(unittest.IsolatedAsyncioTestCase):
         with open(self.log_file, "r", encoding="utf-8") as f:
             log_content = f.read()
         self.assertIn("BUPT SIP Server started", log_content)
+
+
+    def request(self, client, method="INVITE", target="12345", body=b""):
+        cid = secrets.token_hex(8)
+        return SipMessage(
+            is_request=True, method=method,
+            request_uri=f"sip:{target}@127.0.0.1:{self.port}",
+            headers=[("Via", f"SIP/2.0/UDP 127.0.0.1:{client.port};rport;branch=z9hG4bK-{cid}"),
+                     ("From", "<sip:3001@127.0.0.1>;tag=owner1"),
+                     ("To", f"<sip:{target}@127.0.0.1>"),
+                     ("Call-ID", cid), ("CSeq", f"1 {method}"),
+                     ("Content-Type", "application/sdp" if body else "text/plain")],
+            body=body)
+
+    async def test_registration_ownership_and_contact_specific_expiry(self):
+        a, b = await self.make_client(), await self.make_client()
+        _, rejected, _ = await register_client(a, self.port, "3001", "bupt3001", to_user="3002")
+        self.assertEqual(rejected.status_code, 403)
+        self.assertFalse(self.server.registrations)
+        await register_client(a, self.port, "3001", "bupt3001")
+        await register_client(b, self.port, "3001", "bupt3001")
+        _, result, _ = await register_client(a, self.port, "3001", "bupt3001", expires=0)
+        self.assertIn(f":{b.port};ob", result.get_header("Contact"))
+        self.assertEqual(self.server.registrations["3001"].source_port, b.port)
+
+    async def test_ivr_declines_unoffered_codec_or_media(self):
+        a = await self.make_client()
+        for media in ("audio 6000 RTP/AVP 111", "video 6000 RTP/AVP 97",
+                      "audio 0 RTP/AVP 0", "audio 6000 RTP/SAVP 0"):
+            req = self.request(a, body=f"v=0\r\nc=IN IP4 127.0.0.1\r\nm={media}\r\n".encode())
+            a.send(req, self.port)
+            resp, _ = await a.recv()
+            self.assertEqual(resp.status_code, 488, media)
+        self.assertFalse(self.server.ivr_sessions)
+        self.assertFalse(self.server.ivr_pending)
+
+    def test_ivr_answer_order_and_media_direction(self):
+        for sent, expected in (("sendonly", "recvonly"), ("recvonly", "sendonly"),
+                               ("inactive", "inactive"), ("sendrecv", "sendrecv")):
+            offer = parse_sdp(("v=0\r\nc=IN IP4 127.0.0.1\r\nm=video 4002 RTP/AVP 97\r\n"
+                               f"m=audio 4000 RTP/AVP 8\r\na={sent}\r\n"
+                               "m=audio 0 RTP/AVP 0\r\n").encode())
+            sdp, pt, addr, direction = build_ivr_sdp_answer("127.0.0.1", 5000, offer, 17, version=4)
+            self.assertIn(b"o=bupt-ivr 17 4 ", sdp)
+            self.assertEqual([(m.media_type, m.port) for m in parse_sdp(sdp).media],
+                             [("video", 0), ("audio", 5000), ("audio", 0)])
+            self.assertEqual((pt, addr, direction), (8, ("127.0.0.1", 4000), expected))
+
+    async def test_retransmit_ringing_answer_and_ack_stop(self):
+        a = await self.make_client()
+        req = self.request(a, body=b"v=0\r\nc=IN IP4 127.0.0.1\r\nm=audio 4000 RTP/AVP 8\r\n")
+        a.send(req, self.port)
+        self.assertEqual((await a.recv())[0].status_code, 100)
+        ringing = (await a.recv())[0]
+        a.send(req, self.port)
+        self.assertEqual((await a.recv())[0].serialize(), ringing.serialize())
+        answer = (await a.recv())[0]
+        self.assertEqual(answer.status_code, 200)
+        # Drop the first 200 and verify the automatic UAS retry.
+        self.assertEqual((await a.recv(timeout=1.5))[0].serialize(), answer.serialize())
+        a.send(req, self.port)
+        self.assertEqual((await a.recv())[0].serialize(), answer.serialize())
+        self.assertEqual(self.server.stats["ivr_calls"], 1)
+        req.method = "ACK"
+        req.set_header("CSeq", "1 ACK")
+        req.set_header("To", answer.get_header("To"))
+        a.send(req, self.port)
+        await asyncio.sleep(0.05)
+        sess = self.server.ivr_sessions[req.call_id()]
+        self.assertTrue(sess.confirmed)
+        self.assertIsNone(sess.answer_retry)
+        req.method = "INVITE"
+        req.set_header("CSeq", "2 INVITE")
+        req.set_header("Via", req.get_vias()[0] + "second")
+        req.body = b"v=0\r\nc=IN IP4 127.0.0.1\r\nm=audio 4000 RTP/AVP 0\r\na=sendonly\r\n"
+        a.send(req, self.port)
+        changed = (await a.recv())[0]
+        self.assertIn(b"a=recvonly", changed.body)
+        self.assertIn(f"o=bupt-ivr {sess.sdp_session_id} 2 ".encode(), changed.body)
+        self.assertEqual(sess.payload_type, 0)
+        self.assertEqual(sess.direction, "recvonly")
+
+    async def test_ivr_cancel_before_answer(self):
+        a = await self.make_client()
+        self.cfg.ivr_ring_ms = 1000
+        inv = self.request(a, body=b"v=0\r\nc=IN IP4 127.0.0.1\r\nm=audio 4000 RTP/AVP 0\r\n")
+        a.send(inv, self.port)
+        await a.recv_matching(lambda m: m.status_code == 180)
+        cancel = inv.clone()
+        cancel.method = "CANCEL"
+        cancel.set_header("CSeq", "1 CANCEL")
+        cancel.body = b""
+        a.send(cancel, self.port)
+        ok, _ = await a.recv_matching(lambda m: m.get_cseq()[1] == "CANCEL")
+        ended, _ = await a.recv_matching(lambda m: m.status_code == 487)
+        self.assertEqual(ok.status_code, 200)
+        self.assertEqual(ok.get_header("To"), ended.get_header("To"))
+        self.assertFalse(self.server.ivr_sessions)
+        self.assertFalse(self.server.ivr_pending)
+
+    async def test_proxy_retries_and_replays_final_response(self):
+        a, b = await self.make_client(), await self.make_client()
+        await register_client(b, self.port, "3002", "bupt3002")
+        msg = self.request(a, "MESSAGE", "3002", "接收确认".encode())
+        a.send(msg, self.port)
+        first = (await b.recv())[0]
+        retry = (await b.recv(timeout=1.5))[0]
+        self.assertEqual(first.serialize(), retry.serialize())
+        b.send(build_response(first, 200, to_tag="receiver"), self.port)
+        ok = (await a.recv())[0]
+        a.send(msg, self.port)
+        self.assertEqual(ok.serialize(), (await a.recv())[0].serialize())
+        self.assertEqual(self.server.stats["messages_proxied"], 1)
+
+    async def test_tcp_split_and_coalesced_messages_without_rport(self):
+        reader, writer = await asyncio.open_connection("127.0.0.1", self.port)
+        try:
+            def message(seq):
+                return (f"OPTIONS sip:127.0.0.1:{self.port} SIP/2.0\r\n"
+                        f"Via: SIP/2.0/TCP 127.0.0.1:5099;branch=z9hG4bK-{seq}\r\n"
+                        "From: <sip:3001@127.0.0.1>;tag=from\r\nTo: <sip:127.0.0.1>\r\n"
+                        f"Call-ID: test-tcp-{seq}\r\nCSeq: {seq} OPTIONS\r\nl: 0\r\n\r\n").encode()
+            batch = message(1) + message(2)
+            writer.write(batch[:19])
+            await writer.drain()
+            writer.write(batch[19:])
+            await writer.drain()
+            for n in (1, 2):
+                response = SipMessage.parse(await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), 2))
+                self.assertEqual(response.get_cseq(), (n, "OPTIONS"))
+                self.assertEqual(response.status_code, 200)
+        finally:
+            writer.close()
+            await writer.wait_closed()
 
 
 if __name__ == "__main__":
