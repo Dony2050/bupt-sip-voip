@@ -80,7 +80,7 @@ def index(data, base):
         "网络命名空间内的多个接口可能看到同一数据报，不能把整表相加当成端到端包数。",
         "",
         f"采集运行 [{data['runId']}](https://github.com/Dony2050/bupt-sip-voip/actions/runs/{data['runId']}) 使用提交 "
-        f"\x60{data['commit']}\x60。采集系统为 {data['system']}，分析版本为 {data['tshark']}。",
+        f"\x60{data['commit']}\x60。采集系统为 {data['system']}，分析版本为 {data['tshark'].rstrip('.')}。",
         "",
         "| 现场问题与文件 | 接口 | 帧数 | SIP | RTP | RTCP | ChannelData |",
         "|---|---|---:|---:|---:|---:|---:|",
