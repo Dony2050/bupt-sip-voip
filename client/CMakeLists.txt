@@ -18,7 +18,9 @@ option(BUPT_WIN32_GUI "Use Windows GUI subsystem (hides console window)" OFF)
 
 # Optional prebuilt PJSIP 2.18 install prefix (e.g. client/third_party/pjsip-install)
 set(PJSIP_PREFIX "" CACHE PATH "Install prefix of prebuilt PJSIP 2.18 (contains lib/cmake/Pj)")
-if(NOT PJSIP_PREFIX AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/pjsip-install")
+if(APPLE AND NOT PJSIP_PREFIX AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/pjsip-install-macos")
+    set(PJSIP_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/third_party/pjsip-install-macos")
+elseif(NOT PJSIP_PREFIX AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/pjsip-install")
     set(PJSIP_PREFIX "${CMAKE_CURRENT_SOURCE_DIR}/third_party/pjsip-install")
 endif()
 
@@ -39,10 +41,12 @@ endif()
 # Discover PJSIP 2.18 BEFORE Qt6 so Qt6's FindFFmpeg.cmake cannot shadow PJSIP's
 # FindFFMPEG.cmake on case-insensitive macOS/Windows filesystems.
 set(BUPT_PJSIP_TARGET "")
-if(PJSIP_PREFIX AND EXISTS "${PJSIP_PREFIX}/lib/cmake/Pj")
+if(PJSIP_PREFIX)
+    # Explicit build prefixes must take precedence over a stale Pj_DIR cache.
+    set(Pj_DIR "${PJSIP_PREFIX}/lib/cmake/Pj")
     set(_bupt_saved_module_path "${CMAKE_MODULE_PATH}")
     list(PREPEND CMAKE_MODULE_PATH "${PJSIP_PREFIX}/lib/cmake/Pj")
-    find_package(Pj CONFIG QUIET)
+    find_package(Pj CONFIG REQUIRED NO_DEFAULT_PATH)
     set(CMAKE_MODULE_PATH "${_bupt_saved_module_path}")
     unset(_bupt_saved_module_path)
 else()
@@ -71,7 +75,18 @@ else()
     )
 endif()
 
-find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network)
+find_package(Qt6 6.4 REQUIRED COMPONENTS Core Gui Widgets Network)
+
+# Qt 6.8 exports AGL even when the SDK omits its link stub. This Widgets
+# application calls no AGL API. Omit only the obsolete transitive link flag,
+# leaving the Qt frameworks and their own runtime dependencies unchanged.
+if(APPLE AND TARGET WrapOpenGL::WrapOpenGL)
+    get_target_property(_gl_deps WrapOpenGL::WrapOpenGL INTERFACE_LINK_LIBRARIES)
+    if(_gl_deps)
+        list(FILTER _gl_deps EXCLUDE REGEX "(^|/)AGL[.]framework$|^-framework AGL$")
+        set_property(TARGET WrapOpenGL::WrapOpenGL PROPERTY INTERFACE_LINK_LIBRARIES "${_gl_deps}")
+    endif()
+endif()
 
 set(BUPT_CORE_SOURCES
     src/core/SipTypes.h

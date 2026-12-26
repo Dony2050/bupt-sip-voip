@@ -9,6 +9,7 @@ on:
       - 'client/CMakeLists.txt'
       - 'client/config/**'
       - 'scripts/run_e2e_capture.py'
+      - 'scripts/run_network_lab.py'
       - 'server/sip_server/**'
       - 'server/lab_services.py'
       - 'server/tests/**'
@@ -42,7 +43,7 @@ jobs:
           sudo apt-get update -qq
           sudo env DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             qt6-base-dev qt6-qpa-plugins ninja-build libopenh264-dev libvpx-dev libopus-dev \
-            libssl-dev libasound2-dev libsdl2-dev coturn tshark fonts-noto-cjk libcap2-bin iproute2
+            libssl-dev libasound2-dev libsdl2-dev coturn tshark fonts-noto-cjk libcap2-bin iproute2 iptables
           sudo systemctl stop coturn || true
       - name: Verify launcher ownership, rollback and port release
         run: python3 server/tests/test_testbed.py -v
@@ -93,6 +94,18 @@ jobs:
           for file in evidence/*.pcapng; do capinfos -c -i -I "$file"; done
           dumpcap --version > evidence/dumpcap-version.txt
           cp "$RUNNER_TEMP/self-test.log" evidence/self-test.log
+      - name: Exercise separate virtual Ethernet adapters and double-sided NAT
+        run: |
+          set -euo pipefail
+          tools=$(mktemp -d)
+          trap 'rm -f "$tools/dumpcap"; rmdir "$tools"' EXIT
+          sudo install -m 755 /usr/bin/dumpcap "$tools/dumpcap"
+          sudo setcap cap_net_raw,cap_net_admin=eip "$tools/dumpcap"
+          # Only the topology manager can create or enter namespaces. All
+          # child binaries drop to the invoking runner's user and group.
+          sudo /usr/bin/python3 -I -B scripts/run_network_lab.py --binary client/build/BUPT-SipPhone \
+            --dumpcap "$tools/dumpcap" --output-dir evidence/network --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID"
+          for file in evidence/network/*.pcapng; do capinfos -c -i -I "$file"; done
       - uses: actions/upload-artifact@v4
         if: always()
         with:

@@ -124,7 +124,7 @@ class Client:
         self.ctrl = choose_port(lab.ports)
         self.mode = mode
         self.home = lab.tmp / user
-        self.home.mkdir()
+        lab.make_home(self.home)
         generate_wav(self.home / "tone.wav", 440 if user == "3001" else 660)
         args = [str(lab.binary), "--profile", user, "--data-dir", str(self.home),
                 "--control-port", str(self.ctrl), "--local-ip", ip, "--port", "0",
@@ -133,11 +133,11 @@ class Client:
         if mode == "direct":
             args += ["--p2p"]
         else:
-            args += ["--server", HOST, "--server-port", str(lab.sip), "--password", "bupt" + user]
+            args += ["--server", lab.server_ip, "--server-port", str(lab.sip), "--password", "bupt" + user]
         if tcp:
             args += ["--tcp"]
         if mode in ("ice", "relay"):
-            args += ["--stun", f"{HOST}:{lab.stun}", "--turn", f"{HOST}:{lab.stun}"]
+            args += ["--stun", f"{lab.server_ip}:{lab.stun}", "--turn", f"{lab.server_ip}:{lab.stun}"]
             if mode == "relay":
                 args += ["--force-relay"]
         env = os.environ.copy()
@@ -169,7 +169,7 @@ class Client:
     def command(self, cmd, expect=True, **args):
         require(self.proc.poll() is None, f"{self.user} exited {self.proc.returncode} before {cmd}")
         request = {"cmd": cmd, **args}
-        with socket.create_connection((HOST, self.ctrl), timeout=8) as sock:
+        with self.lab.control(self.user, self.ctrl) as sock:
             sock.sendall((json.dumps(request, ensure_ascii=False) + "\n").encode())
             with sock.makefile("rb") as reader:
                 line = reader.readline(65536)
@@ -198,6 +198,14 @@ class Client:
 
 
 class Lab:
+    server_ip = HOST
+
+    def make_home(self, directory):
+        directory.mkdir()
+
+    def control(self, user, port):
+        return socket.create_connection((HOST, port), timeout=8)
+
     def __init__(self, args, output, tmp, report):
         self.args, self.binary, self.output = args, args.binary, output
         self.tmp, self.report = tmp, report
@@ -223,16 +231,19 @@ class Lab:
 
     def start_server(self):
         server = self.start("server", [sys.executable, "-u", str(ROOT / "server/sip_server/bupt_sip_server.py"),
-                                       "--host", HOST, "--port", str(self.sip), "--advertised-ip", HOST,
+                                       "--host", self.server_ip, "--port", str(self.sip), "--advertised-ip", self.server_ip,
                                        "--options-interval", "0"])
         wait_until("local test server", lambda: (self.tmp / "server.log").read_text(errors="replace"),
                    lambda s: "Server started" in s or server.poll() is not None, 8)
         require(server.poll() is None, "SIP server did not start")
         self.note("server", sipPort=self.sip)
 
+    def turn_ready(self):
+        return service_ready("turn", self.server_ip, self.stun)
+
     def start_turn(self):
-        proc = self.start("coturn", turn_command(HOST, self.stun, self.tmp, 45100))
-        wait_until("STUN Binding", lambda: service_ready("turn", HOST, self.stun) or proc.poll() is not None, bool, 8)
+        proc = self.start("coturn", turn_command(self.server_ip, self.stun, self.tmp, 45100))
+        wait_until("STUN Binding", lambda: self.turn_ready() or proc.poll() is not None, bool, 8)
         require(proc.poll() is None, "coturn did not start")
         self.note("stun", port=self.stun)
 
@@ -386,7 +397,7 @@ def proxy(lab):
     a.command("mute", on=True)
     time.sleep(0.6)
     muted = record(b, lab.output / "muted_3001.wav")
-    lab.note("muted_at_receiver", mutedUser="3001", amplitudes=muted)
+    lab.note("muted_at_receiver", mutedUser="3001", amplitudes=muted, sha256=sha256(lab.output / "muted_3001.wav"))
     require(muted["440"] < max(45, two["440"] * 0.12) and muted["660"] > 150, "Mute did not isolate 3001")
     a.command("mute", on=False)
     a.command("hold", on=True)
@@ -524,7 +535,7 @@ def lifecycle(lab):
     require(profile["callHistory"][0]["status"] == "本机退出", "Exit lost the active call history")
     levels = tone_levels(exit_wav)
     require(min(levels["440"], levels["660"]) > 150, f"Incomplete exit recording {levels}")
-    lab.note("exit_while_recording", amplitudes=levels)
+    lab.note("exit_while_recording", amplitudes=levels, sha256=sha256(exit_wav))
 
 
 def tcp(lab):
