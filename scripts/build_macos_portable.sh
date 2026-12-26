@@ -58,6 +58,7 @@ done
 cp "$root/client/config/config_site.h" "$base/pjproject/pjlib/include/pj/config_site.h"
 cmake -S "$base/pjproject" -B "$base/pj-build" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES=arm64 \
+    -DCMAKE_PROJECT_pjproject_INCLUDE="$root/client/config/pj_ice_update.cmake" \
     -DCMAKE_INSTALL_PREFIX="$base/pj-install" -DCMAKE_PREFIX_PATH="$base/deps" \
     -DCMAKE_IGNORE_PREFIX_PATH="/opt/homebrew;/usr/local" \
     -DBUILD_SHARED_LIBS=OFF -DPJ_BUILD_APPS=OFF -DPJ_BUILD_PJSUA2=OFF -DBUILD_TESTING=OFF \

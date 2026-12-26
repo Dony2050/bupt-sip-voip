@@ -1,0 +1,35 @@
+# pjproject 2.18 / bd4a7189. Build one adjusted translation unit out of
+# tree, leaving the pinned SDK checkout and installed ABI untouched.
+#
+# on_ice_complete() writes a provisional media slot. With two media and
+# multiple local candidates its cached RTP address can differ from the
+# nominated address after a successful UPDATE. The 2.18 second condition
+# then schedules another offer on *every* answer, even without an ICE
+# restart. Apply the existing "already sent" guard to both triggers.
+# pjsua_media.c resets it on each new ICE negotiation. Codec locking,
+# user re-INVITEs and transactions that failed to send remain independent.
+function(bupt_pj_ice_update)
+    get_target_property(src_dir pjsua-lib SOURCE_DIR)
+    set(src "${src_dir}/src/pjsua-lib/pjsua_call.c")
+    set(out "${CMAKE_CURRENT_BINARY_DIR}/bupt_pjsua_call.c")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${src}")
+    file(READ "${src}" code)
+    set(before [=[if ((cfg->ice_always_update && !call->reinv_ice_sent) ||
+                pj_sockaddr_cmp(&tpinfo.sock_info.rtp_addr_name,
+                                &call_med->rtp_addr))]=])
+    set(after [=[if (!call->reinv_ice_sent &&
+                (cfg->ice_always_update ||
+                 pj_sockaddr_cmp(&tpinfo.sock_info.rtp_addr_name,
+                                 &call_med->rtp_addr)))]=])
+    string(FIND "${code}" "${before}" offset)
+    if(offset LESS 0)
+        message(FATAL_ERROR "Unexpected ICE update logic. Review the pjproject 2.18 patch.")
+    endif()
+    string(REPLACE "${before}" "${after}" patched "${code}")
+    file(CONFIGURE OUTPUT "${out}" CONTENT "@patched@" @ONLY)
+    set_source_files_properties("${src}" TARGET_DIRECTORY pjsua-lib PROPERTIES HEADER_FILE_ONLY TRUE)
+    target_sources(pjsua-lib PRIVATE "${out}")
+    message(STATUS "BUPT: guard automatic UPDATE once per completed ICE negotiation")
+endfunction()
+
+cmake_language(DEFER CALL bupt_pj_ice_update)

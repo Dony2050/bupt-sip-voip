@@ -35,7 +35,7 @@ class Packet:
 def dissect(binary, path):
     fields = ("frame.number frame.time_relative frame.len frame.cap_len frame.interface_name "
               "frame.encap_type ip.src ip.dst udp.srcport udp.dstport udp.payload "
-              "tcp.srcport tcp.dstport tcp.stream tcp.seq_raw tcp.payload").split()
+              "tcp.srcport tcp.dstport tcp.stream tcp.seq_raw tcp.payload dns.id").split()
     cmd = [binary, "-n", "-r", str(path), "-o", "ip.defragment:TRUE", "-T", "fields", "-E", "occurrence=f"]
     for name in fields:
         cmd.extend(("-e", name))
@@ -43,17 +43,23 @@ def dissect(binary, path):
     check(result.returncode == 0, f"{path}: TShark failed: {result.stderr.strip()}")
     interfaces, packets = Counter(), []
     wire_bytes = 0
+    dns_frames = []
     tcp = defaultdict(list)
     for line in result.stdout.splitlines():
         (n, relative, length, captured, interface, encap, src, dst, usrc, udst, udp_hex,
-         tsrc, tdst, stream, seq, tcp_hex) = line.split("\t")
+         tsrc, tdst, stream, seq, tcp_hex, dns_id) = line.split("\t")
         check(captured == length, f"{path.name} #{n}: truncated frame")
         check(interface and encap in ("1", "25", "210", "15") and "bupt-tap" not in interface,
               f"{path.name} #{n}: unsupported or unverified interface {interface}, encap {encap}")
         interfaces[interface] += 1
         wire_bytes += int(length)
         us = round(Decimal(relative) * 1_000_000)
-        if usrc and udp_hex:
+        # A DNS transaction ID can have RTP's two high bits (10). Retain
+        # frame accounting but require both the DNS dissector and DNS port
+        # before excluding it from the media/signalling demultiplexer.
+        if dns_id and "53" in (usrc, udst):
+            dns_frames.append(int(n))
+        elif usrc and udp_hex:
             packets.append(Packet(int(n), us, f"{src}:{usrc}", f"{dst}:{udst}", bytes.fromhex(udp_hex)))
         elif tsrc and tcp_hex:
             item = Packet(int(n), us, f"{src}:{tsrc}", f"{dst}:{tdst}", bytes.fromhex(tcp_hex),
@@ -63,7 +69,7 @@ def dissect(binary, path):
     for segments in tcp.values():
         packets.extend(reassemble(segments))
     packets.sort(key=lambda p: p.frame)
-    return dict(frames=sum(interfaces.values()), frameBytes=wire_bytes, interfaces=dict(interfaces)), packets
+    return dict(frames=sum(interfaces.values()), frameBytes=wire_bytes, interfaces=dict(interfaces), dnsFrames=dns_frames), packets
 
 
 def signed_delta(current, previous, bits):
@@ -173,6 +179,8 @@ def sip_message(p):
                   status=status, callId=hdr("call-id", "i"), cseq=int(cseq), branch=param(via, "branch"),
                   fromTag=param(hdr("from", "f"), "tag"), toTag=param(hdr("to", "t"), "tag"))
     check(record["callId"] and record["branch"], f"Missing transaction identifiers at #{p.frame}")
+    if method == "INVITE" and uri:
+        record["contact"] = uri[0]
     if method == "REGISTER":
         record.update(sentBy=via.split()[1].split(";")[0], rport=param(via, "rport"), received=param(via, "received"),
                       contact=uri[0] if uri else "", expires=param(contact, "expires") or hdr("expires"),

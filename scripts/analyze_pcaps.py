@@ -164,6 +164,20 @@ def verify_scenario(key, name, a, events):
     check(a["rtcpDatagrams"], "Missing RTCP")
     if key in ("ice", "relay", "dual_nat"):
         verify_ice(a, events, key != "ice")
+    if key in ("ice", "relay"):
+        updates = [r for r in sip if r["method"] == "UPDATE" and not r["status"]]
+        logged = [e["requests"] for e in events if e["event"] == "ice_updates"]
+        # Each accepted request passes over the client-proxy and proxy-peer
+        # links. Distinguish ICE convergence from repeated new transactions.
+        check(len(logged) == 1 and 1 <= logged[0] <= 6 and len(updates) == 2 * logged[0],
+              "Unexpected number of ICE updates on proxy legs")
+        check(all(any(r["status"] == 200 and r.get("requestFrame") == u["frame"] for r in sip)
+                  for u in updates), "Unconfirmed ICE UPDATE")
+    if key == "tcp":
+        ivr_ids = [e["callId"] for e in events if e["event"] == "tcp_ivr"]
+        check(len(ivr_ids) == 1 and any(r["method"] == "INVITE" and r["status"] == 200 and
+              r["callId"] == ivr_ids[0] and ";transport=tcp" in r.get("contact", "").lower()
+              for r in sip), "Missing IVR TCP Contact")
     if key == "proxy":
         digits = [ev for s in streams for ev in s["events"]]
         check("".join(e["digit"] for e in digits) == "58#" and all(e["endPackets"] for e in digits),

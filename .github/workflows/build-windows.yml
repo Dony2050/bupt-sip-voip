@@ -92,7 +92,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/pjsip-install
-          key: pjsip-${{ env.PJSIP_TAG }}-win64-msvc-${{ steps.vcpkg.outputs.image }}-${{ hashFiles('client/config/config_site.h', '.github/workflows/build-windows.yml') }}-${{ env.VCPKG_STATUS_HASH }}
+          key: pjsip-${{ env.PJSIP_TAG }}-win64-msvc-${{ steps.vcpkg.outputs.image }}-${{ hashFiles('client/config/**', '.github/workflows/build-windows.yml') }}-${{ env.VCPKG_STATUS_HASH }}
 
       - name: Clone, build, and install PJSIP 2.18 static libraries
         if: steps.cache-pjsip.outputs.cache-hit != 'true'
@@ -112,6 +112,7 @@ jobs:
           Copy-Item -Force "client/config/config_site.h" "$pjSrc/pjlib/include/pj/config_site.h"
 
           cmake -S $pjSrc -B $pjBuild -G Ninja `
+            -DCMAKE_PROJECT_pjproject_INCLUDE="$env:GITHUB_WORKSPACE/client/config/pj_ice_update.cmake" `
             -DCMAKE_BUILD_TYPE=Release `
             -DCMAKE_INSTALL_PREFIX="$pjInstall" `
             -DCMAKE_PREFIX_PATH="$vcpkgPrefix" `

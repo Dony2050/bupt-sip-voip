@@ -8,6 +8,8 @@ libvpx                   https://github.com/webmproject/libvpx
 SDL2 (Windows)           https://github.com/libsdl-org/SDL/tree/SDL2
 
 构建方式与源码版本见配套源码中的 client/scripts/、scripts/ 和 .github/workflows/。
+PJSIP 2.18 的 pjsua_call.c 在构建目录应用 client/config/pj_ice_update.cmake 所示的局部改动。
+该改动限制每轮 ICE 完成后的自动更新，防止已成功协商的会话重复发送 UPDATE。
 Qt 框架按动态库方式随包提供，可替换为 ABI 兼容的库。macOS 更换后需重新本地签名。
 macOS 包从源码静态构建 Opus 1.5.2、OpenH264 2.6.0、libvpx 1.15.2 和 PJSIP。
 Windows 包使用 vcpkg x64-windows，随包附版本记录与对应组件的版权说明。

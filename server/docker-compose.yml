@@ -3,14 +3,17 @@ services:
     build:
       context: ./sip_server
       dockerfile: Dockerfile
-    container_name: bupt-sip-server
     network_mode: host
-    restart: unless-stopped
+    restart: "no"
     command:
       - "--host"
       - "127.0.0.1"
       - "--port"
       - "5060"
+      - "--advertised-ip"
+      - "127.0.0.1"
+      - "--accounts-file"
+      - "/app/accounts.json"
       - "--realm"
       - "bupt-voip"
       - "--log-level"
@@ -18,9 +21,8 @@ services:
 
   bupt-coturn:
     image: coturn/coturn:4.6
-    container_name: bupt-coturn
     network_mode: host
-    restart: unless-stopped
+    restart: "no"
     volumes:
       - ./turn_server/turnserver.conf:/etc/coturn/turnserver.conf:ro
     command:

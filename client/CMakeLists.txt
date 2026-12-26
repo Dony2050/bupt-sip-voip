@@ -63,6 +63,7 @@ elseif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/third_party/pjproject/CMakeLists.txt"
     set(PJ_BUILD_PJSUA2 OFF CACHE BOOL "" FORCE)
     set(PJ_BUILD_APPS OFF CACHE BOOL "" FORCE)
     set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+    set(CMAKE_PROJECT_pjproject_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/config/pj_ice_update.cmake")
     add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/third_party/pjproject"
                      "${CMAKE_CURRENT_BINARY_DIR}/pjproject"
                      EXCLUDE_FROM_ALL)

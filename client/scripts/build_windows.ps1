@@ -35,6 +35,7 @@ $PjInstallDir = Join-Path $ThirdPartyDir "pjsip-install"
 $AppBuildDir = Join-Path $ClientDir "build-win64"
 $DistDir = Join-Path $ClientDir "dist\BUPT-SipPhone-win64"
 $SiteConfigSrc = Join-Path $ClientDir "config\config_site.h"
+$IceUpdate = (Join-Path $ClientDir "config\pj_ice_update.cmake") -replace '\\', '/'
 
 Write-Host "=== BUPT-SipPhone Windows x64 Build ===" -ForegroundColor Cyan
 Write-Host "ClientDir   : $ClientDir"
@@ -78,6 +79,7 @@ $stampPath = Join-Path $PjInstallDir "build-inputs.txt"
 $inputs = @(
     (git -C $PjSrcDir rev-parse HEAD),
     (Get-FileHash $SiteConfigSrc).Hash,
+    (Get-FileHash $IceUpdate).Hash,
     (Get-FileHash $PSCommandPath).Hash,
     (Get-FileHash (Join-Path $VcpkgPrefix "..\vcpkg\status")).Hash,
     $Generator, $BuildType, ($PrefixPaths -join ";"), $env:VCToolsVersion
@@ -93,6 +95,7 @@ if ($SkipPjsipBuild) {
         "-S", $PjSrcDir,
         "-B", $PjBuildDir,
         "-G", $Generator,
+        "-DCMAKE_PROJECT_pjproject_INCLUDE=$IceUpdate",
         "-DCMAKE_INSTALL_PREFIX=$PjInstallDir",
         "-DBUILD_SHARED_LIBS=OFF",
         "-DPJ_WITH_CXX=ON",

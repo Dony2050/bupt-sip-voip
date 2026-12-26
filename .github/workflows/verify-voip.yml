@@ -14,6 +14,9 @@ on:
       - 'scripts/lab_packets.py'
       - 'scripts/test_packet_analysis.py'
       - 'server/sip_server/**'
+      - 'server/docker-compose.yml'
+      - 'server/turn_server/**'
+      - 'scripts/check_compose.py'
       - 'server/lab_services.py'
       - 'server/tests/**'
       - 'server/testbed.py'
@@ -56,7 +59,7 @@ jobs:
         id: cache
         with:
           path: ${{ runner.temp }}/pj-prefix
-          key: pj-2.18-noble-1-${{ hashFiles('client/config/config_site.h') }}
+          key: pj-2.18-noble-1-${{ hashFiles('client/config/**') }}
       - name: Build PJSIP 2.18 with H264, VP8 and Opus
         if: steps.cache.outputs.cache-hit != 'true'
         run: |
@@ -65,6 +68,7 @@ jobs:
           test "$(git -C "$src" rev-parse HEAD)" = bd4a7189d83d94237b6f42f3b8274664dbe6ff94
           cp client/config/config_site.h "$src/pjlib/include/pj/config_site.h"
           cmake -S "$src" -B "$src/build" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_PROJECT_pjproject_INCLUDE="$PWD/client/config/pj_ice_update.cmake" \
             -DCMAKE_INSTALL_PREFIX="$PJ_PREFIX" -DBUILD_SHARED_LIBS=OFF \
             -DPJ_BUILD_APPS=OFF -DPJ_BUILD_PJSUA2=OFF -DBUILD_TESTING=OFF \
             -DPJMEDIA_WITH_VIDEO=ON -DPJMEDIA_WITH_VIDEODEV_SDL=ON -DPJMEDIA_WITH_FFMPEG=OFF \
@@ -120,3 +124,11 @@ jobs:
           path: evidence/
           retention-days: 14
           if-no-files-found: warn
+      - name: Exercise Compose registrar, TCP IVR and TURN on isolated runner
+        run: |
+          set -euo pipefail
+          compose=(docker compose -p buptci -f server/docker-compose.yml)
+          "${compose[@]}" config --quiet
+          trap '"${compose[@]}" down --timeout 5' EXIT
+          "${compose[@]}" up --build -d
+          python3 scripts/check_compose.py --project buptci --binary client/build/BUPT-SipPhone

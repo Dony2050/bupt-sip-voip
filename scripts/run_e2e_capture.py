@@ -144,6 +144,8 @@ class Client:
             if mode == "relay":
                 args += ["--force-relay"]
         env = os.environ.copy()
+        # Measure the packaged clip, never a developer's personal file.
+        env.pop("BUPT_STUDIO_VIDEO", None)
         env["QT_QPA_PLATFORM"] = lab.args.qt_platform
         env.setdefault("SDL_VIDEODRIVER", "dummy")
         if lab.args.isolated_path:
@@ -244,6 +246,9 @@ class Lab:
     def turn_ready(self):
         return service_ready("turn", self.server_ip, self.stun)
 
+    def update_count(self):
+        return (self.tmp / "server.log").read_text(errors="replace").count(" -> UPDATE ")
+
     def start_turn(self):
         proc = self.start("coturn", turn_command(self.server_ip, self.stun, self.tmp, 45100))
         wait_until("STUN Binding", lambda: self.turn_ready() or proc.poll() is not None, bool, 8)
@@ -260,13 +265,16 @@ class Lab:
         path = self.output / f"{SCENARIOS[name]}.pcapng"
         # A dummy address in the dedicated CI namespace supplies an ICE
         # host candidate. Traffic to that local address is also routed via lo.
-        capture_filter = "udp and (host 127.0.0.1 or host 192.0.2.1)"
+        # Require *both* ends to belong to the lab. Otherwise a resolver
+        # query from 127.0.0.1 to 127.0.0.53 can leak the runner hostname.
+        capture_filter = ("udp and (src host 127.0.0.1 or src host 192.0.2.1) "
+                          "and (dst host 127.0.0.1 or dst host 192.0.2.1)")
         cmd = [binary, "-i", self.args.interface, "-f", capture_filter,
                "-s", "0", "-q", "-a", "duration:150", "-w", str(path)]
         # Only the owned loopback namespace is used for evidence. The TCP
         # scenario includes its SIP port, never the automation/control traffic.
         if name == "tcp":
-            cmd[4] = f"(udp or tcp port {self.sip}) and host 127.0.0.1"
+            cmd[4] = f"(udp or tcp port {self.sip}) and src host 127.0.0.1 and dst host 127.0.0.1"
         proc = self.start("dumpcap", cmd)
         wait_until("dumpcap startup", lambda: path.exists() or proc.poll() is not None, bool, 6)
         time.sleep(0.35)
@@ -474,6 +482,11 @@ def ice(lab, mode):
         a.command("inspect", view="media")
         a.screenshot(3, "07_page_turn")
     hangup(a, b)
+    # A repeated 200 / fresh UPDATE cycle can otherwise leave the media
+    # healthy for a few seconds while the GUI falls behind indefinitely.
+    updates = lab.update_count()
+    lab.note("ice_updates", requests=updates)
+    require(1 <= updates <= 6, f"ICE generated {updates} UPDATE requests in a short stable call")
 
 
 def ivr(lab):
@@ -565,6 +578,12 @@ def tcp(lab):
     a.wait("TCP MESSAGE confirmation", lambda s: s["delivered"] == 1)
     lab.note("tcp_message")
     hangup(b, a)
+    # A TCP Contact on IVR responses must keep the ACK and BYE on TCP.
+    a.command("call", uri="12345", video=False)
+    sample = media(a, video=False)
+    require(sample["audioCodec"].startswith("PCMU"), "TCP IVR codec mismatch")
+    lab.note("tcp_ivr", callId=sample["callId"])
+    hangup(a)
 
 
 def upgrade(lab):

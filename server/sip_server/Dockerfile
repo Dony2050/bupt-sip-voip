@@ -7,4 +7,4 @@ COPY accounts.example.json /app/accounts.json
 EXPOSE 5060/udp 5060/tcp
 
 ENTRYPOINT ["python3", "/app/bupt_sip_server.py"]
-CMD ["--host", "0.0.0.0", "--port", "5060", "--accounts-file", "/app/accounts.json"]
+CMD ["--host", "127.0.0.1", "--port", "5060", "--accounts-file", "/app/accounts.json"]

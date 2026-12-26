@@ -86,6 +86,7 @@ fi
 # have different config_site.h, Qt or codec packages.
 echo "[4/5] 构建 PJSIP 2.18 静态库 ..."
 "$CMAKE_BIN" -S "$PJ_SRC_DIR" -B "$PJ_BUILD_DIR" \
+  -DCMAKE_PROJECT_pjproject_INCLUDE="$CLIENT_DIR/config/pj_ice_update.cmake" \
   -DCMAKE_INSTALL_PREFIX="$PJ_INSTALL_DIR" -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_PREFIX_PATH="$BREW_PREFIX" -DBUILD_SHARED_LIBS=OFF \
   -DPJ_BUILD_PJSUA2=OFF -DPJ_BUILD_APPS=OFF -DBUILD_TESTING=OFF \
