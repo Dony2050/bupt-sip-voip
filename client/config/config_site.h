@@ -10,7 +10,7 @@
 #define PJMEDIA_HAS_LIBYUV                  1
 
 /* Video rendering and virtual test capture devices */
-#define PJMEDIA_VIDEO_DEV_HAS_SDL           1
+/* The generated config_auto.h selects SDL when the build includes it. */
 #define PJMEDIA_VIDEO_DEV_HAS_CBAR_SRC      1
 #define PJMEDIA_VIDEO_DEV_HAS_NULL          1
 
@@ -24,21 +24,8 @@
 #ifndef PJMEDIA_HAS_VPX_CODEC_VP8
 #   define PJMEDIA_HAS_VPX_CODEC_VP8        1
 #endif
-#ifndef PJMEDIA_HAS_FFMPEG
-#   if defined(__APPLE__)
-#       define PJMEDIA_HAS_FFMPEG           1
-#   else
-#       define PJMEDIA_HAS_FFMPEG           0
-#   endif
-#endif
-/*
- * Compatibility note (FFmpeg 9.0.2 / libavcodec 63.x):
- * FFmpeg 9 removed AVCodec::pix_fmts and AVCodec::supported_framerates
- * (superseded by avcodec_get_supported_config()), which breaks PJSIP 2.18's
- * legacy ffmpeg_vid_codecs.c wrapper (H.263p). Keep PJMEDIA_HAS_FFMPEG=1 for
- * libswscale/libavformat/libavutil/libavdevice while disabling the legacy
- * FFmpeg video codec wrapper in favor of OpenH264, VideoToolbox, and libvpx.
- */
+/* Follow the CMake FFmpeg detection. The optional Homebrew build may use
+ * swscale/avformat, but FFmpeg 9 removed APIs used by the legacy codec. */
 #ifndef PJMEDIA_HAS_FFMPEG_VID_CODEC
 #   define PJMEDIA_HAS_FFMPEG_VID_CODEC     0
 #endif

@@ -27,7 +27,8 @@ if(PJSIP_PREFIX)
 endif()
 
 # Help locate Homebrew Qt6 / dependencies on Apple Silicon / Intel macOS
-if(APPLE)
+option(BUPT_SEARCH_HOMEBREW "Look for dependencies in Homebrew prefixes" ON)
+if(APPLE AND BUPT_SEARCH_HOMEBREW)
     foreach(_brew_dir "/opt/homebrew" "/opt/homebrew/opt/qt" "/opt/homebrew/opt/openssl@3" "/usr/local" "/usr/local/opt/qt")
         if(EXISTS "${_brew_dir}")
             list(APPEND CMAKE_PREFIX_PATH "${_brew_dir}")

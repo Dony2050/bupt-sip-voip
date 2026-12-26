@@ -147,7 +147,7 @@ class Client:
             env.pop("DYLD_LIBRARY_PATH", None)
             env.pop("DYLD_FRAMEWORK_PATH", None)
             if os.name == "nt":
-                windir = env["SystemRoot"]
+                windir = os.environ["SYSTEMROOT"]  # os.environ.copy() is a plain, case-sensitive dict
                 env["PATH"] = f"{windir}\\System32;{windir}"
             else:
                 env["PATH"] = "/usr/bin:/bin"
