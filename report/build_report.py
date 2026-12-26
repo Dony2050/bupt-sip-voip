@@ -16,6 +16,7 @@ from typing import List, Optional, Tuple
 
 from PIL import Image
 from docx import Document
+from docx.opc.constants import RELATIONSHIP_TYPE as RT
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
 from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement, parse_xml
@@ -565,6 +566,12 @@ def build_toc_page(doc: Document, headings: List[Tuple[int, str]], pages) -> Non
             pf.left_indent = Pt(20)
             r = p.add_run(title)
             set_run_font(r, FONT_BODY_CN, FONT_LATIN, size_pt=10.5, color=C_BLACK)
+        # Keep the cached page field and let the entire title work as a
+        # navigation target in both Word and a PDF exported by LibreOffice.
+        link = OxmlElement("w:hyperlink")
+        link.set(qn("w:anchor"), anchor(title))
+        link.append(r._r)
+        p._p.append(link)
         pf.tab_stops.add_tab_stop(Inches(PRINT_WIDTH_IN - .07), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
         p.add_run("\t")
         add_page_field(p, "PAGEREF " + anchor(title) + " \\h", 10.5, pages.get(title, "—"))
@@ -672,9 +679,9 @@ def add_numbered_paragraph(doc: Document, num_marker: str, text: str) -> None:
 
 
 def add_reference_item(doc: Document, ref_tag: str, text: str) -> None:
-    """GB/T 7714 bibliography entry with clean hanging indent, 10.5pt (五号) black."""
+    """Hanging indent and a live reference URL that also works in print."""
     p = doc.add_paragraph()
-    p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
+    p.alignment = WD_ALIGN_PARAGRAPH.LEFT
     pf = p.paragraph_format
     pf.left_indent = Pt(24.0)
     pf.first_line_indent = Pt(-24.0)
@@ -683,7 +690,16 @@ def add_reference_item(doc: Document, ref_tag: str, text: str) -> None:
     pf.line_spacing = Pt(16.0)
     rt = p.add_run(ref_tag + " ")
     set_run_font(rt, FONT_BODY_CN, FONT_LATIN, size_pt=10.5, bold=False, color=C_BLACK)
-    append_inline_formatted(p, text, base_size=10.5, code_size=9.5)
+    description, sep, suffix = text.partition("https://")
+    append_inline_formatted(p, description, base_size=10.5, code_size=9.5)
+    if sep:
+        url = sep + suffix
+        link = OxmlElement("w:hyperlink")
+        link.set(qn("r:id"), p.part.relate_to(url, RT.HYPERLINK, is_external=True))
+        run = p.add_run(url)
+        set_run_font(run, FONT_BODY_CN, FONT_LATIN, size_pt=10.5, color=C_BLACK)
+        link.append(run._r)
+        p._p.append(link)
 
 
 def add_math_block(doc: Document, expr: str) -> None:

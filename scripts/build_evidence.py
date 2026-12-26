@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from urllib.parse import quote
 
+import media_timeline
 from analyze_pcaps import NETWORK, SCENARIOS, digest, find_tshark, load_json, summarize, verify_wav
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -20,7 +21,7 @@ GUIDE = [
     ("语音回声与视频拒绝", "在 200 应答中找出端口为 0 的视频行。媒体页对比提示音结束后的 G.711 输入与回声。"),
     ("撤销、拒接与忙线", "分别定位 487、603、486 和对应 ACK。CANCEL 的 200 只确认撤销请求，不代表原呼叫接通。"),
     ("TCP 信令与语音", "SIP 消息按字节流重组。检查代理与 IVR 的 Contact、ACK 和 BYE，语音仍使用 UDP 上的 RTP。"),
-    ("从语音升级到视频", "比较首通的单条音频描述和后续的音视频描述。recvonly 表示该端接收画面，不向对方发送视频。"),
+    ("从语音升级到视频", "先看 recvonly，再到媒体页选 3002 的视频。沿时间轴查停发前后的序号，同 14 的单向中断比较。"),
     ("虚拟局域网直连", "两个独立网络命名空间通过 veth 互连。对照两端地址、语音和视频的 SSRC，确认未经过注册服务器。"),
     ("双 NAT 的内侧接口", "观察 3001 私网侧的注册请求，按分支、Call-ID 和 CSeq 与 12 对照。中继传输封装在 ChannelData 内。"),
     ("双 NAT 的外侧接口", "观察两台网关转换后的源地址、401 回程及重发时的 Contact。按路径页核对 TURN 和两个媒体方向。"),
@@ -124,6 +125,18 @@ def index(data, base):
     return "\n".join(lines)
 
 
+def render(data, timeline, base="../captures"):
+    """Return the exact offline documents without changing the source analysis."""
+    series = json.dumps(timeline, separators=(",", ":"), ensure_ascii=False) + "\n"
+    payload = json.dumps(dict(data, guide=GUIDE, base=base, timeline=timeline), separators=(",", ":"), ensure_ascii=False)
+    payload = payload.replace("<", r"\u003c")
+    template = Path(__file__).with_name("evidence_viewer.html").read_text(encoding="utf-8")
+    if template.count("__VERIFIED_LAB_DATA__") != 1:
+        raise ValueError("Missing data insertion point")
+    return {"抓包索引.md": index(data, base), media_timeline.FILE: series,
+            "抓包复核.html": template.replace("__VERIFIED_LAB_DATA__", payload)}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--captures", type=Path, default=ROOT / "captures")
@@ -134,13 +147,9 @@ def main():
     out = args.output_dir
     out.mkdir(exist_ok=True, parents=True)
     base = quote(Path(os.path.relpath(args.captures, out)).as_posix())
-    (out / "抓包索引.md").write_text(index(data, base), encoding="utf-8")
-    data.update(guide=GUIDE, base=base)
-    payload = json.dumps(data, separators=(",", ":"), ensure_ascii=False).replace("<", r"\u003c")
-    template = Path(__file__).with_name("evidence_viewer.html").read_text(encoding="utf-8")
-    if template.count("__VERIFIED_LAB_DATA__") != 1:
-        raise ValueError("Missing data insertion point")
-    (out / "抓包复核.html").write_text(template.replace("__VERIFIED_LAB_DATA__", payload), encoding="utf-8")
+    timeline = media_timeline.read_or_build(data, args.captures, out, args.recheck)
+    for name, contents in render(data, timeline, base).items():
+        (out / name).write_text(contents, encoding="utf-8")
     print(f"Built 14 scenarios in {out}")
 
 

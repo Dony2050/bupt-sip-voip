@@ -3,6 +3,8 @@
 *.png binary
 *.jpg binary
 *.mp4 binary
+*.mjpg binary
+*.bat text eol=crlf
 *.docx binary
 *.pptx binary
 *.pdf binary

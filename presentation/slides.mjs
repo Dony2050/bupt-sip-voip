@@ -11,7 +11,7 @@ const read = p => JSON.parse(readFileSync(join(root, p), 'utf8'));
 const data = read('captures/analysis_summary.json');
 const repeat = read('release-macos/ice_repeated.json');
 const capture = [null, ...Object.values(data.captures).sort((a,b) => a.filename.localeCompare(b.filename))];
-assert.equal(String(data.runId), '51985581540');
+assert.equal(String(data.runId), '51994067145');
 assert.equal(repeat.commit, data.commit);
 assert.equal(capture.length, 15);
 for (const c of capture.slice(1).concat(Object.values(data.recordings))) {
@@ -20,6 +20,7 @@ for (const c of capture.slice(1).concat(Object.values(data.recordings))) {
 const mac = read('release-macos/e2e_run_report.json');
 const win = read('release-windows/e2e_run_report.json');
 assert.equal(win.commit, data.commit);
+assert.equal(String(win.runId), '51994067153');
 assert.equal(mac.commit, data.commit);
 const rfc = (...ids) => ids.map(id => 'https://www.rfc-editor.org/rfc/rfc'+id+'.html');
 const files = (...ids) => ids.map(i => 'captures/'+capture[i].filename);
@@ -66,7 +67,7 @@ const table = (widths, rows, opts={}) => ({widths,rows,...opts});
 const view = (picture, points) => ({pictures:[picture], points});
 const report = '实验报告第 ';
 page(0, '基于 PJSIP 的\n音视频 SIP 通信系统','北京邮电大学计算机学院\n计算机网络实验', {
-  cover:true, pictures:[shot(6,'Windows 便携客户端用 VP8 建立的无代理视频通话，主画面与本地彩条预览相互独立')],
+  cover:true, pictures:[shot(6,'Windows 便携客户端用 VP8 建立的无代理视频通话，彩条为远端画面，右下角是本机的 Studio Cam 预览')],
   authors:'李宇星    2026110864\n林艺翔    2026110865',teacher:'指导教师    张海旸',date:'2026 年 12 月',
 },[
   '林艺翔开场。两台软电话显示已接通时，怎样确认语音和图像确实送到了对方？我们先操作，再从报文中找答案。',
@@ -87,14 +88,14 @@ page(0,'从现场通话到逐包复核','两人先接通分机，再解释客户
   '现场运行和保存的抓包来自不同轮次。打开 docs/抓包复核.html，选择同一份文件，再定位具体帧。'
 ],['《计算机网络实验》线下当面验收流程','docs/验收与验证.md','docs/抓包索引.md']);
 
-page(1,'主画面显示对端，画中画显示本机','3002 收到 3001 发来的 H.264 视频，窗口已解码 139 帧。',
+page(1,'主画面显示对端，画中画显示本机','3002 收到 3001 发来的 H.264 视频，窗口已解码 136 帧。',
   view(shot(1,'Windows 分机 3002 正在接收 640×480 的 Studio Cam 画面，本地预览为彩条'),[
     ['从语音开始','先拨 12345 检查回声，再由 3001 呼叫 3002。接听后双方轮流说话。'],
-    ['接收与发送分开','抓包 09 的 #169 中，被叫先只接收视频。被叫开启发送后，#285 确认双向视频。'],
+    ['接收与发送分开','抓包 09 的 #167 中，被叫先只接收视频。被叫开启发送后，#303 确认双向视频。'],
     ['只暂停图像','关掉视频发送，检查对端声音是否持续。再次开启时核对解码帧增量。'],
   ]),[
     '林艺翔演示，李宇星在接听端说明应答时的媒体选择。用耳机做真人通话，虚拟模式下只核对测试源和计数。',
-    '图中测试片和彩条方向不同，便于发现误把本地预览贴到远端窗口的问题。画面上的 139 是解码累计值。'
+    '图中测试片和彩条方向不同，便于发现误把本地预览贴到远端窗口的问题。画面上的 136 是解码累计值。WAV 输入时不外放，音量面板只调发送音量。'
   ],['release-windows/e2e_run_report.json',...files(9),report+'3.2、5.5 节']);
 
 page(1,'拨号、按键和消息各有自己的去向','通话中可以切换页面。按键走已协商的 RTP 流，文字用独立的 SIP MESSAGE。',{
@@ -121,25 +122,25 @@ page(1,'从信令状态定位到实际媒体流','诊断页用 Call-ID 聚焦对
 page(1,'无代理回拨要保留对端的实际端口','切换到直连模式后，双方交换界面显示的完整 SIP 地址。',
   view(shot(5,'macOS 账号和网络设置，编辑当前 STUN 目标并检查 Binding 结果'),[
     ['先选网络接口','同机可用回环地址。跨机选择可达的本机 IPv4，核对对方端口和传输方式。'],
-    ['再试历史回拨','抓包 02 中，3002 把消息发回 39972 端口，随后按这条记录重新发起语音。'],
+    ['再试历史回拨','抓包 02 中，3002 把消息发回 47996 端口，随后按这条记录重新发起语音。'],
     ['单独验证映射','设置页按当前输入异步探测。本次回环探测仅反映该套接字的映射。'],
   ]),[
     '保存当前测试设置，切换直连时先结束原通话。演示两端主题与历史独立，地址变化后重新复制当前 URI。',
-    '抓包 10 的两端使用独立虚拟网卡。在 #2、#9、#14 和 #271、#272 中核对端点，实机还须排除无线隔离与防火墙影响。'
+    '抓包 10 的两端使用独立虚拟网卡。在 #2、#9、#14 和 #270、#271 中核对端点，实机还须排除无线隔离与防火墙影响。'
   ],['client/src/core/StunProbe.cpp','client/src/ui/SettingsDialog.cpp',...files(2,10)]);
 
 page(2,'同一份客户端源码在三个系统上运行','C++17 与 Qt Widgets 实现界面，PJSIP 2.18 处理信令和媒体。',{
   table:table([232,395,541],[
     ['运行平台','构建与部署','实测范围'],
-    ['Windows x64','MSVC 19.52、Qt 6.8.3','便携目录自检和 7 个双端场景'],
+    ['Windows x64','MSVC 19.52、Qt 6.8.3','在中文路径中验证便携包和 7 个场景'],
     ['macOS arm64','Apple Clang、Qt 6.8.3','解压后跑 9 个场景，另测 Cocoa 直连'],
     ['Ubuntu 24.04','CMake、独立网络命名空间','9 个回环场景，3 种网络实验，另测容器'],
   ]),summary:'两个桌面平台都使用虚拟音视频源。Mac 的 Cocoa 直连由同一台机器上的两个进程完成。',
-  foot:'应用提交 '+data.commit.slice(0,7)+'。Windows 构建 51985581699，Linux 构建及采集 51985581540。'
+  foot:'应用提交 '+data.commit.slice(0,7)+'。Windows 构建 51994067153，Linux 构建及采集 51994067145。'
 },[
-  '林艺翔打开构建清单。Windows 需要保留平台插件、编解码器和运行库。Mac 需保留应用包内的框架链接，使用本地临时签名。',
+  '林艺翔打开构建清单。Windows 保留插件、编解码器和运行库。中文目录曾导致 WAV 读取失败。启用进程 UTF-8 后，在同为代码页 1252 的环境通过。Mac 保留框架链接并使用临时签名。',
   '两端代码一致，平台依赖版本有差异。Mac 在 27.0.1 上运行，部署目标为 13.0。Windows 执行环境为 Server 2025，仍需在教室验证设备。'
-],['release-windows/BUILD_VERIFICATION.txt','release-macos/README_macOS使用说明.txt',ci+'51985581699',ci+'51985581540']);
+],['release-windows/BUILD_VERIFICATION.txt','release-macos/README_macOS使用说明.txt',ci+'51994067153',ci+'51994067145','docs/windows-path/before.txt','docs/windows-path/after.txt']);
 
 page(2,'两人怎样验证同一个通话操作？','李宇星负责协议栈与测试服务，林艺翔负责桌面交互、诊断和跨平台交付。',{
   table:table([206,482,480],[
@@ -166,7 +167,7 @@ page(3,'3001 静音后，录音里还剩谁的声音？','3001 输入 440 Hz 测
   chart:amplitude,chartTitle:'录音中的两种测试音幅度（PCM 采样值）',
   points:[
     ['音频如何进入通话','PJMEDIA 会议桥将本地输入送入通话端口，录音槽同时接收本地与对端声音。'],
-    ['远端分量降至零','静音后，440 Hz 幅度从 2683.47 降到 0，660 Hz 仍有 5400.00。'],
+    ['远端分量降至零','静音后，440 Hz 幅度从 '+aud.recording['440'].toFixed(2)+' 降到 0，660 Hz 仍有 '+aud.muted_at_receiver['660'].toFixed(2)+'。'],
     ['验证范围','测试音能区分音源。语音清晰度和声学回声仍需用真实设备试听。'],
   ],foot:'抓包 03 配套录音。每段取中央 0.6 秒，分别计算六个 100 ms 窗口的目标频率幅度，再求均值。'
 },[
@@ -176,29 +177,29 @@ page(3,'3001 静音后，录音里还剩谁的声音？','3001 输入 440 Hz 测
 
 assert.equal(trace(11,5).branch,trace(12,5).branch);
 assert.equal(trace(11,5).callId,trace(12,5).callId);
-page(4,'同一条 REGISTER 穿过网关后换了源地址','抓包 11 和 12 的 Call-ID、CSeq 28493 与顶层 Via 分支相同，可确定为同一次请求。',{
+page(4,'同一条 REGISTER 穿过网关后换了源地址','抓包 11 和 12 的 Call-ID、CSeq '+trace(11,5).cseq+' 与顶层 Via 分支相同，可确定为同一次请求。',{
   table:table([231,332,605],[
     ['观察点','IP 与 UDP 来源','SIP 报文中的地址'],
     ['内侧 11 #5',trace(11,5).src,'Via 和 Contact 都写着终端的内侧地址'],
     ['外侧 12 #5',trace(12,5).src,'IP 来源改变，Via 仍保留 10.30.1.2'],
-    ['响应 12 #6',trace(12,6).src,'401 写回 received=192.0.2.2 和 rport=58852'],
+    ['响应 12 #6',trace(12,6).src,'401 写回 received=192.0.2.2 和 rport='+trace(12,6).rport],
     ['重试 12 #7',trace(12,7).src,'客户端更新 Contact，#8 确认注册成功'],
   ]),summary:'rport 帮助本次响应返回请求源。后续请求还要找到有效的注册绑定，媒体则要单独协商路径。',
   foot:'两台终端各经过一个独立的源地址转换网关。示例网段配置在隔离网络的虚拟接口上。'
 },[
   '打开 11 和 12，按同一事务找 REGISTER。两个文件恰好都是第 5 帧，跨接口无法靠帧号配对。',
-  '第二台终端由 10.30.2.2 映射到 198.51.100.2。3001 单独探测的 STUN 端口是 51516，不能填成 REGISTER 的源端口。'
+  '第二台终端由 10.30.2.2 映射到 198.51.100.2。3001 单独探测的 STUN 端口是 48763，不能填成 REGISTER 的源端口。'
 ],[...files(11,12),'captures/network/network_report.json',...rfc(3581,8489)]);
 
 page(4,'拿到 TURN 地址，媒体也可能直达','普通 ICE 和强制中继各完成 8 次分配，最后选中的候选对不同。',
   {...view(shot(7,'Mac 诊断页逐流显示 ICE 候选类型，两路均选用 relay'),[
-    ['抓包 04 选中直达路径','#109 和 #114 的检查携带提名标志。更新后的音频端口为 22451 和 16916，未见 ChannelData。'],
-    ['抓包 05 选中中继','#43 分配地址，#166 绑定通道。从 #180 起共见 '+capture[5].channelData+' 个 ChannelData 包。'],
-    ['抓包 12 经过双网关','两个客户端分别通过中继交换音视频。末次采样时，两端已解码 85 帧和 95 帧。'],
+    ['抓包 04 选中直达路径','#109 和 #114 的检查携带提名标志。更新后的音频端口为 17769 和 22935，未见 ChannelData。'],
+    ['抓包 05 选中中继','#43 分配地址，#162 证实通道绑定。从 #181 起共见 '+capture[5].channelData+' 个 ChannelData 包。'],
+    ['抓包 12 经过双网关','两个客户端分别通过中继交换音视频。末次采样时，两端已解码 75 帧和 83 帧。'],
   ]),foot:'左图是另一次 Mac 测试。右侧端口、帧号和封装计数取自 Linux 接口抓包。'},
   [
     '按 host、srflx、relay 介绍主机、服务器反射与中继候选。STUN 用于探测和检查，ICE 选择可用地址对，TURN 负责转交媒体。',
-    '04 的初始 SDP 音频端口是 45196，最终用 22451。05 中还看到 1196 个裸 RTP 包，同一负载可能从通道和转发两侧各看到一次。'
+    '04 的初始 SDP 音频端口是 45139，最终用 17769。05 中还看到 1104 个裸 RTP 包，同一负载可能从通道和转发两侧各看到一次。'
   ],[...files(4,5,11,12),report+'6.2 节',...rfc(8445,8656)]);
 
 page(4,'一次 ICE 协商为何触发数百条 UPDATE？','代理看到了数百个不同的 CSeq，说明客户端反复生成了新请求。',{
@@ -217,11 +218,11 @@ page(4,'一次 ICE 协商为何触发数百条 UPDATE？','代理看到了数百
 page(5,'注册成功后，用 12345 验证语音回程','本地呼叫中心先核对注册身份，再由语音分机应答邀请。',{
   table:table([234,375,559],[
     ['抓包与帧号','请求与结果','怎样理解'],
-    ['01 #1 至 #4','REGISTER，401，再到 200','CSeq 从 56426 增至 56427，绑定 300 秒'],
+    ['01 #1 至 #4','REGISTER，401，再到 200','CSeq 从 '+trace(1,1).cseq+' 增至 '+trace(1,3).cseq+'，绑定 300 秒'],
     ['01 #5 至 #10','OPTIONS 和注销请求','信令检查成功，Expires 为 0 时移除绑定'],
     ['06 #7、#10、#14','INVITE、200、ACK','接受 PCMA，视频端口置 0，保留媒体行顺序'],
-    ['06 #203、#210','首组匹配的回声','上下行载荷各 160 字节，使用独立的序号'],
-  ]),summary:'提示音后找到 159 对相同的音频载荷。周期测试音会重复，不能用首对匹配的时间差推算精确时延。',
+    ['06 #'+capture[6].echo.inbound+'、#'+capture[6].echo.returned,'首组匹配的回声','上下行载荷各 160 字节，使用独立的序号'],
+  ]),summary:'提示音后找到 '+capture[6].echo.matched+' 对相同的音频载荷。周期测试音会重复，不能用首对匹配的时间差推算精确时延。',
   foot:'01 来自本地注册实验，06 来自另一次 IVR 呼叫。校内平台需使用现场获配的分机复验。'
 },[
   '初次请求没有鉴权头。收到挑战后，客户端带鉴权信息提交新的注册请求。随后演示 01 的 #11 至 #20，说明新注册和退出注销。',
@@ -234,19 +235,19 @@ page(5,'同一个 PT 96 在两通电话里代表不同编码','先找到本次 S
     ['02 无代理','#8','PT 96   Opus 48 kHz','PT 102  VP8 90 kHz'],
     ['03 代理','#24','PT 96  Speex 16 kHz','PT 97  H.264 90 kHz'],
     ['06 语音应答端','#10','PT 8  PCMA 8 kHz','端口为 0，拒绝视频'],
-    ['08 TCP 信令','#223','PT 0  PCMU 8 kHz','纯语音回声'],
-  ]),summary:'02 直接邀请 51478 端口，无注册请求。08 的 SIP 走 TCP，语音仍走 UDP。',
+    ['08 TCP 信令','#221','PT 0  PCMU 8 kHz','纯语音回声'],
+  ]),summary:'02 直接邀请 43329 端口，无注册请求。08 的 SIP 走 TCP，语音仍走 UDP。',
   foot:'PT 是 RTP 载荷类型。时钟频率用于解释时间戳，不能直接读成视频帧率。'
 },[
-  '从 02 的 #1、#8、#13 到 #263、#264 讲直连建立与拆线。3002 从历史发起的语音回拨在 #271。',
-  '08 中按 TCP 字节流重组消息。#223 的 Contact 保留 transport=tcp，#227 为 ACK，#308 和 #310 确认该次回声通话拆线。'
+  '从 02 的 #1、#8、#13 到 #259、#260 讲直连建立与拆线。3002 从历史发起的语音回拨在 #267。',
+  '08 中，3002 的 Contact 声明端口 37889，#30 却沿已建立的 TCP 连接发往 53103。#221 的 Contact 保留 transport=tcp，#225 为 ACK，#318 和 #320 确认该次回声通话拆线。'
 ],[...files(2,3,6,8),...rfc(3550,8866)]);
 
 page(5,'代理两侧为何各有一条 200 OK？','抓包 03 里同一次邀请经过两跳，代理按 Via 转回响应，并用 Record-Route 留在后续路径上。',{
   ...view(shot(8,'离线页按抓包文件与对话筛选后，定位 03 的 INVITE 及对应应答'),[
     ['请求到达被叫','#13 到达代理。#15 增加一层 Via，转给 3002。#17 和 #18 传回振铃。'],
     ['成功应答返回','#23 从被叫返回，带两层 Via。代理移去自身的一层，#24 到达主叫。'],
-    ['确认与结束','#29 和 #30 转交 ACK。#2496 与 #2497 转交 BYE，#2498 与 #2502 逐跳确认。'],
+    ['确认与结束','#29 和 #30 转交 ACK。#2429 与 #2430 转交 BYE，#2431 与 #2436 逐跳确认。'],
   ]),foot:'在离线复核页选择 03，按 Call-ID 筛选后点击请求帧。可下载原始文件并在 Wireshark 中逐层核查。'
 },[
   '把 #13 和 #15 的源端口、顶层分支与下层 Via 对照。#14 和 #16 分别是两个 100 Trying。',
@@ -263,25 +264,25 @@ page(5,'四条 RTP 流分别来自哪一端？','抓包 03 用协商端口、方
     ['发送端','源端口 / 目标端口','SSRC（十六进制）','首帧','包数','末次抖动'],
     ...s03.map(s => [s.user+' '+kind(s.kind),port(s.src)+' / '+port(s.dst),hex(s.ssrc),'#'+s.first,fmt(s.packets),s.finalJitterMs.toFixed(4)+' ms']),
   ],{right:[3,4,5]}),
-  summary:'相邻语音包 #32 和 #34 的时间戳相差 320，按 16 kHz 换算为 20 ms。视频包 #39、#40、#43、#44 共用同一个时间戳，只有最后一包的 M 位为 1。',
+  summary:'相邻语音包 #34 和 #43 的时间戳相差 320，按 16 kHz 换算为 20 ms。视频包 #35、#36、#38、#39 共用同一个时间戳，只有最后一包的 M 位为 1。',
   foot:'末次抖动由抓包到达间隔估计。接收端的 RTCP 报告使用自己的采样时刻和时钟单位。'
 },[
-  '在 Wireshark 过滤 rtp.ssrc == 0x55a69299，#32 起的 728 包含 698 个语音包和 30 个电话事件包。',
-  '在 #2500 找到同一 SSRC 的接收报告，抖动为 10 个时钟单位，即 0.625 ms。它与表中最后的接口估计值来自不同位置。'
+  '在 Wireshark 过滤 rtp.ssrc == 0x34beae7e，#34 起的 708 包含 678 个语音包和 30 个电话事件包。',
+  '在 #2432 找到同一 SSRC 的接收报告，抖动为 8 个时钟单位，即 0.500 ms。它与表中最后的接口估计值来自不同位置。'
 ],[...files(3),'captures/analysis_summary.json 中 03 的 streams 和 rtcp 字段',report+'5.1、5.2 节',...rfc(3550,6184)]);
 
 page(5,'保持、文字与按键如何区分？','同一通电话里，保持沿用邀请对话，文字另起事务，按键共享音频 RTP 流。',{
   table:table([160,282,271,455],[
     ['操作','帧号（抓包 03）','CSeq、方法或 PT','可见变化'],
     ['建立',...sip03(13,24,29),'双方均为 sendrecv'],
-    ['文字','301 至 310','MESSAGE','两条消息各有自己的 Call-ID'],
-    ['按键 58#','313 至 416','PT 120','30 个包对应 3 个电话事件'],
-    ['保持',...sip03(1437,1448,1455),'主叫 sendonly，被叫 recvonly'],
-    ['恢复',...sip03(1498,1509,1517),'双方恢复 sendrecv'],
+    ['文字','285 至 294','MESSAGE','两条消息各有自己的 Call-ID'],
+    ['按键 58#','301 至 397','PT 120','30 个包对应 3 个电话事件'],
+    ['保持',...sip03(1421,1431,1438),'主叫 sendonly，被叫 recvonly'],
+    ['恢复',...sip03(1482,1492,1499),'双方恢复 sendrecv'],
   ]),foot:'建立、保持和恢复按主叫所在一跳列出 INVITE、200、ACK 的帧号。CSeq 数值属于同一发送方。'
 },[
-  'MESSAGE 的两跳响应分别在 #303、#304 和 #308、#310。选择原 INVITE 的 Call-ID 后，这两组文字消息会被筛掉。',
-  '按键 5、8、# 的首帧分别为 #313、#350、#386。每个事件发 10 包，结束位出现三次。持续时间为 2560 个时钟单位，即 160 ms。',
+  'MESSAGE 的两跳响应分别在 #288、#289 和 #293、#294。选择原 INVITE 的 Call-ID 后，这两组文字消息会被筛掉。',
+  '按键 5、8、# 的首帧分别为 #301、#334、#369。每个事件发 10 包，结束位出现三次。持续时间为 2560 个时钟单位，即 160 ms。',
   '恢复后还要看双端音频和解码计数。停止一种媒体的发送与整通电话保持是两种操作。'
 ],[...files(3),report+'4.4、5.2 节',...rfc(3428,4733)]);
 
@@ -291,25 +292,54 @@ page(5,'撤销、拒接和忙线怎样结束邀请？','抓包 07 记录三种�
     ['主叫在振铃时撤销','#25 至 #28','CANCEL 收到 200，撤销请求成功'],
     ['原邀请结束','#29 至 #32','INVITE 收到 487，两跳分别确认 ACK'],
     ['被叫明确拒接','#39 至 #42','603 Decline，主叫之后可以重拨'],
-    ['第三分机呼入','#169 至 #175','486 Busy Here，原通话继续收发媒体'],
-  ]),summary:'INVITE 和 CANCEL 的 CSeq 数值都是 10186。只看数字会把撤销成功误读成接听成功。'
+    ['第三分机呼入','#179 至 #185','486 Busy Here，原通话继续收发媒体'],
+  ]),summary:'INVITE 和 CANCEL 的 CSeq 数值都是 2205。只看数字会把撤销成功误读成接听成功。'
 },[
-  '用过滤器 sip.CSeq.seq == 10186 同时找出两类请求，检查 CSeq 方法。#26 和 #28 属于撤销，#29 和 #31 属于邀请。',
+  '用过滤器 sip.CSeq.seq == 2205 同时找出两类请求，检查 CSeq 方法。#26 和 #28 属于撤销，#29 和 #31 属于邀请。',
   '第三端来电时，确认原会话的音频仍在增长。再看 3003 的文字消息是否误入 3002 的聊天窗口。'
 ],[...files(7),'captures/e2e_run_report.json 中 lifecycle 场景',...rfc(3261)]);
 
+const flow09 = read('docs/媒体时间轴.json').files['09_voice_to_video'];
+assert.equal(flow09.sha256,capture[9].sha256);
+const target = capture[9].streams.findIndex(s=>s.user==='3002'&&s.kind==='video');
+const frames = flow09.tracks[target];
+const pause = frames.slice(1).reduce((best,b,i)=>{
+  const a=frames[i], us=b[1]-a[1];
+  return us>best.us?{a,b,us}:best;
+},{us:0});
+const others = flow09.tracks.map(rows=>rows.filter(r=>r[0]>pause.a[0]&&r[0]<pause.b[0]).length);
+const audioCount = capture[9].streams.reduce((sum,s,i)=>sum+(s.kind==='audio'?others[i]:0),0);
+const returnVideo = others[capture[9].streams.findIndex(s=>s.user==='3001'&&s.kind==='video')];
+assert.deepEqual([pause.a[0],pause.b[0],pause.a[2],pause.b[2],pause.us],[555,1518,25,26,5893586]);
+assert.equal(trace(9,167).sdp[1].direction,'recvonly');
+assert.equal(trace(9,303).sdp[1].direction,'sendrecv');
+page(5,'停发近 6 秒，视频序号为什么仍连续？','抓包 09 记录了语音升级视频、被叫暂停画面，以及双方分别保持和恢复的过程。',{
+  ...view(shot(14,'同一时间轴对照四路 RTP，被叫视频两包相隔 5893.586 毫秒，其他三路仍有数据'),[
+    ['先查发送许可','被叫在 #167 选择只收画面。用户主动发图后，#303 应答双向视频。'],
+    ['查看停发前后两包','#555 和 #1518 相隔 '+(pause.us/1000).toFixed(3)+' ms，序号从 25 增至 26，未跳号。'],
+    ['对照同一通话的其他流','期间仍有 '+audioCount+' 个音频包和 '+returnVideo+' 个反向视频包。长间隔与主动停发相符。'],
+  ]),foot:'离线页选择 09 的 3002 视频。横轴为抓包点的到达时间，每格 100 ms。逐包数据可回到 Wireshark 复查。'
+},[
+  '林艺翔打开时间轴，切换到 3002 视频，点上一包和下一包，对照序号和到达时间。再点 #629 和 #1117 查看被叫在恢复后只接收视频。',
+  '李宇星说明音频由 3001 发出 265 包、3002 发出 270 包。视频时钟为 90 kHz。媒体时间戳与网络到达时刻使用不同的时基。',
+  '不能从一段空白推出传输丢包。下一页对比两侧同时抓到的受控中断。'
+],[...files(9),'docs/抓包复核.html#09/media/3002/video','docs/媒体时间轴.json',report+'5.5 节']);
+
 const missed = qa.streams.find(s => s.kind==='audio' && s.user==='3002');
 const fraction = (100*missed.unmatched/missed.sent).toFixed(2);
-page(5,'中断时，只有 3002 发出的媒体出现缺包','从 3002 到 3001 的链路受控中断 '+qa.application.durationMs+' ms。按 SSRC、序号和时间戳逐包配对。',{
+const rr = f=>capture[14].rtcp.find(block=>block.frame===f&&block.reports?.some(r=>r.ssrc===missed.ssrc))
+  .reports.find(r=>r.ssrc===missed.ssrc);
+assert.deepEqual([rr(826).fraction256,rr(1732).fraction256,rr(1732).cumulativeLost],[152,0,missed.unmatched]);
+page(5,'中断时，只有 3002 发出的媒体出现缺包','从 3002 到 3001 的链路受控中断 '+qa.application.durationMs+' ms。分流后按完整 RTP 数据报逐包配对。',{
   table:table([294,218,196,226,234],[
     ['数据方向','媒体','发送包数','接收包数','未匹配包数'],
     ...streamRows(qa.streams,-1).map(s=>[s.user+' 发给 '+(s.user==='3002'?'3001':'3002'),kind(s.kind),fmt(s.sent),fmt(s.received),fmt(s.unmatched)]),
   ],{right:[2,3,4]}),
-  summary:'受影响的语音流全程缺包率为 '+fraction+'%。接收端的 RTCP 报告按区间计算，#718 为 64.84%。#1608 的区间丢失率已回到 0，累计仍少 153 包。',
+  summary:'受影响的语音流全程缺包率为 '+fraction+'%。接收端的 RTCP 报告按区间计算，#826 为 59.38%。#1732 的区间丢失率已回到 0，累计仍少 157 包。',
   foot:'抓包 13 与 14 来自同一次通话的两侧。链路恢复后，接收端又解码了 '+qa.application.decodedAfter+' 帧视频。'
 },[
-  '从 13 找到发送时连续的音频序号 23982 至 24134，再在 14 查找前后边界。反向媒体正常，客户端保持在原通话内。',
-  '166 除以 256 得 64.84375%。RTCP 当前报告区间和整通电话的分母不同。抓包 09 保持附近只在单点缺少五个视频序号，无法用相同方法归因。'
+  '从 13 找到发送时连续的音频序号 25498 至 25654，再在 14 查找前后边界。反向媒体正常，客户端保持在原通话内。',
+  '152 除以 256 得 59.375%。RTCP 报告区间和整通电话的分母不同。打开 14 的 3002 音频，对照 09 的视频，前者从 25497 跳到 25655，后者序号连续。'
 ],[...files(9,13,14),'captures/analysis_summary.json 中 linkComparison 字段',report+'6.4 节',...rfc(3550)]);
 
 page(6,'哪些结论还需要在教室确认？','桌面程序与隔离网络分别完成了功能验证，现场还要检查真实设备和校园网。',{
@@ -322,4 +352,7 @@ page(6,'哪些结论还需要在教室确认？','桌面程序与隔离网络分
   '两人分别在 docs/现场记录表.md 填写实际网络、系统、设备和结果。讲义中的地址与短号由课程现场确认。',
   '如需复查，打开离线页和 Wireshark。现场没有校园网时，只展示本地实验，并明确留下校内项目待测。'
 ],['docs/现场记录表.md','docs/验收与验证.md',report+'7.2 节']);
-assert.equal(slides.length,21);
+assert.equal(slides.length,22);
+if (process.argv[1]===fileURLToPath(import.meta.url)) {
+  console.log('Verified',slides.length,'slides. Capture run',data.runId,'Windows',win.runId,'revision',data.commit);
+}

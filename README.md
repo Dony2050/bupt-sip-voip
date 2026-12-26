@@ -2,7 +2,7 @@
 
 北京邮电大学计算机学院《计算机网络实验》双人项目。客户端用 C++17 和 Qt Widgets 实现通话、拨号与联系人、即时消息、网络诊断和账号设置。PJSIP 2.18 处理信令、媒体和 ICE。配套 Python 呼叫中心支持注册、分机互拨、文字消息与 12345 语音回声。
 
-**现场先看** [五环节验收与验证记录](docs/验收与验证.md) · [14 份抓包索引](docs/抓包索引.md) · [离线抓包复核页](docs/抓包复核.html) · [实施前审查](docs/全景审查报告.md)
+**现场先看** [交付与复现](docs/交付与复现.md) · [五环节验收与验证记录](docs/验收与验证.md) · [14 份抓包索引](docs/抓包索引.md) · [离线抓包复核页](docs/抓包复核.html) · [实施前审查](docs/全景审查报告.md)
 
 **课程文稿** [报告 PDF](report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.pdf) · [Word](report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.docx) · [Markdown](report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.md) · [答辩 PPTX](presentation/BUPT_计网实验_基于PJSIP的音视频SIP通信系统汇报.pptx) · [投影 PDF](presentation/BUPT_计网实验_基于PJSIP的音视频SIP通信系统汇报.pdf)
 
@@ -10,7 +10,7 @@
 
 ## 从交付包启动
 
-程序构建与协议实验对应应用提交 `c592413`。后续文档与采集结果单独归档。Git 工作树不跟踪二进制发行包，课程交付 ZIP 包含程序。仅有源码时按下文编译。全程使用自己的设备与授权实验网，建议佩戴耳机。
+程序构建与协议实验对应应用提交 `d96ed9f`。后续文档与采集结果单独归档。Git 工作树不跟踪二进制发行包，课程交付 ZIP 包含程序。仅有源码时按下文编译。全程使用自己的设备与授权实验网，建议佩戴耳机。
 
 | 环境 | 启动方法 | 已验证的范围 |
 |---|---|---|
@@ -20,9 +20,13 @@
 
 macOS 的 app 为本地临时签名，未做公证。部署目标为 13.0，本次在 27.0.1 实测。Windows CI 使用 Windows Server 2025。自动化使用空声卡、合成测试音和虚拟摄像头。现场请单独检查实体设备、两台电脑之间的连通性以及课程当期校内服务器。
 
+### 答辩前自检
+
+完整解压课程包，在装有 Python 3.9+ 的电脑上双击 Windows 的 `demo/preflight.bat`，或在 Mac 解压 app 后执行 `./demo/preflight.command`。先检查程序指纹，再在独立的回环端口和临时配置中自动完成七项双端实验。等待窗口自行关闭。结束时可看到直连与代理的实际解码采样、静音前后的两个频率分量及本轮结果路径。运行过程中不占用真实采集设备。详见 [重跑软件实验](docs/交付与复现.md#重跑软件实验)。
+
 ### 单机代理通话
 
-**macOS** 在源码根目录操作。双开脚本会启动独立的注册代理和两套配置，默认只绑定回环。使用 Python 3.9+。无须安装服务器即可做下一节的 P2P 通话。
+**macOS** 在解压后的根目录或开发仓库中操作。双开脚本会启动独立的注册代理和两套配置，默认只绑定回环。使用 Python 3.9+。无须安装服务器即可做下一节的 P2P 通话。
 
 ```bash
 ./demo/start_dual_demo.command --virtual --no-turn
@@ -30,15 +34,15 @@ macOS 的 app 为本地临时签名，未做公证。部署目标为 13.0，本�
 ./demo/stop_demo.command
 ```
 
-移除 `--virtual` 让 3001 使用本机音视频设备。3002 始终用 Studio Cam 和空声卡，避免争用硬件。要用真人耳机听回声，从 3001 拨 12345。要演示 ICE，安装 coturn 并停止上一轮，再运行 `./demo/start_dual_demo.command --virtual --ice`。双开端口为 SIP 15060、STUN/TURN 13478。脚本优先使用 app，找不到才用 `client/build/BUPT-SipPhone`。可用 `BUPT_CLIENT_BIN` 显式指定。
+移除 `--virtual` 让 3001 使用本机音视频设备。3002 始终用 Studio Cam 和空声卡，避免争用硬件。`--virtual` 让两端都只用媒体时钟，能看视频，听不到人声。要验证双向音频和静音效果，使用下文的双音回归或两台实体设备。要用真人耳机听回声，从 3001 拨 12345。要演示 ICE，安装 coturn 并停止上一轮，再运行 `./demo/start_dual_demo.command --virtual --ice`。双开端口为 SIP 15060、STUN/TURN 13478。脚本优先使用 app，找不到才用 `client/build/BUPT-SipPhone`。可用 `BUPT_CLIENT_BIN` 显式指定。
 
-**Windows** 在装有 Python 3 且 `python --version` 可用的电脑上依次运行 `demo/win_start_server.bat`、`demo/win_start_3001.bat` 和 `demo/win_start_3002.bat`。确认两端均已注册。此服务只启动本机 SIP 5060，3001 使用本机设备，3002 用虚拟输入。在客户端退出后，于服务端窗口按 Ctrl+C 结束。Windows 客户端本身不依赖 Python。
+**Windows** 在装有 Python 3.9+ 且 `python --version` 可用的电脑上依次运行 `demo/win_start_server.bat`、`demo/win_start_3001.bat` 和 `demo/win_start_3002.bat`。确认两端均已注册。此服务只启动本机 SIP 5060，3001 使用本机设备，3002 用虚拟输入。在客户端退出后，于服务端窗口按 Ctrl+C 结束。Windows 客户端本身不依赖 Python。
 
 **通话中**　先试语音，再发起视频或升级视频。接收方可只收画面，主动发送后对方才会看到本地视频。切换静音、保持与恢复，发送 `58#` 并查看收端按键，互发一条中文消息。经双方同意再录音。打开网络诊断，从媒体明细选中本通电话，查找 INVITE、SDP、ACK 和 BYE。记录来源是应用回调，导出文件为脱敏文本。完整接口数据见 `captures/`。
 
 ### 无代理直连
 
-同机测试时分配不同的 profile 和监听端口。以下命令用于两个独立终端，Windows 在程序目录将可执行路径换成 `.\BUPT-SipPhone.exe`。空声卡只提供媒体时钟。要测试有声输入可移除 `--null-audio`，或配合 `--audio-file` 指定 PCM16 单声道 WAV。
+同机测试时分配不同的 profile 和监听端口。以下命令用于两个独立终端，Windows 在程序目录将可执行路径换成 `.\BUPT-SipPhone.exe`。空声卡只提供媒体时钟。要测试有声输入可移除 `--null-audio`，或在 `--null-audio` 后加 `--audio-file` 并指定 PCM16 单声道 WAV。测试音和录音的完整路径在本构建中须小于 260 个 UTF-8 字节，重复启动录音和已存在的目标文件会被拒绝。
 
 ```bash
 client/build/BUPT-SipPhone --profile direct-a --p2p --user 3001 --local-ip 127.0.0.1 --port 5062 --studio-cam --null-audio
@@ -70,28 +74,32 @@ client/build/BUPT-SipPhone --self-test --null-audio --local-ip 127.0.0.1
 
 ### Windows x64
 
-使用 Visual Studio 2022 的 x64 开发者 PowerShell、CMake 3.24+、Git、Qt 6.8.3 MSVC 64 位、vcpkg。按本机位置调整路径。脚本运行 CTest 后在 `client/dist/BUPT-SipPhone-win64` 部署并自检。要用 bat 演示，请将此目录放在 `release-windows` 下。
+使用 Visual Studio 2022 的 x64 开发者 PowerShell、CMake 3.24+、Ninja、Git、Qt 6.8.3 MSVC 64 位、vcpkg。按本机位置调整路径。脚本运行 CTest 后在 `client/dist/BUPT-SipPhone-win64` 部署并自检。要用 bat 演示，请将此目录放在 `release-windows` 下。
 
 ```powershell
 C:\vcpkg\vcpkg.exe install sdl2:x64-windows openh264:x64-windows libvpx:x64-windows opus:x64-windows
-.\client\scripts\build_windows.ps1 -QtPrefix C:\Qt\6.8.3\msvc2022_64 -VcpkgPrefix C:\vcpkg\installed\x64-windows
+.\client\scripts\build_windows.ps1 -QtPrefix C:\Qt\6.8.3\msvc2022_64 -VcpkgPrefix C:\vcpkg\installed\x64-windows -Generator Ninja
 ```
 
 [Windows 工作流](.github/workflows/build-windows.yml) 使用 Ninja 和 MSVC。在精简 PATH 下加载便携目录的 Qt、平台插件和编解码器，驱动真实双端通信。PJSIP 2.18 固定到 `bd4a7189`。三平台均通过 [CMake 文件](client/config/pj_ice_update.cmake) 在构建目录对每轮 ICE 协商后的自动更新去重。复用自行编译的 PJSIP 时须核对该改动及 `config_site.h`。
 
 ## 复验与扩展
 
+先在完整课程包根目录执行 `python3 scripts/verify_delivery.py --binaries --recheck`。没有 TShark 时去掉 `--recheck`，仅有源代码时去掉 `--binaries`。具体依赖、只读检查和各平台重跑方法见 [交付与复现](docs/交付与复现.md)。
+
 ```bash
 python3 server/tests/test_sip_server.py -v
 python3 server/tests/test_testbed.py -v
 python3 scripts/test_packet_analysis.py -v
 python3 scripts/test_evidence_integrity.py -v
+python3 scripts/test_delivery.py -v
 python3 scripts/run_e2e_capture.py --binary client/build/BUPT-SipPhone --no-capture --output-dir /tmp/bupt-new-run
 python3 scripts/build_evidence.py --recheck
 ```
 
 - 启动器测试用于 macOS/Linux，完整双端回归需要 coturn 且输出目录必须不存在。Windows 可以按工作流用 `--scenarios register,direct,proxy,ivr,lifecycle,tcp,upgrade --qt-platform windows --isolated-path`。`--no-capture` 仅产出运行结果，绝不创建 pcapng。
-- `--recheck` 使用 TShark 复算全部原始文件，与已存结果逐项比较，成功才刷新离线复核页和索引。只读复算可执行 `python3 scripts/analyze_pcaps.py --output /tmp/bupt-analysis.json`。打开本地 HTML 即可离线筛选 Call-ID、关联 CSeq、定位 SSRC 和下载原始文件，保留 `docs/` 与 `captures/` 的相对位置。
+- `--recheck` 使用 TShark 复算全部原始文件，与已存结果逐项比较，成功才刷新媒体时间轴、离线复核页和索引。只读复算可执行 `python3 scripts/analyze_pcaps.py --output /tmp/bupt-analysis.json`。打开本地 HTML 即可离线筛选 Call-ID、关联 CSeq、定位 SSRC 和下载原始文件，保留 `docs/` 与 `captures/` 的相对位置。
+- 在 [09 的视频](docs/抓包复核.html#09/media/3002/video) 查看暂停前后两帧，再在 [14 的音频](docs/抓包复核.html#14/media/3002/audio) 查看中断。每格 100 ms，按包头核对序号、时间戳、负载类型和标记位，再复制过滤条件到 Wireshark。
 - 新取证仅在独立授权实验环境下进行。Linux 工作流将客户端、服务器、coturn 与 dumpcap 放入隔离网络，另测虚拟以太网、双 SNAT 和单向中断。Windows 与 Mac 的界面截图来自各自的便携包，两者均不冒充 Linux 抓包。
 - Studio Cam 内置 640×480、24 帧/秒的循环测试片，实际网络帧率受协商与负载影响。自定义短片需 FFmpeg、NumPy 和 Pillow。用 `python3 scripts/make_studio_video.py --input movie.mp4 --seconds 5 --output custom.mjpg` 转码，令环境变量 `BUPT_STUDIO_VIDEO` 指向生成的绝对路径，再用 `--studio-cam` 启动。非法文件回退内置源。
 - 用户数据默认在 `~/.bupt_sipphone`，同机用不同 `--profile`，演示脚本用独立目录。客户端一次接通一路，录音和历史保存在本机。记住密码时会以明文保存在本机。不要在命令行和演示截图中放真实口令。默认未启用 TLS/SRTP，控制口只供隔离自动化。原始实验包包含演示鉴权字段、消息和媒体，请勿将真实会话随作业分发。

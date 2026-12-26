@@ -1,0 +1,80 @@
+name: Verify the course export on Windows
+
+# Consume the exact tested build named in the snapshot. This job does not
+# build, publish, or silently substitute a newer desktop application.
+on:
+  push:
+    branches: ['review/voip-**']
+    paths:
+      - 'docs/交付校验.json'
+      - '.github/workflows/verify-delivery.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  exported-windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Verify and unpack the committed course source
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dest = Join-Path $env:RUNNER_TEMP '计网 课程交付'
+          $zips = Join-Path $env:RUNNER_TEMP '提交'
+          python scripts/package_submission.py --source-only --output-dir $zips
+          if ($LASTEXITCODE) { throw 'Source export failed' }
+          Expand-Archive -LiteralPath "$zips\BUPT-SipPhone-源代码.zip" -DestinationPath $dest
+          $tree = Join-Path $dest 'BUPT-SipPhone'
+          if ((Test-Path "$tree\demo\profiles") -or (Test-Path "$tree\captures\legacy-tap")) {
+            throw 'Unexpected local data in the export'
+          }
+          "COURSE_TREE=$tree" >> $env:GITHUB_ENV
+
+      - name: Fetch only the recorded Windows build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $spec = (Get-Content -LiteralPath "$env:COURSE_TREE\docs\交付校验.json" -Raw | ConvertFrom-Json).windows
+          if ($spec.runId -notmatch '^\d+$') { throw 'Invalid Windows run ID' }
+          $run = gh run view $spec.runId --json headSha,conclusion,workflowName | ConvertFrom-Json
+          if ($run.headSha -ne $spec.commit -or $run.conclusion -ne 'success' -or
+              $run.workflowName -ne 'Build Windows x64 Portable Client (BUPT-SipPhone)') {
+            throw 'Mismatch between artifact and application revision'
+          }
+          gh run download $spec.runId --name BUPT-SipPhone-win64 --dir "$env:COURSE_TREE\release-windows\BUPT-SipPhone-win64"
+          if ($LASTEXITCODE) { throw 'Check the retention period of the original build artifact' }
+
+      - name: Run offline checks, repackage and test the actual classroom launcher
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location $env:COURSE_TREE
+          foreach ($test in 'scripts/verify_delivery.py', 'scripts/test_packet_analysis.py',
+                          'scripts/test_evidence_integrity.py', 'scripts/test_delivery.py',
+                          'server/tests/test_sip_server.py') {
+            python -B $test
+            if ($LASTEXITCODE) { throw "Failed $test" }
+          }
+          python scripts/pack_windows.py --output "$env:RUNNER_TEMP\checked.zip"
+          if ($LASTEXITCODE) { throw 'Windows packaging failed' }
+          $env:TMP = $env:TEMP = $env:TMPDIR = Join-Path $env:RUNNER_TEMP '现场 原始输入'
+          New-Item -ItemType Directory -Path $env:TMP | Out-Null
+          $output = Join-Path $env:RUNNER_TEMP '现场 自检结果'
+          .\demo\preflight.bat --output-dir $output
+          if ($LASTEXITCODE -or !(Test-Path "$output\本次自检.txt")) { throw 'Preflight failed' }
+          .\demo\preflight.bat --output-dir $output
+          if ($LASTEXITCODE -eq 0) { throw 'Must never replace existing results' }
+          if (!(Test-Path "$output\本次自检.txt")) { throw 'Previous result not preserved' }
+          exit 0

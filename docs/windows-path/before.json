@@ -1,0 +1,23 @@
+{
+  "startedUtc": "2026-12-26T18:50:23.125940+00:00",
+  "system": "Windows",
+  "platform": "AMD64",
+  "qtPlatform": "windows",
+  "binarySha256": "51ed045786fa4d0cca4d6301d4f62d33b5d4607711761e1fa2a9d2acc3e43222",
+  "commit": "592bf8024fb26151e845fa73025dd0a5b40b5fc0",
+  "runId": "51991673093",
+  "capture": "none",
+  "input": "PCM16 mono 16000 Hz, 3001=440 Hz, 3002/3003=660 Hz. Studio Cam and color bars.",
+  "scenarios": {
+    "register": {
+      "events": [
+        {
+          "event": "server",
+          "sipPort": 58714
+        }
+      ],
+      "passed": false
+    }
+  },
+  "finishedUtc": "2026-12-26T18:51:00.034126+00:00"
+}

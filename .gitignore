@@ -26,6 +26,7 @@ CMakeCache.txt
 client/third_party/
 
 # Release archives & portable bundles
+/交付/
 release-windows/*.zip
 release-windows/BUPT-SipPhone-win64/
 release-macos/*.zip

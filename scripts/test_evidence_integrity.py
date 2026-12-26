@@ -9,6 +9,7 @@ import tempfile
 import unittest
 
 from build_evidence import ROOT, load_verified
+import media_timeline
 
 
 class EvidenceIntegrity(unittest.TestCase):
@@ -72,6 +73,38 @@ class EvidenceIntegrity(unittest.TestCase):
         self.change(self.index, ["captures"], {})
         with self.assertRaisesRegex(ValueError, "14-file"):
             load_verified(self.data)
+
+    def timeline(self):
+        data = load_verified(self.data)
+        series = media_timeline.read_or_build(data, self.data, ROOT / "docs")
+        case = next(c for c in series["files"].values() if c["tracks"])
+        return data, series, case
+
+    def test_unrelated_timeline(self):
+        data, series, case = self.timeline()
+        case["sha256"] = "unrelated"
+        with self.assertRaisesRegex(ValueError, "wrong capture"):
+            media_timeline.validate(data, series)
+
+    def test_missing_timeline_packet(self):
+        data, series, case = self.timeline()
+        case["tracks"][0].pop()
+        with self.assertRaisesRegex(ValueError, "packet count"):
+            media_timeline.validate(data, series)
+
+    def test_timeline_out_of_order(self):
+        data, series, case = self.timeline()
+        track = case["tracks"][0]
+        track[2], track[3] = track[3], track[2]
+        with self.assertRaisesRegex(ValueError, "check capture order"):
+            media_timeline.validate(data, series)
+
+    def test_timeline_duplicate_sequence(self):
+        data, series, case = self.timeline()
+        track = case["tracks"][0]
+        track[2][2] = track[1][2]
+        with self.assertRaisesRegex(ValueError, "sequence statistics"):
+            media_timeline.validate(data, series)
 
     def test_valid_evidence(self):
         self.assertEqual(len(load_verified(self.data)["captures"]), 14)

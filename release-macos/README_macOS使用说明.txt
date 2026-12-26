@@ -20,14 +20,15 @@ BUPT-SipPhone · Apple Silicon 便携版
   codesign --verify --deep --strict BUPT-SipPhone.app
   BUPT-SipPhone.app/Contents/MacOS/BUPT-SipPhone --self-test --null-audio --local-ip 127.0.0.1
 
-应用源码    c592413f5287fba4c4ad2ac1390e88638faa6fa5
+应用源码    d96ed9f388a04d1d627257a0ed8e2b8601d9507a
 ZIP SHA-256
-0c5d9104deddd2ce9a48ab0d7ee38846ec7c6f8ee131b423119daea2e5812e8d
+555b3f349af080e502ce809f974987f96ed4287a0aeb4da7d5f8e550d48b7675
 程序 SHA-256
-35b16306f226f329616b202f364db9726433d05fd5c1f9bb57cb79da8291460f
+b344b05ddc35f81abf3f06a4e3692ea62aba575c5198845b7fc1b11ff589dfcd
 
 mach-o.json 列出 10 个 arm64 对象的最低系统版本及哈希。使用 Qt 6.8.3、PJSIP 2.18、
 Opus 1.5.2、OpenH264 2.6.0、libvpx 1.15.2。包内 Resources/Notices 有依赖说明。
 e2e_run_report.json 记录 9 个 offscreen 回归场景，ice_repeated.json 为 10 轮独立 ICE 摘要。
 cocoa_direct.json 记录 Cocoa 插件下两个进程经本机非回环地址直连。本机地址已替换为编号。
+recordings 下是本轮测试音通话、静音对照和录音中退出的原始 WAV。
 测试使用虚拟音视频源。没有由此证明不同物理设备或校园网可达。

@@ -1,0 +1,191 @@
+#!/usr/bin/env python3
+"""Exercise rejected deliveries with copies of the recorded runs; no running softphone required."""
+import json
+import tempfile
+import unittest
+from pathlib import Path
+from zipfile import ZipFile
+
+import report_facts
+from package_submission import allowed
+from verify_delivery import (BASIC, REPORT, ROOT, STAMPS, WIN_ZIP, WINDOWS_DIR, check_run, check_stamps,
+                             check_windows_files, load)
+
+
+class SnapshotTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.temp = Path(temp.name)
+        self.stamps = load(ROOT / STAMPS)
+        self.win = self.stamps["windows"]
+        self.log = load(ROOT / "release-windows/e2e_run_report.json")
+
+    def verify_case(self):
+        path = self.temp / "双端 验证.json"
+        path.write_text(json.dumps(self.log), encoding="utf-8")
+        check_run(path, self.win, "Windows", "windows", BASIC)
+
+    def test_unrelated_binary(self):
+        self.log["binarySha256"] = self.stamps["macos"]["binarySha256"]
+        with self.assertRaisesRegex(ValueError, "different binary"):
+            self.verify_case()
+
+    def test_missing_scenario(self):
+        del self.log["scenarios"]["upgrade"]
+        with self.assertRaisesRegex(ValueError, "Missing or extra"):
+            self.verify_case()
+
+    def test_green_flag_without_decoded_frames(self):
+        for e in self.log["scenarios"]["proxy"]["events"]:
+            if e["event"] == "media" and e["user"] == "3002":
+                e["remoteFrames"] = 0
+        with self.assertRaisesRegex(ValueError, "media sample"):
+            self.verify_case()
+
+    def test_mixed_calls(self):
+        scenarios = self.log["scenarios"]
+        other = next(e["callId"] for e in scenarios["tcp"]["events"] if e["event"] == "media")
+        for e in scenarios["direct"]["events"]:
+            if e["event"] == "media" and e["user"] == "3001":
+                e["callId"] = other
+        with self.assertRaisesRegex(ValueError, "media sample"):
+            self.verify_case()
+
+    def test_return_call_missing_receiver(self):
+        case = self.log["scenarios"]["direct"]
+        case["events"] = [e for e in case["events"]
+                          if not (e["event"] == "media" and e["user"] == "3001" and not e["videoCodec"])]
+        with self.assertRaisesRegex(ValueError, "media sample"):
+            self.verify_case()
+
+    def test_upgrade_without_voice(self):
+        case = self.log["scenarios"]["upgrade"]
+        case["events"] = [e for e in case["events"] if e["event"] != "media" or e["videoCodec"]]
+        with self.assertRaisesRegex(ValueError, "before upgrade"):
+            self.verify_case()
+
+    def test_clock_has_no_microphone(self):
+        for e in self.log["scenarios"]["lifecycle"]["events"]:
+            if e["event"] == "ready" and e["user"] == "3003":
+                e["inputControl"] = True
+        with self.assertRaisesRegex(ValueError, "Audio route"):
+            self.verify_case()
+
+    def test_wav_changed_after_refused_recording(self):
+        for e in self.log["scenarios"]["proxy"]["events"]:
+            if e["event"] == "recording_guards":
+                e["original"] = "incorrect"
+        with self.assertRaisesRegex(ValueError, "WAV protection"):
+            self.verify_case()
+
+    def test_missing_digits(self):
+        for sample in self.log["scenarios"]["proxy"]["events"]:
+            if sample["event"] == "dtmf_received":
+                sample["digits"] = "58"
+        with self.assertRaisesRegex(ValueError, "telephone"):
+            self.verify_case()
+
+    def test_ivr_requires_samples_after_resume(self):
+        events = self.log["scenarios"]["ivr"]["events"]
+        last = [e for e in events if e["event"] == "media"][-1]
+        events.remove(last)
+        with self.assertRaisesRegex(ValueError, "PCMA samples"):
+            self.verify_case()
+
+    def test_tcp_ivr_mixed_call(self):
+        for sample in self.log["scenarios"]["tcp"]["events"]:
+            if sample["event"] == "tcp_ivr":
+                sample["callId"] = "different"
+        with self.assertRaisesRegex(ValueError, "TCP IVR"):
+            self.verify_case()
+
+    def test_both_sides_of_hold(self):
+        case = self.log["scenarios"]["upgrade"]
+        case["events"] = [event for event in case["events"] if event.get("holder") != "3001"]
+        with self.assertRaisesRegex(ValueError, "consent"):
+            self.verify_case()
+
+    def test_muted_audio_is_not_video_pause(self):
+        for sample in self.log["scenarios"]["proxy"]["events"]:
+            if sample["event"] == "pause_video_preserve_audio":
+                sample["rxAudioDelta"] = 0
+        with self.assertRaisesRegex(ValueError, "interrupted"):
+            self.verify_case()
+
+    def test_only_one_relay(self):
+        log = load(ROOT / "release-macos/e2e_run_report.json")
+        for e in log["scenarios"]["relay"]["events"]:
+            if e["event"] == "nominated" and e["user"] == "3001":
+                e["audio"] = e["audio"].replace("relay ", "host ", 1)
+        path = self.temp / "relay.json"
+        path.write_text(json.dumps(log), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "relay to relay"):
+            check_run(path, self.stamps["macos"], "Darwin", "offscreen", log["scenarios"].keys())
+
+    def test_reject_wrong_report_values(self):
+        data = load(ROOT / "captures/analysis_summary.json")
+        timeline = load(ROOT / "docs/媒体时间轴.json")
+        original = (ROOT / (REPORT + ".md")).read_text(encoding="utf-8")
+        tables = report_facts.markdown_tables(original)
+        report_facts.compare_measurements(ROOT, tables, data, timeline)
+        for number, column in (("4-2", 2), ("5-1", 4), ("5-2", 3), ("5-3", 3), ("5-4", 4),
+                               ("6-2", 3), ("6-3", 5), ("7-1", 2)):
+            with self.subTest(table=number):
+                changed = report_facts.markdown_tables(original)
+                changed[number][1][column] += "0"
+                with self.assertRaisesRegex(ValueError, "table " + number):
+                    report_facts.compare_measurements(ROOT, changed, data, timeline)
+
+    def test_word_must_agree_with_markdown_and_references(self):
+        from xml.etree import ElementTree as ET
+        md = (ROOT / (REPORT + ".md")).read_text(encoding="utf-8")
+        with ZipFile(ROOT / (REPORT + ".docx")) as z:
+            word = ET.fromstring(z.read("word/document.xml"))
+            refs = z.read("word/_rels/document.xml.rels")
+        tables = report_facts.markdown_tables(md)
+        report_facts.compare_word(md, tables, word, refs)
+        with self.assertRaisesRegex(ValueError, "reference links"):
+            report_facts.compare_word(md.replace("https://", "http://", 1), tables, word, refs)
+        tables["1-1"][1][0] += "?"
+        with self.assertRaisesRegex(ValueError, "Word table 1-1"):
+            report_facts.compare_word(md, tables, word, refs)
+
+    def test_changed_source(self):
+        path = "client/src/core/SipEngine.cpp"
+        target = self.temp / path
+        target.parent.mkdir(parents=True)
+        target.write_bytes((ROOT / path).read_bytes() + b"\n")
+        with self.assertRaisesRegex(ValueError, "Changed since"):
+            check_stamps(self.temp.resolve(), {"files": {path: self.stamps["files"][path]}})
+
+    def test_private_data_excluded(self):
+        for rel in ("demo/profiles/3002.json", "captures/legacy-tap/01.pcapng",
+                    "course_materials/讲义.pptx", "../src", "/other", "demo\\profiles\\3001.json"):
+            with self.subTest(rel=rel):
+                self.assertFalse(allowed("BUPT-SipPhone/" + rel))
+        self.assertTrue(allowed("BUPT-SipPhone/demo/start_3002.command"))
+
+    def test_missing_platform_plugin(self):
+        files = list(self.win["files"])
+        files.remove("platforms/qwindows.dll")
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            check_windows_files(files, self.fail, self.win)
+
+    def test_changed_windows_executable(self):
+        executable = "BUPT-SipPhone.exe"
+        folder = ROOT / WIN_ZIP.parent / WINDOWS_DIR
+        if (folder / executable).is_file():
+            blob = (folder / executable).read_bytes()
+        elif (ROOT / WIN_ZIP).is_file():
+            with ZipFile(ROOT / WIN_ZIP) as z:
+                blob = z.read(WINDOWS_DIR + "/" + executable)
+        else:
+            self.skipTest("Binary copy is only included in the full course package")
+        files = [executable] + [f for f in self.win["files"] if f != executable]
+        with self.assertRaisesRegex(ValueError, "Wrong Windows package member"):
+            check_windows_files(files, lambda _: blob[:-1], self.win)
+
+
+if __name__ == "__main__":
+    unittest.main()

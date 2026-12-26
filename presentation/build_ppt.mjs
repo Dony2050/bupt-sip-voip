@@ -1,4 +1,4 @@
-// 用原有 21 页宽屏 PPTX 更新答辩稿。只写新目录，绝不原地改动已有课件。
+// 用已有的宽屏 PPTX 更新答辩稿。兼容增加时间轴前的 21 页底稿。只写新目录，绝不原地改动已有课件。
 // node presentation/build_ppt.mjs <全新的输出目录> [作为底稿的 PPTX] [--draft]
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -40,6 +40,10 @@ await fs.mkdir(path.dirname(finalPath));
 const presentation = await PresentationFile.importPptx(await FileBlob.load(input));
 const before = await presentation.inspect({select:'$.slides[*]',include:['id','index','layout','elements.id','elements.name','elements.text','notes.text']});
 await fs.writeFile(path.join(staging,'before.ndjson'),before.ndjson);
+if (presentation.slides.items.length===21 && slides.length===22) {
+  const {index}=presentation.slides.insert({after:presentation.slides.items[18]});
+  assert.equal(index,19);
+}
 assert.equal(presentation.slides.items.length,slides.length);
 const {width,height}=presentation.slides.items[0].frame;
 assert.equal(Math.round(width*9525),12191695);
