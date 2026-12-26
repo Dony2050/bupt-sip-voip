@@ -1,33 +1,28 @@
 #!/usr/bin/env python3
-"""
-BUPT Computer Networks Lab Report — Standard Chinese University Thesis (.docx) Generator
+"""Create the editable lab report from the adjacent Markdown and repository figures.
 
-Reads `/Users/dony/Project/计网/report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.md`
-and generates a strict black-and-white academic Word document matching Chinese university
-course report / undergraduate thesis typography:
-  - Pure black (#000000) ink on white (#FFFFFF) paper throughout
-  - Songti SC + Times New Roman 12pt (小四) body with 24pt (2-char) first-line indent
-  - Heiti SC + Times New Roman black headings (H1 16pt / H2 14pt / H3 12pt)
-  - Standard three-line tables (三线表: 1.5pt top, 0.75pt header-bottom, 1.5pt bottom)
-  - Minimalist thesis code blocks (Menlo 8.2pt black, 0.5pt top/bottom rules only)
-  - Full-resolution 6.20" embedded figures with orphan-proof 10.5pt (五号) captions
+Use --page-source first-pass.pdf after the first render to cache the actual TOC
+page numbers for Word readers that do not recalculate fields on opening.
 """
 
 from __future__ import annotations
 
+import argparse
+import hashlib
 import re
+import sys
 from pathlib import Path
 from typing import List, Optional, Tuple
 
 from PIL import Image
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_ALIGN_VERTICAL
-from docx.enum.text import WD_ALIGN_PARAGRAPH
+from docx.enum.text import WD_ALIGN_PARAGRAPH, WD_TAB_ALIGNMENT, WD_TAB_LEADER
 from docx.oxml import OxmlElement, parse_xml
 from docx.oxml.ns import nsdecls, qn
 from docx.shared import Inches, Pt, RGBColor
 
-REPORT_DIR = Path("/Users/dony/Project/计网/report")
+REPORT_DIR = Path(__file__).resolve().parent
 MD_PATH = REPORT_DIR / "实验报告_基于PJSIP的音视频SIP通信系统设计与实现.md"
 DOCX_PATH = REPORT_DIR / "实验报告_基于PJSIP的音视频SIP通信系统设计与实现.docx"
 
@@ -38,10 +33,10 @@ CODE_BG_HEX = "FAFAFA"
 C_BLACK = RGBColor(0x00, 0x00, 0x00)
 
 # Classic Chinese university thesis fonts (macOS native + LibreOffice fontconfig verified)
-FONT_BODY_CN = "Songti SC"
-FONT_HEAD_CN = "Heiti SC"
+FONT_BODY_CN = "Songti SC" if sys.platform == "darwin" else ("SimSun" if sys.platform == "win32" else "Noto Serif CJK SC")
+FONT_HEAD_CN = "Heiti SC" if sys.platform == "darwin" else ("SimHei" if sys.platform == "win32" else "Noto Sans CJK SC")
 FONT_LATIN = "Times New Roman"
-FONT_MONO = "Menlo"
+FONT_MONO = "Menlo" if sys.platform == "darwin" else ("Consolas" if sys.platform == "win32" else "DejaVu Sans Mono")
 
 # A4 geometry: 8.27" - 2 * 0.90" = 6.47" printable width (comfortably fits 6.20" figures & 9-col tables)
 PAGE_W_IN = 8.27
@@ -50,13 +45,6 @@ MARGIN_LR_IN = 0.90
 MARGIN_TOP_IN = 0.88
 MARGIN_BOT_IN = 0.85
 PRINT_WIDTH_IN = PAGE_W_IN - 2.0 * MARGIN_LR_IN  # 6.47 in
-
-BANNED_PHRASES = [
-    "赋能", "闭环", "全景", "全方位", "痛点", "破局", "零卡顿", "零异常",
-    "零瑕疵", "开箱即用", "无侵入", "双轨", "全链路", "Wireshark 级",
-    "21/21 断言全通", "冲刺 A 档", "商业级", "工业级", "硬核", "天花板",
-]
-
 
 # ---------------------------------------------------------------------------
 # Low-Level OOXML Typography & Table Helpers
@@ -230,7 +218,7 @@ def apply_col_widths(table, widths_in: List[float]) -> None:
             tcW.set(qn("w:type"), "dxa")
 
 
-def add_page_field(paragraph, field_name: str = "PAGE", size_pt: float = 9.0) -> None:
+def add_page_field(paragraph, field_name: str = "PAGE", size_pt: float = 9.0, cached: str = "1") -> None:
     r1 = paragraph.add_run()
     set_run_font(r1, FONT_BODY_CN, FONT_LATIN, size_pt=size_pt)
     fld_begin = OxmlElement("w:fldChar")
@@ -250,7 +238,7 @@ def add_page_field(paragraph, field_name: str = "PAGE", size_pt: float = 9.0) ->
     fld_sep.set(qn("w:fldCharType"), "separate")
     r3._r.append(fld_sep)
 
-    r4 = paragraph.add_run("1")
+    r4 = paragraph.add_run(cached)
     set_run_font(r4, FONT_BODY_CN, FONT_LATIN, size_pt=size_pt)
 
     r5 = paragraph.add_run()
@@ -397,6 +385,11 @@ def wrap_code_line(line: str, max_cols: int = 86) -> List[str]:
 # ---------------------------------------------------------------------------
 
 def configure_document(doc: Document) -> None:
+    doc.core_properties.title = "基于 PJSIP 的音视频 SIP 通信系统设计与实现"
+    doc.core_properties.author = "李宇星、林艺翔"
+    doc.core_properties.subject = "北京邮电大学《计算机网络实验》"
+    doc.core_properties.keywords = "SIP, SDP, RTP, ICE, PJSIP, Qt"
+    doc.core_properties.comments = ""
     sec = doc.sections[0]
     sec.page_width = Inches(PAGE_W_IN)
     sec.page_height = Inches(PAGE_H_IN)
@@ -422,7 +415,7 @@ def configure_document(doc: Document) -> None:
     rFonts.set(qn("w:eastAsia"), FONT_BODY_CN)
     rFonts.set(qn("w:cs"), FONT_LATIN)
 
-    # Running Header (pages 2+): 9pt (小五) pure black centered + 0.5pt black rule
+    # Running header (pages 2+) 9pt (小五) pure black centered + 0.5pt black rule
     hdr = sec.header
     hp = hdr.paragraphs[0]
     hp.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -480,11 +473,10 @@ def build_cover_page(doc: Document) -> None:
 
     # Clean borderless 2-column info grid with thin black bottom underlines on value column only
     meta_rows = [
-        ("小组成员 1：", "李宇星（学号：2026110864）"),
-        ("小组成员 2：", "林艺翔（学号：2026110865）"),
-        ("所在班级：", "[班级]"),
-        ("指导教师：", "张海旸"),
-        ("完成日期：", "2026 年 12 月"),
+        ("小组成员", "李宇星　2026110864"),
+        ("小组成员", "林艺翔　2026110865"),
+        ("指导教师", "张海旸"),
+        ("完成日期", "2026 年 12 月"),
     ]
     mtbl = doc.add_table(rows=len(meta_rows), cols=2)
     mtbl.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -525,7 +517,27 @@ def build_cover_page(doc: Document) -> None:
     doc.add_page_break()
 
 
-def build_toc_page(doc: Document, headings: List[Tuple[int, str]]) -> None:
+def anchor(title):
+    return "Lab_" + hashlib.sha256(title.encode("utf-8")).hexdigest()[:16]
+
+
+def read_pages(path, headings):
+    if not path:
+        return {}
+    from pypdf import PdfReader
+    compact = lambda s: re.sub(r"\s+", "", s.replace("\u200b", ""))
+    pages = [compact(p.extract_text()) for p in PdfReader(path).pages]
+    located = {}
+    for _, title in headings:
+        key = title.replace("`", "")
+        hits = [i+1 for i, p in enumerate(pages) if i > 1 and compact(key) in p]
+        if not hits:
+            raise ValueError(f"Cannot find heading in the rendered PDF: {title}")
+        located[key] = str(hits[0])
+    return located
+
+
+def build_toc_page(doc: Document, headings: List[Tuple[int, str]], pages) -> None:
     """Clean classic monochrome TOC page guaranteed to fit on Page 2."""
     p_title = doc.add_paragraph()
     p_title.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -536,25 +548,26 @@ def build_toc_page(doc: Document, headings: List[Tuple[int, str]]) -> None:
     set_run_font(rt, FONT_HEAD_CN, FONT_LATIN, size_pt=16.0, bold=True, color=C_BLACK)
 
     for lvl, raw_title in headings:
+        if lvl > 2:
+            continue
         title = raw_title.replace("`", "")
         is_major = lvl == 1 or title in ("摘  要", "参考文献")
         p = doc.add_paragraph()
         pf = p.paragraph_format
-        pf.space_before = Pt(4.0 if is_major else 0.5)
+        pf.space_before = Pt(3.2 if is_major else 0.5)
         pf.space_after = Pt(1.5 if is_major else 0.5)
         pf.line_spacing = Pt(16.5 if is_major else 15.0)
         if is_major:
             pf.left_indent = Pt(0)
             r = p.add_run(title)
             set_run_font(r, FONT_HEAD_CN, FONT_LATIN, size_pt=11.0, bold=True, color=C_BLACK)
-        elif lvl == 2:
+        else:
             pf.left_indent = Pt(20)
             r = p.add_run(title)
-            set_run_font(r, FONT_BODY_CN, FONT_LATIN, size_pt=10.5, bold=False, color=C_BLACK)
-        else:
-            pf.left_indent = Pt(40)
-            r = p.add_run(title)
-            set_run_font(r, FONT_BODY_CN, FONT_LATIN, size_pt=9.8, bold=False, color=C_BLACK)
+            set_run_font(r, FONT_BODY_CN, FONT_LATIN, size_pt=10.5, color=C_BLACK)
+        pf.tab_stops.add_tab_stop(Inches(PRINT_WIDTH_IN - .07), WD_TAB_ALIGNMENT.RIGHT, WD_TAB_LEADER.DOTS)
+        p.add_run("\t")
+        add_page_field(p, "PAGEREF " + anchor(title) + " \\h", 10.5, pages.get(title, "—"))
 
 
 # ---------------------------------------------------------------------------
@@ -562,11 +575,17 @@ def build_toc_page(doc: Document, headings: List[Tuple[int, str]]) -> None:
 # ---------------------------------------------------------------------------
 
 def add_heading(doc: Document, level: int, text: str, force_page_break: bool = False) -> None:
-    p = doc.add_paragraph()
+    p = doc.add_paragraph(style=f"Heading {min(level,3)}")
     pf = p.paragraph_format
     pf.keep_with_next = True
     pf.first_line_indent = Pt(0)
+    pf.line_spacing = 1.12
     clean_text = text.replace("`", "")
+    book_id = str(len(doc.element.xpath("//w:bookmarkStart")) + 1)
+    bm = OxmlElement("w:bookmarkStart")
+    bm.set(qn("w:id"), book_id)
+    bm.set(qn("w:name"), anchor(clean_text))
+    p._p.append(bm)
 
     if level == 1:
         p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -595,6 +614,9 @@ def add_heading(doc: Document, level: int, text: str, force_page_break: bool = F
     ol = OxmlElement("w:outlineLvl")
     ol.set(qn("w:val"), outline)
     pPr.append(ol)
+    end = OxmlElement("w:bookmarkEnd")
+    end.set(qn("w:id"), book_id)
+    p._p.append(end)
 
 
 def add_body_paragraph(
@@ -612,8 +634,9 @@ def add_body_paragraph(
     pf.first_line_indent = Pt(24.0 if indent else 0.0)
     pf.space_before = Pt(space_before)
     pf.space_after = Pt(space_after)
-    # Classic BUPT Chinese thesis fixed 20pt line spacing for 小四 (12pt) Songti SC
+    # Chinese course report fixed 20pt line spacing for 小四 (12pt) Songti SC
     pf.line_spacing = Pt(20.0)
+    pf.widow_control = True
     pf.keep_with_next = keep_with_next
     append_inline_formatted(p, text, base_size=12.0, code_size=10.5)
 
@@ -712,7 +735,8 @@ def add_code_block(doc: Document, raw_lines: List[str]) -> None:
 
     sp = doc.add_paragraph()
     sp.paragraph_format.space_before = Pt(0)
-    sp.paragraph_format.space_after = Pt(4)
+    sp.paragraph_format.space_after = Pt(3)
+    sp.paragraph_format.line_spacing = Pt(2)
 
 
 def compute_col_widths(rows: List[List[str]], total_w: float) -> List[float]:
@@ -766,13 +790,19 @@ def add_three_line_table(doc: Document, table_lines: List[str]) -> None:
         return
 
     ncols = len(parsed_rows[0])
+    if any(len(row) != ncols for row in parsed_rows):
+        raise ValueError(f"Inconsistent table: {parsed_rows[0]}")
     while len(aligns) < ncols:
         aligns.append("left")
 
+    # Avoid abutting numerals at a right-aligned/left-aligned boundary.
+    for i in range(ncols - 1):
+        if aligns[i] == "right" and aligns[i + 1] == "left":
+            aligns[i] = "center"
     col_widths = compute_col_widths(parsed_rows, PRINT_WIDTH_IN)
     font_sz = 7.5 if ncols >= 8 else (8.2 if ncols >= 6 else (9.0 if ncols >= 5 else 9.5))
     code_sz = max(font_sz - 0.3, 7.1)
-    cell_pad_lr = 24 if ncols >= 8 else (38 if ncols >= 6 else 44)
+    cell_pad_lr = 42 if ncols >= 8 else (62 if ncols >= 6 else 78)
     cell_pad_tb = 36 if ncols >= 8 else 42
 
     tbl = doc.add_table(rows=len(parsed_rows), cols=ncols)
@@ -842,7 +872,8 @@ def add_three_line_table(doc: Document, table_lines: List[str]) -> None:
 
     sp = doc.add_paragraph()
     sp.paragraph_format.space_before = Pt(0)
-    sp.paragraph_format.space_after = Pt(4)
+    sp.paragraph_format.space_after = Pt(3)
+    sp.paragraph_format.line_spacing = Pt(2)
 
 
 def add_figure(doc: Document, rel_path: str, alt: str, caption: Optional[str]) -> None:
@@ -868,7 +899,8 @@ def add_figure(doc: Document, rel_path: str, alt: str, caption: Optional[str]) -
     p_img.paragraph_format.space_after = Pt(2)
     p_img.paragraph_format.keep_with_next = True
     run = p_img.add_run()
-    run.add_picture(str(abs_path), width=Inches(disp_w))
+    shape = run.add_picture(str(abs_path), width=Inches(disp_w))
+    shape._inline.docPr.set("descr", alt)
 
     cap_text = caption.strip() if caption else alt.strip()
     if cap_text.startswith("*") and cap_text.endswith("*"):
@@ -915,13 +947,8 @@ def extract_toc_headings(lines: List[str]) -> List[Tuple[int, str]]:
     return headings
 
 
-def build_report() -> None:
+def build_report(page_source=None) -> None:
     md_text = MD_PATH.read_text(encoding="utf-8")
-
-    # Tone audit before building
-    hits = [w for w in BANNED_PHRASES if w in md_text]
-    if hits:
-        raise ValueError(f"Banned AI cliché detected in Markdown: {hits}")
 
     raw_lines = md_text.splitlines()
     headings = extract_toc_headings(raw_lines)
@@ -929,7 +956,9 @@ def build_report() -> None:
     doc = Document()
     configure_document(doc)
     build_cover_page(doc)
-    build_toc_page(doc, headings)
+    if not headings or headings[0][1] != "摘  要" or len(set(h for _,h in headings)) != len(headings):
+        raise ValueError("The report must have an abstract and unique heading names")
+    build_toc_page(doc, headings, read_pages(page_source, headings))
 
     start_idx = 0
     for idx, ln in enumerate(raw_lines):
@@ -946,6 +975,11 @@ def build_report() -> None:
     while i < n:
         stripped = raw_lines[i].strip()
         if not stripped or stripped == "---":
+            i += 1
+            continue
+
+        if stripped == "<!-- page -->":
+            doc.add_page_break()
             i += 1
             continue
 
@@ -1050,11 +1084,15 @@ def build_report() -> None:
         add_body_paragraph(doc, stripped, indent=True)
         i += 1
 
-    doc.save(str(DOCX_PATH))
+    temporary = DOCX_PATH.with_suffix(".tmp")
+    doc.save(str(temporary))
+    temporary.replace(DOCX_PATH)
     cjk_chars = len(re.findall(r"[\u4e00-\u9fff]", md_text))
     print(f"Generated DOCX: {DOCX_PATH} ({DOCX_PATH.stat().st_size:,} bytes)")
-    print(f"Stats: CJK={cjk_chars}, figures={fig_count}, tables={tbl_count}, code_blocks={code_count}, banned_hits=0")
+    print(f"Stats: CJK={cjk_chars}, figures={fig_count}, tables={tbl_count}, code_blocks={code_count}")
 
 
 if __name__ == "__main__":
-    build_report()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--page-source", type=Path, help="PDF rendered from the same report")
+    build_report(parser.parse_args().page_source)

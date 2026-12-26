@@ -1,715 +1,532 @@
-# 北京邮电大学计算机学院（国家示范性软件学院）
+# 基于 PJSIP 的音视频 SIP 通信系统设计与实现
 
-## 《计算机网络实验》课程实验报告
+北京邮电大学计算机学院（国家示范性软件学院）《计算机网络实验》
 
-- **实验名称**：基于 PJSIP 的音视频 SIP 通信系统设计与实现
-- **小组成员 1**：李宇星（学号：2026110864）
-- **小组成员 2**：林艺翔（学号：2026110865）
-- **所在班级**：[班级]
-- **指导教师**：张海旸
-- **完成日期**：2026 年 12 月
-
----
+李宇星（2026110864）　林艺翔（2026110865）　指导教师 张海旸　2026 年 12 月
 
 ## 摘  要
 
-本实验基于开源 VoIP 协议栈 PJSIP 2.18 与跨平台桌面框架 Qt 6，设计并实现了一套支持跨平台运行的音视频 SIP 通信软件（BUPT-SipPhone），同时使用 Python 3 标准库 `asyncio` 编写了兼容 RFC 3261 的本地 SIP 呼叫中心服务器（`bupt_sip_server.py`，内置测试分机及 `12345` 语音测试号），并结合 `coturn 4.19.2` 搭建了 STUN/TURN 内网穿透测试环境。
+一通 SIP 电话取得成功应答时，用户可能仍听不到声音。要解释这类故障，必须把分机注册、会话协商、媒体路径和接收端实际输出放在同一条时间线上。本实验设计并实现 BUPT-SipPhone，在 PJSIP 2.18 之上开发 Qt 桌面客户端，配套实现 Python 注册代理与语音应答分机。两个终端既可通过呼叫中心互拨，也可交换可达的 SIP URI 直接通话。系统支持语音升级视频、独立控制图像发送、保持与恢复、IP 电话按键事件、即时消息和本地录音。
 
-在客户端实现中，本小组深入 PJSIP 底层模块接口，主要完成了以下工作：向 `pjsip_endpoint` 注册自定义只读模块 `mod_bupt_sniffer` 截获全部收发 SIP/SDP 原始报文并经 `Qt::QueuedConnection` 跨线程送至界面查看；基于 PJSIP 2.18 视频会议桥与自研无头渲染驱动 `QtSink Renderer` 抽取远端解码帧与本地预览帧，实现嵌入式画中画渲染并避免 SDL 弹窗及 macOS 主线程绘图冲突；编写内置 24 fps 虚拟视频采集设备 `BUPT Studio Cam`，在无外接摄像头或单机双开联调时提供真实的动态 H.264 视频源；结合信令层 RFC 3581 `rport`/`received`、`Contact` 重写、UDP Keep-Alive 与媒体层 ICE/STUN/TURN 实现内网穿透，并集成 STUN NAT 类型探测与实时 QoS 统计功能。
+实验分别在 Windows、macOS 与 Linux 构建客户端。以可区分的两个测试音、循环图像和彩条作为输入，记录发送标识、接收计数、解码帧和录音。Linux 隔离环境共保留 14 个原始接口抓包文件，覆盖回环、虚拟以太网、双网关地址转换和单向媒体中断。分析时按 Via 分支和 CSeq 配对 SIP 请求与响应，以 SDP、端口、载荷类型和 SSRC 识别媒体，再与客户端采样互证。由此可以区分代理的两次转发、同一事务的重传和新发起的协商。
 
-界面方面，软件采用左侧导航栏搭配五页分区布局（默认浅色主题，支持切换深色模式），涵盖音视频通话、联系人与拨号盘、RFC 3428 即时消息、网络诊断与信令抓包以及账号与内网穿透设置。工程构建使用 CMake 统一管理，排查解决了 macOS 上 FFmpeg 9.0.2 移除 `AVCodec::pix_fmts` 字段导致的编译错误，并通过 GitHub Actions 在 Windows Server 2025 上完成 MSVC x64 编译、便携打包与隔离 `PATH` 下的 `--self-test` 启动验证，同时在 macOS 端输出了独立 `.app` 应用包与一键配置脚本。实机联调阶段采集了 4 份真实 `.pcapng` 抓包文件（共计 3,417 个数据包），对 Digest MD5 注册鉴权、无代理 P2P 音视频直连、代理呼叫/保持恢复（`re-INVITE`）/中文即时消息/RFC 2833 DTMF/WAV 录音/IVR `12345` 及 STUN/ICE/TURN 穿透进行了逐帧解剖与性能评估。
+在代理通话中，主叫的一个音频 SSRC 同时承载 698 个 Speex 分组和 30 个电话事件分组。接收端识别出三个按键。静音后，接收端录音中主叫的 440 Hz 分量降至检测值 0，另一端的 660 Hz 分量仍然存在。在双网关实验中，内外侧抓包证明了注册源地址的变化，客户端选择中继传输媒体。另一次独立实验阻断一个方向的媒体约 3.06 秒，两个观察点之间少了 153 个音频包和 55 个视频包，恢复后重新收到解码帧。
 
-**关键词**：VoIP；SIP；SDP；RTP/RTCP；PJSIP 2.18；Qt 6；内网穿透；ICE/STUN/TURN；Wireshark 分析
+本次实验证据覆盖自建呼叫中心、软件媒体源和受控网络。讲义所列校内呼叫中心的当期配置、实体设备音质及跨物理主机的效果须现场另验。报告给出样本定位方法、复验步骤和结论适用范围。
 
----
+**关键词**　会话初始协议　媒体协商　实时传输协议　网络地址转换　音视频通信
 
-# 第 1 章  实验目的与背景知识
+# 第 1 章　实验目标与协议基础
 
-## 1.1  实验目的与 VoIP 协议栈定位
+## 1.1　把一次通话分成可验证的问题
 
-传统电路交换电话网（PSTN）在通话期间独占固定物理信道，难以高效承载音视频综合业务。基于 IP 分组网络的语音和视频通信（VoIP）将采集到的音频和图像数字化并压缩编码后，封装为 IP 分组传输。由于 IP 网络只提供尽力而为的转发服务，VoIP 普遍采用控制平面与媒体平面分离的架构：控制平面负责终端注册、身份认证、呼叫建立、媒体能力协商与拆线；媒体平面在协商完成后直接通过 UDP 在通信双方（或中继服务器）之间传送高实时性音视频流，以降低端到端时延。
+课程要求实现 PJSIP 客户端、注册和双端互拨，拓展界面与视频，并结合抓包解释 NAT 与呼叫过程[1]。实验将每一环节与可直接观察的证据对应。
 
-本次实验的目标是通过调研和二次开发开源 VoIP 协议栈，掌握 SIP、SDP、RTP/RTCP 以及 NAT 穿透协议的工作机制，完成具备跨平台运行能力的音视频软电话客户端与测试服务端，并借助 Wireshark 对真实通信报文开展协议字段级验证。表 1-1 总结了本系统涉及的协议在 TCP/IP 模型中的层次与分工。
+**表 1-1　通话各阶段的观测对象**
 
-**表 1-1  本系统核心通信协议在 TCP/IP 模型中的层次与作用**
+| 待验证的问题 | 主要观察 | 还需排除的情况 |
+|---|---|---|
+| 分机能否被找到 | REGISTER 的最终状态、Contact 和期限 | 另一设备覆盖绑定，私网地址不可达 |
+| 呼叫是否接通 | INVITE 的成功终应答、对话标签、ACK | 误把其他请求的 200 当接听 |
+| 两端同意发送什么 | 同轮 SDP 里对应的媒体行、端口和方向 | 端口为 0、仅接收、动态 PT 解释错误 |
+| 有没有媒体到达 | 按方向核对 RTP 序号、SSRC 和 RTCP | 只观察到本端发送或同一中继的两次转发 |
+| 用户能否听见、看见 | 录音频率、解码帧和实际播放 | 虚拟输入与设备权限的影响 |
 
-| 协议层次 | 协议与标准 | 传输层与常用端口 | 在本系统中的主要作用 |
-| :--- | :--- | :--- | :--- |
-| 应用层（会话控制） | SIP（RFC 3261 / 3428 / 3581） | UDP / TCP 5060 | 终端注册、Digest MD5 鉴权、呼叫建立与拆线、保持恢复、即时消息 |
-| 应用层（能力协商） | SDP（RFC 4566 / 3264） | 承载于 SIP 消息体 | 以 Offer/Answer 方式协商音视频端口、编解码格式及 ICE 候选地址 |
-| 应用层（媒体传输） | RTP（RFC 3550 / 6184 / 2833） | 动态偶数 UDP 端口 | 封装音频帧、H.264/VP8 视频分片和 DTMF 事件，提供序号与时间戳 |
-| 应用层（质量反馈） | RTCP（RFC 3550） | 对应奇数 UDP 端口 | 周期交互 SR/RR 报告，估算丢包率、到达间隔抖动与往返时延 |
-| 应用层（内网穿透） | STUN / TURN / ICE（RFC 5389 / 5766 / 8445） | UDP / TCP 3478 | 探测公网反射地址、分配中继端口并对多类候选做连通性检查 |
-| 传输层 | UDP / TCP | 无连接 / 面向连接 | 媒体与 STUN 用 UDP 避免队头阻塞；SIP 信令默认 UDP 并兼容 TCP |
-| 网络层与链路层 | IPv4 / Ethernet / Loopback | 路由与本机环回 | 完成底层分组寻址与收发，本地联调经 `lo0` 与局域网接口传输 |
+VoIP 将声音按短帧编码后通过分组网络传送。较大的抖动缓冲可容忍更多到达变化，同时增加播放等待。视频一幅图像可能跨多个 RTP 包，参考帧受损还会影响后续解码。因此包数、帧数与观看体验应分别检验。
 
-## 1.2  SIP 协议基本原理与 Digest MD5 鉴权
+## 1.2　注册、事务与对话
 
-会话初始协议（SIP，RFC 3261）是基于纯文本编码的应用层控制协议，报文由起始行、消息头域、空行（`CRLF`）及可选消息体构成。RFC 3261 规定了六类网络逻辑实体：发起请求的客户端角色称为用户代理客户端（UAC），响应请求的服务端角色称为用户代理服务器（UAS），软电话终端同时包含二者；注册服务器（Registrar）接收 `REGISTER` 请求并将用户的逻辑地址（AOR）与实际可达的 `Contact` 地址写入定位服务（Location Service）；代理服务器（Proxy）依据定位服务转发信令，本系统实现的有状态代理会在 `INVITE` 中插入 `Record-Route: <sip:server:port;lr>`，确保后续对话内请求仍经代理路由；重定向服务器（Redirect）则回复 `302` 指示主叫改呼新地址。
+SIP 用户代理承担请求发起和响应两种角色。例如 3001 发出 INVITE 时是该事务的客户方，稍后它若接收 3002 发起的 BYE，又成为另一个事务的服务方。注册器接收 REGISTER，建立逻辑地址与当前联系地址之间的绑定。代理根据注册位置转发消息。无代理直连则需要呼叫方预先知道另一端的可达地址和端口[2]。
 
-SIP 使用统一资源标识符（SIP URI）标识用户，基本格式为 `sip:user@host[:port][;parameters]`。例如 `sip:3001@127.0.0.1:5060` 表示本地呼叫中心的 `3001` 分机，`sip:12345@10.105.240.15` 表示北邮校内实验平台的语音测试号，无代理直连模式下可直接拨打 `sip:3002@127.0.0.1:5064`。在报文头域中，`Via` 以栈式结构记录途经节点并用 `branch=z9hG4bK...` 标识事务，`From`/`To` 配合各自 `tag` 与 `Call-ID` 确定一条对话，`CSeq` 则用于匹配请求响应并区分重传。表 1-2 列出了本系统实现的主要方法与响应状态码。
+注册响应中出现 401 时，应继续查看挑战参数和下一条 REGISTER。教学注册器使用 Digest MD5。客户端按照挑战中的域和随机量，结合请求方法、URI 与用户凭据构造鉴权字段。重发时使用新的事务分支并递增 CSeq，服务端验证通过后返回有效绑定与期限。注销请求仍需处理鉴权。鉴权头、口令和私信不应出现在课堂投影的常规诊断导出中。
 
-**表 1-2  本系统实现并验证的主要 SIP 请求方法与状态码**
+解释一条响应需要明确它属于哪项请求。由代理转发的 INVITE 会带上新的顶层 Via，两个观察到的成功响应可以属于同一对话的不同跳。分析器结合 Call-ID、CSeq 数值与方法、顶层 Via 分支、传输和端点进行匹配。已经建立的对话需结合本地和远端标签判断。主叫发起的重邀请会沿用对话标识，使用新的请求序号。
 
-| 类别 | 方法或状态码 | 协议语义 | 本系统典型触发场景 |
-| :--- | :--- | :--- | :--- |
-| 核心方法 | `REGISTER` | 绑定或注销（`Expires: 0`）终端可达地址 | 分机上线注册与程序退出注销 |
-| 核心方法 | `INVITE` / `re-INVITE` | 建立新会话或在已有对话内重新协商媒体 | 发起音视频呼叫、通话保持与恢复 |
-| 核心方法 | `ACK` | 对 `INVITE` 最终响应的三次握手确认 | 收到 `200 OK` 后发送，开启媒体流 |
-| 核心方法 | `BYE` / `CANCEL` | `BYE` 结束已接通对话；`CANCEL` 取消未应答呼叫 | 挂断通话释放资源；振铃时取消呼叫 |
-| 扩展方法 | `OPTIONS` | 探测终端能力与链路可达性 | 注册后服务器立即下发及 30 s 周期保活 |
-| 扩展方法 | `MESSAGE`（RFC 3428） | 传输文本消息体，不建立 RTP 会话 | 双端互发 UTF-8 中文即时消息 |
-| 扩展方法 | `UPDATE` / `INFO` | 更新会话参数（RFC 3311）或发送带外信息 | ICE 连通检查后通告 `remote-candidates` |
-| 状态码 | `100` / `180` | `100 Trying` 抑制重传；`180 Ringing` 表示振铃 | 代理受理呼叫及被叫振铃提示 |
-| 状态码 | `200 OK` | 请求处理成功 | 注册通过、接听成功、IM 送达、挂断确认 |
-| 状态码 | `401` / `403` / `404` | `401` 要求摘要鉴权；`403` 认证失败；`404` 未找到 | 首次无凭据注册触发 `401 Unauthorized` |
-| 状态码 | `500` / `603` | 服务端内部错误或被叫主动拒接（`603 Decline`） | 用户点击来电横幅中的拒接按钮 |
+未接通时撤销与已经接通后挂断属于不同过程。处理中的 INVITE 可由 CANCEL 撤销，CANCEL 自己有最终响应，被撤销的邀请通常以 487 结束。非 2xx INVITE 终应答的 ACK 由事务层逐跳处理。成功邀请的 ACK 由用户代理产生，并依据已建立的路由集发送。通话结束后用 BYE 和相应终应答释放对话[2]。
 
-为避免口令以明文形式在网络中暴露，RFC 3261 采用 RFC 2617 定义的 Digest MD5 质询-响应鉴权。客户端先发不带 `Authorization` 的 `REGISTER`；服务器生成 128 位随机 `nonce` 并回 `401 Unauthorized`，在 `WWW-Authenticate` 中指明认证域 `realm` 与算法 `MD5`。客户端本地计算三步摘要后递增 `CSeq`，将结果写入第二次 `REGISTER` 的 `Authorization` 头域发送：
+## 1.3　SDP 与媒体方向
 
-`HA1 = MD5(username:realm:password)`，`HA2 = MD5(method:digest-uri)`，`response = MD5(HA1:nonce:HA2)`。
+SDP 用文本描述通信参数，SIP 消息可在正文中携带它。会话层的 o= 行标识来源、会话与版本，c= 行给出连接地址。每条 m= 行给出媒体种类、端口、传输配置和可接受的格式。具体格式由该媒体行内的 rtpmap、fmtp 等属性补充。媒体级 c= 可以覆盖会话级地址。ICE 建立后还要查看实际提名的地址对[3,4]。
 
-服务器读取该账号密码独立复算并比对，一致则写入位置绑定并回复 `200 OK`，否则拒绝为 `403 Forbidden`。在第四章场景一抓包中，我们将实测 `nonce` 代入该公式复算，结果与 Wireshark 捕获的 `response` 逐字节吻合。
+应答方按提议中的媒体行顺序给出答复。若只接受语音，应在对应位置以端口 0 拒绝视频。有限能力的应答端不能为了产生成功应答，自行加入主叫没有提供的格式。双方申请的编码偏好也不能直接当作最终使用的编码，应回到应答及实际 RTP 载荷核对。
 
-## 1.3  SDP 媒体协商与 RTP/RTCP 传输机制
+**表 1-2　方向属性按本端视角解释**
 
-SIP 消息体携带的 SDP（RFC 4566）按 RFC 3264 的 Offer/Answer 模型完成媒体参数协商。主叫在 `INVITE` 中列出本端支持的音视频端口与编解码清单（Offer），被叫挑选双方交集并在 `200 OK` 中回复最终方案（Answer）。SDP 会话级字段包含协议版本 `v=0`、发起者与递增版本号 `o=`、会话名 `s=`、带宽上限 `b=AS:` 及时间 `t=0 0`；媒体级字段以 `m=<media> <port> <proto> <fmt>` 开头，配合连接地址 `c=`、RTCP 端口 `a=rtcp:`、媒体方向（`a=sendrecv`、`a=sendonly`、`a=recvonly`）、负载类型映射 `a=rtpmap:` 与私有参数 `a=fmtp:`（如 H.264 的 `profile-level-id=42e01e; packetization-mode=1`）。若某端不支持某一媒体流，则在 Answer 中把对应 `m=` 行的端口置 `0` 显式拒绝。
+| SDP 属性 | 本端意图 | 实验中的判断 |
+|---|---|---|
+| sendrecv | 希望收发 | 双方均允许，仍需确认实际媒体流 |
+| sendonly | 只发送 | 保持时的提议方向之一，对方可回答 recvonly 或 inactive |
+| recvonly | 只接收 | 可看见远端画面，本端不因此开启摄像头 |
+| inactive | 暂不收发 | 不应将协商暂停解释成网络中断 |
 
-实时媒体由运行在 UDP 之上的 RTP（RFC 3550）承载。RTP 固定报头长 12 字节，包含版本号 `V=2`、标记位 `M`、7 位负载类型 `PT`、16 位序列号、32 位时间戳和 32 位同步源 `SSRC`。由于 `640×480` H.264 关键帧（IDR）编码后体积常大于以太网 1500 字节 MTU，RFC 6184 规定小尺寸 SPS/PPS 和 P 帧可单 NALU 封装，而超大帧需拆分为多个 FU-A（NAL Type = 28）分片，各分片共享相同 RTP 时间戳，末片置位 `E=1` 与 RTP `M=1` 供接收端重组。对于通话中的按键信号（DTMF），直接经低码率语音编码压缩容易失真，因此系统优先按 RFC 2833 / RFC 4733 以动态 `telephone-event` 负载打包为 4 字节事件帧，并在按键结束时连续重发 3 帧 `E=1` 报文防止丢包。
+## 1.4　RTP、RTCP 与网络地址转换
 
-与 RTP 配套的 RTCP 协议定期交换 SR 和 RR 报文。接收端依据 RFC 3550 一阶低通公式持续估算到达间隔抖动：
+RTP 头中的序号按分组变化，时间戳按媒体采样时钟变化，SSRC 标识同步源。语音的一个包通常覆盖一定时长的样本，视频同一帧的多个包可以共用时间戳。动态载荷类型的含义取决于媒体描述。一个音频流中还可以交织 telephone-event，按事件编号、时间戳、累计时长和结束标记还原按键[5,6]。
 
-$$J_i = J_{i-1} + \frac{|D(i-1, i)| - J_{i-1}}{16}, \quad D(i-1, i) = (R_i - R_{i-1}) - (S_i - S_{i-1})$$
+RTCP 发送者报告可以给出网络时间、RTP 时间戳及累计发送计数，接收报告块则描述某一 SSRC 的丢失和到达间隔抖动等信息。报告中的抖动以媒体时钟单位给出。没有报告样本、报告显示零和抓包未观察到内部缺口，分别对应不同的观测条件。要得到往返时延，还需合适的报告时序和有效的 LSR、DLSR 字段[5]。
 
-其中 $R_i$ 为本地接收时刻，$S_i$ 为 RTP 时间戳（折算至统一时钟单位）。发送端结合 SR 中的 NTP 时间戳与 RR 返回的 LSR、DLSR 字段，即可算出端到端往返时延 $\text{RTT} = A - \text{LSR} - \text{DLSR}$。
+NAT 修改网络层地址，有时也改变端口。SIP 中的 Via、Contact 和 SDP 地址却可能仍是私网值。请求方使用 rport 后，服务器可按照看到的源端口响应，并在 Via 中填入 received 地址。后续请求还要依靠可达的 Contact、路由集和映射保活。不同 UDP 套接字可能得到不同映射，信令连通不能代替媒体验证[7]。
 
-## 1.4  NAT 地址转换原理与内网穿透机制
+ICE 为媒体收集本地候选、服务器反射候选和中继候选，并通过连通性检查确定可用的候选对。STUN 可获知一次绑定的映射，TURN 允许在中继服务器上申请传输地址。候选收集完成后仍需检查提名和流量，才知道本次通话是否实际使用中继[8–11]。第 6 章分别检查信令地址转换、普通 ICE、强制中继和单向网络中断。
 
-网络地址转换（NAT）把局域网私有 IP 与源端口映射为公网出口 IP 与临时端口，给端到端 VoIP 通信带来两层障碍：在信令层，普通 NAT 只改写 IP/UDP 头部而不修改应用层文本里的 `Via` 与 `Contact`，导致响应无法回送或入站呼叫寻址失败，且 UDP 映射表项无流量时容易超时被回收；在媒体层，SDP 携带的私网 RTP 端口同样无法直接被外网访问，而且不同类型 NAT 对外部入站包的过滤策略存在本质差异。表 1-3 对 RFC 3489 划分的四类 NAT 进行了对比。
+# 第 2 章　系统设计与核心实现
 
-**表 1-3  RFC 3489 四种 NAT 类型特性与穿透策略对比**
+## 2.1　模块职责与开源组件
 
-| NAT 类型 | 地址/端口映射行为 | 外部入站过滤规则 | 典型网络环境 | 本系统穿透策略 |
-| :--- | :--- | :--- | :--- | :--- |
-| Full Cone NAT（完全锥型） | 同一内网 `(IP, Port)` 固定映射至唯一公网端点 | 允许任意外部主机发包 | 开放商业路由、DMZ | 经 STUN 获取公网映射地址即可直连 |
-| Restricted Cone NAT（地址受限锥型） | 映射保持不变 | 仅放行内网曾发送过包的外部 IP | 部分企业网、校园出口 | SIP 交换候选后由 ICE 发起双向打洞 |
-| Port Restricted Cone NAT（端口受限锥型） | 映射保持不变 | 要求外部源 IP 与源端口均匹配出站目标 | 家用路由器、宿舍路由 | PJNATH ICE 精确配对并双向打洞 |
-| Symmetric NAT（对称型 NAT） | 访问不同目标 `(IP, Port)` 分配不同公网端口 | 严格隔离各目标映射，反射端口不可复用 | 4G/5G 移动网、严格防火墙 | P2P 打洞失效，由 ICE 回退至 TURN 中继 |
+项目使用 pjproject 官方仓库的 2.18 版本[12]。PJSUA-LIB 提供账号、呼叫与媒体设备接口，PJSIP 处理 SIP 传输、事务和对话，PJMEDIA 承担音视频桥接、编解码与实时传输，PJNATH 提供穿越能力。Qt 6 提供事件循环、控件、网络与资源管理[13]。程序自建五页窗口、来电交互、记录存储、信令诊断与视频显示，没有直接沿用命令行样例的界面。
 
-针对上述问题，本系统采用信令层与媒体层配合的分层方案：信令层启用 RFC 3581 `rport` 由服务器注入观测到的真实源地址 `received` 与端口 `rport` 实现对称回包，客户端据此自动重写 `Contact` 并每 15 秒发送 UDP `\r\n` 保活；媒体层则通过 PJNATH 启用 ICE + STUN + TURN，同时收集本地直连（`host`）、STUN 反射（`srflx`）和 TURN 中继（`relay`）候选写入 SDP，连通性检查优先建立低时延直连，在对称 NAT 下自动切至 `coturn` 中继。
+![客户端层次、服务端与端点](../docs/diagrams/01_system_architecture.png)
+*图 2-1　客户端依赖关系与普通测试床的默认端口*
 
----
+图 2-1 中右侧三种节点可以运行在不同主机。SIP 代理参与分机寻址与信令路由。普通分机之间的 RTP 可以直达，选择中继时则由 coturn 转交。拨打 12345 时服务端本身成为媒体端点。三种情况下界面都能显示通话已建立，实际网络路径却不同。
 
-# 第 2 章  开源软件分析与系统设计
+界面层只持有一个当前呼叫和一组通话控制。SipEngine 封装 PJSUA，集中管理初始化、请求发起、媒体绑定、定时采样和关闭。CallStorage 管理配置、联系人、消息与历史。SipTrace 负责信令字段提取和显示前脱敏。MediaStatsCollector 从活动流提取统计，界面再将其与 Call-ID 关联。服务器与客户端分进程运行，使不同系统的终端可互操作，也便于从独立观察点取证。
 
-## 2.1  开源组件选型与 PJSIP 协议栈结构
+## 2.2　线程边界、来电和释放顺序
 
-在方案选型阶段，我们对比了 PJSIP、Linphone（Belle-SIP）、Sofia-SIP 与 BareSIP 等开源项目。Linphone 的跨平台依赖较为庞大，Sofia-SIP 缺乏内置视频会议桥与现代 ICE/TURN 封装，而 PJSIP 2.18 采用纯 C 编写，内置内存池管理、异步事件队列、音视频编解码与 PJNATH 穿透库，并从 2.18 版本起正式支持 CMake 构建，便于同时在 macOS 与 Windows 上维护同一套工程文件。表 2-1 列出了本系统选用的全部开源组件。
+PJSUA 在工作线程回调应用，Qt 控件由界面线程操作。来电回调先读取呼叫信息，把对端 URI、Contact 和视频提议复制为独立值。用原子操作尝试占用空闲呼叫槽后，再投递到本次引擎实例的 Qt 接收对象。界面处理该事件前复核当前编号与活动状态。该设计允许呼叫在等待用户操作时被主叫撤销。
 
-**表 2-1  系统选用的主要开源组件与用途**
+![PJSIP 接收路径与发送路径](../docs/diagrams/02_pjsip_message_dispatch.png)
+*图 2-2　PJSIP 模块分发、应用观察点和 Qt 队列投递*
 
-| 开源组件 | 来源与实测版本 | 许可协议 | 在本系统中的主要用途 |
-| :--- | :--- | :--- | :--- |
-| PJSIP（pjproject） | `github.com/pjsip/pjproject` (`2.18`) | GPLv2 / 双许可 | VoIP 核心协议与媒体栈，承载 SIP/SDP/RTP/RTCP/ICE/STUN/TURN |
-| Qt 6 Widgets | The Qt Company（macOS `6.12.1` / Win64 `6.8.3`） | LGPLv3 | 跨平台桌面界面框架，负责五页布局、`QPainter` 绘图及跨线程信号槽 |
-| Cisco OpenH264 | `github.com/cisco/openh264`（`2.6.0` / `vcpkg`） | BSD-2-Clause | 跨平台 H.264/AVC 实时视频编解码器（`H264/97`） |
-| libvpx / VideoToolbox | WebM `libvpx` / Apple VideoToolbox | BSD-3 / 系统框架 | `libvpx` 提供跨平台 `VP8/102`；macOS 另启用硬件 `H264/98` |
-| SDL2 & libyuv | libsdl.org / Chromium | zlib / BSD | 像素格式转换及底层兼容视频驱动支持 |
-| FFmpeg（工具库） | FFmpeg Project（macOS `9.0.2`） | LGPLv2.1+ | 在 macOS 供 PJMEDIA 调用 `libswscale` 缩放（编译宏关闭其旧编码包装） |
-| coturn | `github.com/coturn/coturn`（`4.19.2`） | BSD-3-Clause | 标准 RFC 5389/5766 STUN/TURN 穿透与本地回环中继服务器 |
-| Wireshark / tshark | Wireshark Foundation（`4.6.9`） | GPLv2 | 抓包解剖与媒体流统计验证 |
+PJSIP 模块 mod_bupt_sniffer 观察已到达协议栈的消息及待发消息。接收路径在复制必要信息后返回 PJ_FALSE，让后续模块继续处理。导出前隐藏鉴权字段、ICE 密码与消息正文。导出记录适合解释应用行为，但缺少接口帧、链路头及全部 RTP，不能当作 pcapng。图 2-2 中两种观察方式的边界是后续实验的数据来源依据。
 
-PJSIP 2.18 在架构上分为六个主要层次：最底层是提供跨平台操作系统抽象、内存池（`pj_pool_t`）、组锁（`pj_grp_lock_t`）和套接字轮询的 **PJLIB** 以及包含 MD5/HMAC/CRC32 等算法工具的 **PJLIB-UTIL**；中间层并列包含内网穿透库 **PJNATH**、多媒体处理与音视频会议桥 **PJMEDIA** 以及模块化信令栈 **PJSIP**；最上层则通过 **PJSUA-LIB** 向应用程序暴露统一的账号注册、呼叫调度和媒体管理接口。本项目以 `pjsua-lib` 为主控入口，并在报文拦截、视频抽帧与虚拟摄像头注册处直接调用底层 `pjsip`/`pjmedia` 接口。
+PJSUA 的最大同时呼叫数设为 1。来电与本地主动发起呼叫还受当前槽状态约束。已忙时新邀请得到 486，原呼叫的媒体槽、录音和对端保持不变。振铃阶段允许接听或拒绝，尚未确认时不允许开始录音或保持。已确认后，本地保持和对方保持分别记录。两者会导致不同的按钮状态和恢复权限。
 
-## 2.2  系统总体架构与跨线程交互设计
+关闭过程先停止统计计时器和未完成的 STUN 探测。只要引擎已就绪，就在仍可调用 PJSUA 接口时结束录音与预览，解绑远端画面，挂断通话并销毁文件播放器。创建成功但初始化中途失败时，仍会进入销毁路径。待 PJSUA 停止工作线程后再删除本轮的 Qt 接收对象，清理尚未交付的旧事件，并释放已退役的视频内存池。图像、账号、程序生命周期因此各有明确的结束条件。
 
-为了隔离 C 语言协议栈回调与 Qt 界面逻辑，客户端 `BUPT-SipPhone` 采用四层架构设计，与外部 SIP 呼叫中心、`coturn` 服务器及对端终端的连接关系如图 2-1 所示。
+## 2.3　声音、图像与发送授权
 
-![图 2-1  系统总体分层架构与通信拓扑](../docs/diagrams/01_system_architecture.png)
+声音经过 PJMEDIA 会议桥进入通话端口。正常模式以设备为输入，回归模式用空声卡驱动时钟，将 WAV 播放器连接到话路。桥的工作采样率设为 16 kHz，网络时钟以协商值为准。输入和输出增益各自在一处调整。开始录音时把本地输入与远端音频连接到录音槽，任一连接失败都不能向用户报告录音成功。
 
-*图 2-1  系统总体分层架构与通信拓扑*
+![音视频路径与抽样位置](../docs/diagrams/03_av_media_pipeline.png)
+*图 2-3　媒体桥、网络传输和 Qt 显示之间的关系*
 
-表现层（`client/src/ui/`）通过 `MainWindow` 与 `QStackedWidget` 组织五个独立功能页面（通话舞台、联系人与拨号、即时消息、网络诊断、账号与内网穿透设置），界面代码不直接包含 PJSIP 头文件，所有操作均经由 `SipTypes.h` 定义的元类型数据结构与核心层通信。核心层（`client/src/core/`）使用 PIMPL 模式封装 `SipEngine`，内部集成 `SipPacketSniffer`、`VideoFrameSink`、`StudioTestCam`、`MediaStatsCollector` 与 `CallStorage` 五个模块。
+视频源可选实体摄像头、Studio Cam 或彩条。Studio Cam 作为 PJMEDIA 视频采集设备供协议栈选择，内置片段为 120 帧，分辨率 640×480，按 24 帧/秒循环。自定义输入先通过 FFmpeg 转码为受限的 MJPEG，再逐帧校验。读取失败时回退内置源。视频经过真实编解码和网络收发，本地播放素材的规格不能直接用作远端实测帧率。
 
-线程安全是 PJSIP 与 Qt 结合时必须妥善处理的问题。PJSIP 的网络收发与音视频编解码运行在独立的 `pj_thread` 线程中，而 Qt 要求一切界面控件只能在主线程更新。因此我们将自定义结构体全部注册到 Qt 元对象系统（`Q_DECLARE_METATYPE`），在所有 PJSUA 静态回调函数中统一调用 `QMetaObject::invokeMethod(..., Qt::QueuedConnection)` 将事件与 `QImage` 视频帧异步排入主线程队列；主线程调用 PJSUA API 前则通过 `ensurePjThreadRegistered()` 保证线程已在 PJLIB 登记。
+远端解码和本地预览由各自的 VideoFrameSink 接收。以 I420 为例，接收器从亮度与两个色度平面生成 RGB32 的 QImage，再通过队列交付界面。每个方向最多保留一个待显示事件。界面暂时落后时跳过多余投递，避免画面排队持续增大延迟。重新绑定媒体槽时更换标识，使旧槽的迟到帧失效。这一取舍发生在显示路径，不能据此计算网络丢包。
 
-## 2.3  PJSIP 消息分发机制与底层信令拦截实现
+本机允许视频、媒体协商具备编码方向、用户同意发送图像，是三个独立条件。语音通话收到视频升级时，接收方可先看见对方画面。即使重邀请或 ICE 更新重建编码槽，启动发送之前仍要检查当前呼叫、用户许可、已确认状态与媒体方向。用户关闭图像后，本地预览随之停止。对方发起保持再恢复也不能自动重新打开该用户的发送源。
 
-PJSIP 收到网络数据报后，传输层将其解析为 `pjsip_rx_data` 交给端点 `pjsip_endpoint`，端点按模块优先级数值从小到大依次触发各模块的 `on_rx_request` 或 `on_rx_response`。若某模块返回 `PJ_TRUE`，分发链终止；返回 `PJ_FALSE` 则继续流向事务层、对话层与 PJSUA 应用层。发送报文时则逆向经过 `on_tx_request` / `on_tx_response` 进入传输层。
+## 2.4　账号、联系人与消息归属
 
-利用该机制，我们在 `client/src/core/SipPacketSniffer.cpp` 中编写了只读拦截模块 `mod-bupt-sniffer`，将其优先级设为 `PJSIP_MOD_PRIORITY_TRANSPORT_LAYER - 1`，在接收钩子中始终返回 `PJ_FALSE`、在发送钩子中返回 `PJ_SUCCESS`，仅拷贝完整原始报文文本与源目的端口供界面抓包器展示，不改变协议栈原有行为。其调度与跨线程传递过程如图 2-2 所示。
+不同账号可能使用相同的分机号。例如本机模拟服务和校内平台都可能出现 3001。程序在记录中区分所属账号、接入模式和对端地址。对端地址解析保留用户部分的大小写与非默认端口，规范化主机名。直连通话优先使用实际 Contact 形成回拨目标，代理模式保留按注册域寻址的能力。切换账号后重新加载该账号的联系人、聊天和未读状态。
 
-![图 2-2  PJSIP 模块分发链与 mod_bupt_sniffer 信令拦截机制](../docs/diagrams/02_pjsip_message_dispatch.png)
+消息发送为异步过程。若将任何成功响应都标记到最近一条待发消息，连续发送和迟到响应就会出现错误归属。这里给每条待发消息分配标识，在回调中按所属账号与标识更新。MESSAGE 的成功应答表示对端协议处理成功，不能推断收件人已经阅读[14]。通话结束或切换窗口也不会改变消息的原始对端。
 
-*图 2-2  PJSIP 模块分发链与 mod_bupt_sniffer 信令拦截机制*
+同一配置文件使用排他锁，双开时采用不同的 profile。设置应用前检查本地地址、端口和相关开关。创建新传输失败时尝试恢复旧配置，用户仍能通过原有注册继续操作。配置写入使用 QSaveFile，检查写入长度并提交。遇到损坏文件时避免静默覆盖。默认不保存个人口令，主动选择记住后在本地以明文保存。本实验只在专用账号下使用该选项。
 
-`client/src/core/SipPacketSniffer.cpp` 中的核心报文截获与模块注册实现摘录如下：
+## 2.5　信令与媒体诊断
 
-```cpp
-void handleRx(pjsip_rx_data* rdata) {
-    if (!rdata) return;
-    SipPacketRecord rec;
-    if (rdata->msg_info.msg_buf && rdata->msg_info.len > 0)
-        rec.rawMessage = QString::fromUtf8(rdata->msg_info.msg_buf, rdata->msg_info.len);
-    rec.srcAddr = QStringLiteral("%1:%2")
-        .arg(QString::fromUtf8(rdata->pkt_info.src_name)).arg(rdata->pkt_info.src_port);
-    rec.dstAddr  = formatTransportLocalAddr(rdata->tp_info.transport);
-    rec.protocol = formatProtocol(rdata->tp_info.transport);
-    fillCommonFields(rec, rdata->msg_info.msg, false);
-    emitRecord(rec);
-}
+界面按方向、方法和 Call-ID 展示信令，关联请求时比较事务标识，筛选后同步更新详情和导出范围。媒体面板分列音频与视频，显示协商格式、方向、载荷类型、SSRC、累计收发及 ICE 选中地址。采样周期为 500 ms，速率按实际间隔与字节差计算。流被重建时要重置基准，首个样本不能产生可靠速率。缺少 RTCP 时保留未知状态。
 
-void handleTx(pjsip_tx_data* tdata) {
-    if (!tdata) return;
-    SipPacketRecord rec;
-    if (tdata->buf.start && tdata->buf.cur > tdata->buf.start) {
-        const auto len = static_cast<int>(tdata->buf.cur - tdata->buf.start);
-        rec.rawMessage = QString::fromUtf8(tdata->buf.start, len);
-    }
-    rec.srcAddr  = formatTransportLocalAddr(tdata->tp_info.transport);
-    rec.dstAddr  = QStringLiteral("%1:%2")
-        .arg(QString::fromUtf8(tdata->tp_info.dst_name)).arg(tdata->tp_info.dst_port);
-    rec.protocol = formatProtocol(tdata->tp_info.transport);
-    fillCommonFields(rec, tdata->msg, true);
-    emitRecord(rec);
-}
+若所有预期收到媒体的流连续约 2.5 秒没有新包，客户端显示停收提示。用户关闭某一条流，或 SDP 指明不应接收时，该流不能独自触发告警。包计数重新增长后提示恢复。这样的条件减少了主动保持和视频停发产生的误报。它也存在边界，例如声音正常而图像冻结，需要进一步查看视频单独计数与解码帧。
 
-pj_bool_t onRxRequest(pjsip_rx_data* rdata)  { handleRx(rdata); return PJ_FALSE; }
-pj_bool_t onRxResponse(pjsip_rx_data* rdata) { handleRx(rdata); return PJ_FALSE; }
-pj_status_t onTxRequest(pjsip_tx_data* tdata)  { handleTx(tdata); return PJ_SUCCESS; }
-pj_status_t onTxResponse(pjsip_tx_data* tdata) { handleTx(tdata); return PJ_SUCCESS; }
+设置页的 STUN 探测读取当前编辑框，异步解析 IPv4 地址，以独立 UDP 套接字发起 Binding。接收时检查来源、消息长度、事务标识和属性边界。探测结果只显示这次请求的映射。需要解释真实媒体走向时，再从正在通话的音频和视频各取一组提名结果进行比较。
 
-pjsip_module mod_bupt_sniffer = {
-    nullptr, nullptr, {const_cast<char*>("mod-bupt-sniffer"), 16}, -1,
-    PJSIP_MOD_PRIORITY_TRANSPORT_LAYER - 1,
-    nullptr, nullptr, nullptr, nullptr,
-    &onRxRequest, &onRxResponse, &onTxRequest, &onTxResponse, nullptr
-};
+# 第 3 章　构建、协作和实验方法
+
+## 3.1　跨平台构建与便携程序
+
+客户端采用 CMake 管理 C++17、Qt 元对象、资源文件和 PJSIP 链接。实验选用 pjproject 2.18 对应提交 bd4a7189，先复制本项目的 config_site.h，再配置视频、Opus、OpenH264 和 VP8。编译安装后由应用查找 Pj 的 CMake 导出目标。构建目录中的局部源文件调整用于限制重复 ICE 更新，具体原因见第 6 章。三平台的编译器与动态库均不相同，因此分别记录程序的摘要和功能结果。
+
+**表 3-1　应用提交 c592413 的实际构建与验证环境**
+
+| 平台 | 构建与主要依赖 | 启动和验证方式 |
+|---|---|---|
+| Windows Server 2025 x64 | MSVC 19.52、Ninja、Qt 6.8.3、SDL2 2.32.10、OpenH264 2.7.0、libvpx 1.17.0、Opus 1.6.1 | windeployqt 和运行库部署后，在精简 PATH 中启动包内 exe，使用 windows 平台插件 |
+| macOS 27.0.1 arm64 | Apple Clang 21、Qt 6.8.3、OpenH264 2.6.0、libvpx 1.15.2、Opus 1.5.2 | 发行版按目标 13.0 构建，校验 10 个 Mach-O、包签名和解压后自检 |
+| Ubuntu 24.04 | CMake、Ninja、Qt 6、SDL2、G.711、Opus、H.264、VP8 | Qt offscreen 运行真实客户端，dumpcap 在隔离接口采集，TShark 4.2.2 分析 |
+
+Windows 开发机准备 x64 开发者 PowerShell、Git、CMake、Qt MSVC 套件和 vcpkg。安装 sdl2、openh264、libvpx 与 opus 的 x64-windows 版本，运行 client/scripts/build_windows.ps1 并指定 QtPrefix 和 VcpkgPrefix。脚本检查多媒体选项，执行 CTest，部署 Qt 插件、编解码依赖和 MSVC 运行库。现场应完整解压便携目录。程序自检会枚举编解码器与虚拟设备，还要继续验证两个进程确实能够建立媒体。
+
+macOS 开发版通过 scripts/setup_macos.sh 使用本机 Homebrew 库。独立发行版由 scripts/build_macos_portable.sh 另行构建，固定媒体依赖和 Qt 的版本，将静态媒体库与动态 Qt 框架放在同一应用包中。签名采用本地临时签名。最低部署版本是构建约束，并不意味着已在每个系统版本验证。两平台完整步骤、校验命令和依赖来源见项目 README 与包内 Notices。
+
+## 3.2　小组分工与功能联调
+
+李宇星负责 PJSIP 回调、媒体桥、测试视频源、NAT、Python 呼叫中心与报文分析。林艺翔负责五页 Qt 交互、主题、信令与媒体诊断、跨平台构建和便携部署。双方的联调接口包括 AccountConfig、通话状态、媒体样本和信令记录。以暂停视频为例，引擎负责断开发送并反馈当前状态，界面根据反馈改变按钮与预览，另一端检查音频和视频的增量。三处结果合起来才能判断动作是否完成。
+
+![Windows 便携版视频通话](../docs/screenshots/01_page_call_video.png)
+*图 3-1　Windows 端 3002 接收 Studio Cam 并在右下角显示本地彩条*
+
+图 3-1 来自 Windows 的代理场景。左上角显示 H.264、640×480 和已解码 139 帧。主画面和本地画中画采用不同图案，便于识别误接本地预览的情况。下方操作区保留静音、视频开关、源切换、保持、录音、按键、音量与挂断。切换导航页时通话继续存在，用户可在同一会话中查看诊断或发送消息。
+
+![Windows 信令与质量监测](../docs/screenshots/04_page_diagnostics_qos_sip.png)
+*图 3-2　Windows 端筛选当前对话后定位 INVITE 的响应*
+
+图 3-2 的信令表显示 13 条筛选结果和 23 条保留消息，右侧给出所选应答、关联请求及 SDP 的媒体端口。上方的曲线与数字来自独立的媒体采样。图内记录号是此应用实例的本地序号。后文使用的 # 帧号来自 Linux 接口文件，不能把两次运行的序号或端口直接对齐。
+
+## 3.3　测试床和取证条件
+
+教学呼叫中心以 Python asyncio 并行处理 UDP 数据报与 TCP 字节流。普通测试床默认监听回环 5060，支持为单一账号维护一个 Contact、处理注册查询及注销，并通过 OPTIONS 检查终端的信令响应。代理保留必要的路由信息，普通分机的媒体由两端自行建立。语音测试分机 12345 另有独立的 SDP 和 RTP 处理逻辑。coturn 提供 UDP 3478 上的 STUN 与 TURN 服务。macOS 一键双开为避免干扰既有服务，另用 15060 和 13478。
+
+自动化脚本在专属目录启动客户端进程，使用仅绑定回环的控制接口发起界面动作并采样状态。测试结束后核对进程退出和录音文件。3001 的输入为 440 Hz，3002 和 3003 的输入为 660 Hz，单声道 PCM16，采样率 16 kHz。送入持续测试音时关闭语音活动检测，避免把音源本身的连续性混入静音检测。与空声卡配合的文件源进入实际媒体桥。这些信号只能验证传输、混音和开关行为，无法评价真人发音清晰度、回声消除与设备增益。
+
+**表 3-2　样本分组与观察边界**
+
+| 文件编号 | 观察位置 | 解决的问题 |
+|---|---|---|
+| 01–09 | 无外部路由的 Linux 命名空间，接口 lo | 注册、直连、代理、ICE、强制中继、回声、忙线、TCP 和视频升级 |
+| 10 | 两个独立终端间的虚拟以太网，接口 lan-a | 不依赖回环地址的直连、双向媒体与回拨地址 |
+| 11、12 | 3001 私网侧 eth0 和服务端所在网络的 any | 对照同一注册事务在转换前后的地址和中继流量 |
+| 13、14 | 中断实验的 lan-b 和 lan-a | 比较同一 RTP 数据报是否到达另一端 |
+
+## 3.4　数据来源与复现约束
+
+抓包由 Linux 工作流 51985581540 中的 dumpcap 在真实内核接口上完成。文件保留接口、帧顺序和传输报文。实验程序没有重新构造 IP 头或更改 SDP。早期转发调试样本的接口名为 lo0-bupt-tap，含重建的头部与调整后的端口，已经排除。Windows 工作流 51985581699 和 macOS 的运行记录独立保存，负责验证本平台程序与交互。它们均不是这批接口帧的来源。
+
+分析程序先核对运行号、源码提交、可执行文件摘要、场景状态和文件 SHA-256，再调用 TShark 重组 SIP，读取传输、SDP、RTP 与 RTCP。媒体归属还须匹配发送端记录的 Call-ID、PT 与 SSRC。保存的索引由 TShark 4.2.2 生成，本机用 4.6.9 重新计算，除工具版本字符串外的分析字段一致。服务器与终端在同一实验内的不同采样时间点不完全同步，单次应用计数不应等于全程抓包总数。
+
+使用者在项目根目录执行下列命令，可把独立复算结果写到新文件并重建离线复核页。运行完整性测试时只在临时目录复制和破坏样本，删除捕获文件、截断文件或混用运行批次都会使验证失败。
+
+```bash
+python3 scripts/analyze_pcaps.py --output local-analysis.json
+python3 scripts/build_evidence.py --recheck
+python3 scripts/test_evidence_integrity.py -v
 ```
 
-初始化时，`SipEngine::initialize()` 在 `pjsua_init()` 完成后、`pjsua_transport_create()` 之前注册该模块，确保从首条 `REGISTER` 到最终 `BYE` 的全部报文都能完整捕获；且 `handleTx` 直接读取已序列化完毕的 `tdata->buf` 缓冲区，与实际写入套接字的报文逐字节一致。
+![离线复核页显示代理呼叫的第一条 INVITE](../docs/screenshots/08_trace_invite.png)
+*图 3-3　离线复核页按文件、帧号与对话定位 SIP 消息*
 
-## 2.4  音视频媒体处理、Qt 画中画渲染与虚拟测试摄像头
+复核页从摘要生成，离线运行时无需向服务器上传文件。图 3-3 选中 03 的第一条 INVITE，详情栏可以跳转到同一跳的应答。选择媒体流时还可复制 Wireshark 过滤条件。分析结论应能回到原文件复查。界面只显示必要的信令字段，不替代完整的协议解析工具。
 
-PJSIP 自带的 `vidgui` 示例通过 SDL2 创建独立浮动的系统窗口显示视频，不仅难以融入主界面画中画排版，在 macOS 上还会因为后台视频线程直接调用 Cocoa 视图接口而引发运行期崩溃。为解决这一问题，我们基于 PJSIP 2.18 视频会议桥搭建了新的音视频处理管线，如图 2-3 所示。
+# 第 4 章　从注册到拆线的 SIP 实测
 
-![图 2-3  音视频采集、编解码、传输与 Qt 画中画渲染流水线](../docs/diagrams/03_av_media_pipeline.png)
+## 4.1　注册、注销与保活
 
-*图 2-3  音视频采集、编解码、传输与 Qt 画中画渲染流水线*
+本章的 01–09 以 captures 目录中的编号为准，10–14 位于其 network 子目录。# 后的数字表示该文件内帧号，每换一个文件就从头编号。01 共 20 帧。客户端 3001 从 UDP 42115 向本机 5060 发起注册，第一组 Call-ID 为 80406a1b-a4b8-4976-acb1-d952d63384be。首个请求声明 300 秒有效期，Contact 指向 3001 所用端口。为避免传播可复用的认证材料，表 4-1 仅记录鉴权字段的有无。
 
-渲染侧由 `VideoFrameSink.cpp` 的两部分机制实现：第一，向 `pjmedia_vid_register_factory()` 注册自研无头渲染设备 `QtSink Renderer`，关闭 `vid_in_auto_show` 与 `vid_preview_enable_native`，令 PJMEDIA 正常驱动解码器出帧但不弹出任何外部窗口；第二，在媒体激活时调用 `pjsua_vid_conf_add_port()` 与 `pjsua_vid_conf_connect()` 将自定义 `pjmedia_port` 分别接入远端解码槽位（`med.stream.vid.dec_slot`）和本地预览槽位，在 `put_frame` 回调中拿到原始视频帧，经定点 BT.601 公式转为 `QImage::Format_RGB32` 异步送入 `VideoStageWidget` 绘制主画面和右下角画中画。由于 PJSIP 2.18 移除视频会议桥端口属于异步操作，我们显式调用 `pjmedia_port_init_grp_lock()` 并绑定 `on_destroy` 回调，等待会议桥释放全部引用后再回收 `pj_pool_t`，杜绝挂断时的悬空指针问题。核心代码如下：
+**表 4-1　01 的全部注册与保活事务**
 
-```cpp
-// client/src/core/VideoFrameSink.cpp — 视频会议桥挂载与 BT.601 YUV->RGB 转换
-bool VideoFrameSink::attachToConfSlot(pjsua_conf_port_id srcSlot,
-                                      const QString& portName,
-                                      FrameCallback callback) {
-    if (srcSlot == PJSUA_INVALID_ID) return false;
-    detach();
-    pjsua_vid_conf_port_info srcInfo;
-    pj_bzero(&srcInfo, sizeof(srcInfo));
-    if (pjsua_vid_conf_get_port_info(srcSlot, &srcInfo) != PJ_SUCCESS) return false;
+| 帧号 | 请求与响应 | 请求 CSeq | 观察 |
+|---|---|---:|---|
+| 1、2 | REGISTER → 401 | 56426 | 初次未附鉴权，服务器发出挑战 |
+| 3、4 | REGISTER → 200 | 56427 | 携带鉴权，绑定 300 秒 |
+| 5、6 | OPTIONS → 200 | 1 | 服务器到客户端的信令检查 |
+| 7–10 | 两次 REGISTER | 56428、56429 | Expires 为 0，挑战后注销成功 |
+| 11–14 | 两次 REGISTER | 19092、19093 | 新的注册会话重新绑定 300 秒 |
+| 15、16 | OPTIONS → 200 | 2 | 新绑定上的信令检查成功 |
+| 17–20 | 两次 REGISTER | 19094、19095 | 关闭前再次注销 |
 
-    pjmedia_format sinkFmt = srcInfo.format;
-    auto state = std::make_shared<PortState>();
-    state->pool = pjsua_pool_create(portName.toUtf8().constData(), 4096, 4096);
-    pj_str_t pjName;
-    pj_strdup2(state->pool, &pjName, portName.toUtf8().constData());
-    pj_bzero(&state->port, sizeof(state->port));
-    pjmedia_port_info_init2(&state->port.info, &pjName,
-                            PJMEDIA_SIG_CLASS_PORT_VID('Q', 'T'),
-                            PJMEDIA_DIR_RENDER, &sinkFmt);
+#1 的 Via 带有尚未赋值的 rport。#2 已写出 received=127.0.0.1 和 rport=42115，响应回到了请求源。#1 至 #2 的接口观察间隔为 1.000 ms，#3 至 #4 为 1.293 ms。两个值覆盖不同事务，不能将前者解释成鉴权计算时间。#11 改用以 455870f5 开头的 Call-ID，因此 CSeq 的数值下降并不意味着旧请求乱序重放。
 
-    auto* holder = new std::shared_ptr<PortState>(state);
-    state->port.put_frame       = &VideoFrameSink::onPutFrame;
-    state->port.on_destroy      = &VideoFrameSink::onPortDestroy;
-    state->port.port_data.pdata = holder;
-    state->callback = std::move(callback);
-    state->srcSlot  = srcSlot;
-    state->active.store(true, std::memory_order_release);
+课堂平台的地址和测试短号取自讲义示例。实际使用时要在校内网络确认当前服务与分机授权，注册后分别检查短号应答与两端收发。上表所有网络地址均来自自建呼叫中心，这组数据不能证明校内平台当时在线或已接受本组账号。
 
-    if (pjmedia_port_init_grp_lock(&state->port, state->pool, nullptr) != PJ_SUCCESS)
-        return false;
-    if (pjsua_vid_conf_add_port(state->pool, &state->port, nullptr,
-                                &state->sinkSlot) != PJ_SUCCESS ||
-        pjsua_vid_conf_connect(srcSlot, state->sinkSlot, nullptr) != PJ_SUCCESS) {
-        pjmedia_port_destroy(&state->port);
-        return false;
-    }
-    std::lock_guard<std::mutex> lock(m_mutex);
-    m_current = state;
-    return true;
-}
+## 4.2　无代理直连与回拨
 
-inline QRgb yuvToRgb(int yVal, int uVal, int vVal) {
-    const int c = yVal - 16, d = uVal - 128, e = vVal - 128;
-    return qRgb(clampByte((298 * c + 409 * e + 128) >> 8),
-                clampByte((298 * c - 100 * d - 208 * e + 128) >> 8),
-                clampByte((298 * c + 516 * d + 128) >> 8));
-}
-```
+02 的第一条 INVITE 从 127.0.0.1 的 39972 端口直接发往 51478，文件中没有 REGISTER。主叫在 #1 提供音频端口 17246 和视频端口 17248。被叫在 #8 应答，分别用 19346、19348 接收。音频采用 Opus，时钟 48000，视频采用 VP8，时钟 90000。两端在 #13 完成 ACK 后交换媒体，并由 #263、#264 结束通话。
 
-采集侧方面，单机双开联调时两个进程无法共用一台物理摄像头，而 PJSIP 内置的 SMPTE 彩条静止不动且画面刺眼，测出的 H.264 帧间码率远低于真实视频通话。为此我们在 `client/src/core/StudioTestCam.cpp` 中实现了自定义采集设备 **`BUPT Studio Cam`**（`pjmedia_vid_dev_factory`）。该设备内置一段打包在 Qt 资源（`:/video/studio_loop.mjpg`，亦支持环境变量 `BUPT_STUDIO_VIDEO` 覆盖）中的 24 fps 流体光波测试视频，解码后按 BT.601 标准转为 `640×480` `PJMEDIA_FORMAT_I420` 帧送入视频会议桥和 OpenH264 编码器（若资源缺失则自动回退到内置程序化波形渲染）。用户在通话中或设置页均可随时在 `BUPT Studio Cam`、真实摄像头（macOS AVFoundation / Windows DirectShow）与 `Colorbar` 间切换。
+这次直连的 3001 与 3002 各发出 83 个音频包。两端发出的 VP8 包分别为 49 和 26 个。清单中，两端首次满足媒体检查时分别收到 10 和 14 帧解码图像。两种来源的图像变化量和分包方式不同，不能要求双方发出的包数相等。结束后，3002 依据历史条目向 39972 发出 MESSAGE，#269、#270 完成消息事务。#271 又发起纯语音回拨，#276 应答，#279 确认，#453、#454 挂断。由此可以验证对端真实端口在结束通话后仍然可用。
 
-## 2.5  双层内网穿透设计与 NAT 探测实现
+![深色主题下的无代理通话](../docs/screenshots/06_page_p2p_dark_mode.png)
+*图 4-1　Windows 的无代理通话界面，选择 VP8 并启用深色主题*
 
-结合第 1 章分析，我们在客户端和服务端之间同时部署了信令层与媒体层穿透机制，原理如图 2-4 所示。
+为了排除同一主机回环地址带来的便利，10 在独立网络命名空间中使用虚拟以太网直连。#2 从 192.168.77.1 的 59325 端口发往 192.168.77.2 的 54999 端口。#9、#14 完成应答和确认，#271、#272 拆线，#277 和 #279 是两个方向的 MESSAGE。这个样本能够验证不同网络栈和非回环绑定，不包含实体交换机、无线隔离或教室主机防火墙。
 
-![图 2-4  NAT 四种类型对比与信令层+媒体层内网穿透原理](../docs/diagrams/04_nat_traversal_ice.png)
+在 10 中，3001 和 3002 各发出 66 个语音包，视频包分别为 91 与 25 个。这里首选视频格式为 H.264。3002 的一次运行采样中，接收来源为 192.168.77.1:23758，与 #2 的视频端口相符，应用报告未启用 ICE。以此可排除实验地址虽为局域网形式，媒体却仍绑定在 127.0.0.1 的情况。
 
-*图 2-4  NAT 四种类型对比与信令层+媒体层内网穿透原理*
+## 4.3　代理两跳与路由集
 
-信令层启用 RFC 3581 `rport`、`allow_via_rewrite`、`PJSUA_CONTACT_REWRITE_ALWAYS_UPDATE` 与 15 秒周期 UDP `\r\n` Keep-Alive；媒体层依托 PJNATH 开启 ICE、STUN 与可选 TURN 中继，自动收集 `host`、`srflx`、`relay` 候选并在连通性检查后优选最优通道。针对开发机运行代理工具产生 `198.18.0.0/15` 虚拟网卡干扰的问题，`resolveLocalIpv4()` 显式排除了 `198.18.0.0/15`、`169.254.0.0/16` 与 `utun`/`docker` 接口，而开启 ICE 时则保留 `rtp_cfg.bound_addr = 0.0.0.0` 以满足 RFC 8445 收集非回环局域网 `host` 候选的要求。
+03 中，3001 和 3002 的 SIP 端口分别为 33245 和 45600。初始邀请的 Call-ID 为 42419a39-fb30-45f1-a3e0-fe407493977b，CSeq 为 29624 INVITE。图 4-2 从原始帧中选出建立和拆线部分。箭头纵向按顺序排列，间距不表示耗时。
 
-为了能在界面中直接诊断 NAT 映射地址，`SipEngine::runNatDetection()` 在触发 PJSIP 原生 RFC 3489 探测的同时，通过 `QUdpSocket` 手动组装 20 字节 RFC 5389 STUN Binding Request 并解析响应中的 `0x0020 XOR-MAPPED-ADDRESS` 属性。核心配置与解码代码摘录自 `client/src/core/SipEngine.cpp`：
+![按实际帧号绘制的代理时序](../docs/diagrams/04_proxy_signals.png)
+*图 4-2　03 的两个代理跳和各自的最终响应*
 
-```cpp
-// client/src/core/SipEngine.cpp — 信令层 rport/Contact 与媒体层 ICE/STUN/TURN 配置
-pjsip_cfg()->endpt.disable_rport = cfg.enableRport ? PJ_FALSE : PJ_TRUE;
-accCfg.allow_contact_rewrite  = cfg.allowContactRewrite ? PJ_TRUE : PJ_FALSE;
-accCfg.contact_rewrite_method = PJSUA_CONTACT_REWRITE_ALWAYS_UPDATE;
-accCfg.allow_via_rewrite      = cfg.enableRport ? PJ_TRUE : PJ_FALSE;
-accCfg.ka_interval            = cfg.keepAliveSec > 0 ? cfg.keepAliveSec : 0;
-accCfg.ka_data                = pj_str(const_cast<char*>("\r\n"));
+#13 只含主叫的 Via，分支以 z9hG4bKPjddf9e9e6 开头。#15 顶层新增分支 z9hG4bK-pxy-6c7e4f0628d3c56c，下一层仍为原分支，Record-Route 为 <sip:127.0.0.1:5060;lr>。#23 从被叫返回时保留两层 Via，#24 到达主叫时只剩原分支。#29 的 ACK 使用新的 Via 分支，并把前述地址放入 Route。#30 表明代理继续转给被叫。
 
-accCfg.ice_cfg_use            = PJSUA_ICE_CONFIG_USE_CUSTOM;
-accCfg.ice_cfg.enable_ice     = cfg.enableIce ? PJ_TRUE : PJ_FALSE;
-accCfg.sip_stun_use           = (hasStun && !cfg.p2pMode)
-                                ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
-accCfg.media_stun_use         = (hasStun && cfg.enableIce)
-                                ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
+代理本身先向主叫返回 #14 的 100，属于被叫侧的 #16 不必再转给主叫。#17、#18 的 180 表示振铃。#15 到 #23 为 24.726 ms，#13 到 #24 为 28.184 ms。后一区间已包含前一段，两者不能相加。它们包含处理、调度和自动接听，不能当成单向链路传播时延。拆线时 #2496 与 #2502、#2497 与 #2498 分别配对，CSeq 已为 29627 BYE。
 
-accCfg.turn_cfg_use           = PJSUA_TURN_CONFIG_USE_CUSTOM;
-accCfg.turn_cfg.enable_turn   = (cfg.enableTurn && !turnSrvUtf8.isEmpty())
-                                ? PJ_TRUE : PJ_FALSE;
-if (accCfg.turn_cfg.enable_turn) {
-    accCfg.turn_cfg.turn_server    = pj_str(turnSrvUtf8.data());
-    accCfg.turn_cfg.turn_conn_type = PJ_TURN_TP_UDP;
-    accCfg.turn_cfg.turn_auth_cred.type = PJ_STUN_AUTH_CRED_STATIC;
-    accCfg.turn_cfg.turn_auth_cred.data.static_cred.realm = pj_str(const_cast<char*>("*"));
-    accCfg.turn_cfg.turn_auth_cred.data.static_cred.username = pj_str(turnUserUtf8.data());
-    accCfg.turn_cfg.turn_auth_cred.data.static_cred.data_type = PJ_STUN_PASSWD_PLAIN;
-    accCfg.turn_cfg.turn_auth_cred.data.static_cred.data = pj_str(turnPassUtf8.data());
-}
-```
+## 4.4　消息、保持和恢复
 
-```cpp
-// client/src/core/SipEngine.cpp — RFC 5389 STUN Binding 与 XOR-MAPPED-ADDRESS 解析
-QByteArray req(20, '\0');
-auto* r = reinterpret_cast<uint8_t*>(req.data());
-r[0] = 0x00; r[1] = 0x01; // Binding Request
-r[4] = 0x21; r[5] = 0x12; r[6] = 0xA4; r[7] = 0x42; // Magic Cookie
-for (int i = 8; i < 20; ++i)
-    r[i] = static_cast<uint8_t>(QRandomGenerator::global()->bounded(256));
-// 校验 0x0101 Binding Success Response 及 Transaction ID 后：
-if ((attrType == 0x0020 || attrType == 0x0001) && attrLen >= 8 && family == 0x01) {
-    uint16_t mappedPort = (b[valPos + 2] << 8) | b[valPos + 3];
-    uint32_t ipRaw = (uint32_t(b[valPos + 4]) << 24) | (uint32_t(b[valPos + 5]) << 16) |
-                     (uint32_t(b[valPos + 6]) << 8)  |  uint32_t(b[valPos + 7]);
-    if (attrType == 0x0020) { mappedPort ^= 0x2112; ipRaw ^= 0x2112A442u; }
-    *outMappedAddr = QStringLiteral("%1:%2").arg(QHostAddress(ipRaw).toString()).arg(mappedPort);
-}
-```
+通话建立期间，3001 在 #301 发出 MESSAGE，代理转发为 #302，#303 和 #304 两跳依次成功。3002 则以 #306、#307、#308 和 #310 完成反向消息。这两组请求分别使用以 29c4bc01 和 86a3cd40 开头的 Call-ID。它们发生在通话期间，但并未复用邀请对话。因此，按通话 Call-ID 筛选会合理地隐藏这两组消息，需切换到全部会话再按 MESSAGE 检索。
 
-## 2.6  五页图形界面、扩展通话功能与本地 SIP 服务器设计
+![文字消息与联系人会话](../docs/screenshots/03_page_im_chat.png)
+*图 4-3　Windows 双端消息实验中的聊天记录*
 
-除基本语音和视频通话外，客户端还整合了通话保持/恢复（`pjsua_call_set_hold` / `pjsua_call_reinvite`）、RFC 3428 中文即时消息（`pjsua_im_send`）、RFC 2833 优先/SIP INFO 兜底 DTMF、基于 PJMEDIA 音频会议桥混音的 `16 kHz / 16-bit` 单声道 WAV 录音（`pjsua_recorder_create`）以及实时 RTCP 质量监控。其中 `MediaStatsCollector` 每 `500 ms` 调用 `pjsua_call_get_stream_stat()` 读取音视频流的累计收发字节、丢包计数、RTCP 到达间隔抖动与 RTT，结合相邻采样点的时间差 $\Delta t$ 按 $\Delta \text{bytes} \times 8 / (1000 \cdot \Delta t)$ 实时换算音频与视频瞬时码率，同时查询 ICE 传输状态与最终协商的远端媒体端口。账号参数、通讯录、通话记录（上限 200 条）和即时消息记录（上限 500 条）则由 `CallStorage` 按配置文件名隔离存储为 JSON 文件，方便同机双开 `3001` 与 `3002` 实例互不覆盖。
+保持与恢复的证据恰好不同。两次重邀请都保留最初对话的 Call-ID，From 标签以 d7acb661 开头，To 标签以 9928fb51 开头。表 4-2 按主叫所在跳列出三轮消息。最后一列只取主叫所发 SDP 的 o= 版本，防止将不同生成端的版本号混在一起。
 
-在图形界面上，我们将早期较拥挤的单屏三栏布局重构为左侧导航栏配合五个独立功能页面的浅色桌面布局（保留深色模式切换），使视频画面、QoS 折线图和原始 SIP 报文解析区域均拥有宽敞的可视空间。同时针对被叫振铃状态修复了呼入/呼出 180 提示文案区分问题，并保留 `--control-port` 环回 JSON 控制接口与 `--self-test` 命令行自检模式，便于自动化回归测试与跨机部署验收。
+**表 4-2　03 中同一对话的三轮媒体协商**
 
-为了脱离校园网也能完整复现注册鉴权、有状态代理与 `12345` 语音测试分机，我们使用纯 Python 3 `asyncio` 编写了本地服务器 `server/sip_server/bupt_sip_server.py`，零第三方依赖实现了 UDP/TCP 双栈 Registrar、Digest MD5 鉴权、`Via` `received`/`rport` 自动写入、注册后立即发送和周期 30 秒的 `OPTIONS` 保活、`Record-Route;lr` 代理转发以及内置 IVR `12345`（先发 1.6 秒 440Hz/880Hz G.711 PCMU 欢迎音，随后自动切入对称 RTP 语音回环）。其关键鉴权与 NAT 参数注入函数如下：
+| 操作 | INVITE / 200 / ACK | CSeq | 音视频方向（提议→应答） | 主叫版本 |
+|---|---|---:|---|---:|
+| 建立 | 13 / 24 / 29 | 29624 | sendrecv → sendrecv | 4007296570 |
+| 保持 | 1437 / 1448 / 1455 | 29625 | sendonly → recvonly | 4007296571 |
+| 恢复 | 1498 / 1509 / 1517 | 29626 | sendrecv → sendrecv | 4007296572 |
 
-```python
-# server/sip_server/bupt_sip_server.py — Via rport 注入与 Digest MD5 复算
-def inject_via_nat_params(via_value: str, src_ip: str, src_port: int) -> str:
-    via = parse_via(via_value)
-    via.set_param("received", src_ip)
-    if via.has_param("rport"):
-        existing = via.get_param("rport")
-        if existing is None or existing == "":
-            via.set_param("rport", str(src_port))
-    return via.to_string()
+保持阶段，3001 显示本地保持，3002 显示远端保持。恢复时，脚本等待双方重新接收音频和解码图像。随后只暂停主叫的视频发送，在观察窗口中被叫音频包数增加 75，视频包数增加 0。再次开启视频后，接收帧继续增加。这组结果把保持整个会话与暂停一种媒体区分开来。
 
-def compute_digest_response(username: str, realm: str, password: str,
-                            method: str, uri: str, nonce: str,
-                            qop=None, nc=None, cnonce=None) -> str:
-    ha1 = hashlib.md5(f"{username}:{realm}:{password}".encode("utf-8")).hexdigest()
-    ha2 = hashlib.md5(f"{method}:{uri}".encode("utf-8")).hexdigest()
-    material = f"{ha1}:{nonce}:{nc or ''}:{cnonce or ''}:{qop}:{ha2}" if qop \
-               else f"{ha1}:{nonce}:{ha2}"
-    return hashlib.md5(material.encode("utf-8")).hexdigest()
-```
+## 4.5　撤销、拒接和忙线
 
----
+07 同时运行 3001、3002 和 3003。主叫第一次在对端接听前撤销，第二次由对端主动拒绝。随后建立语音通话，在该通话仍活动时让第三个客户端呼入。表 4-3 显示三类结束原因在报文中的差异。
 
-# 第 3 章  开发环境、协作流程与跨平台编译
+**表 4-3　07 中未接通呼叫的实际处理**
 
-## 3.1  开发环境与工具版本
+| 场景 | 关键帧 | 状态与证据 |
+|---|---|---|
+| 振铃中撤销 | 19–24、25–32 | #26 和 #28 确认 CANCEL。原邀请收到 #29、#31 的 487，两跳 ACK 为 #30、#32 |
+| 用户主动拒接 | 33、35、39–42 | #39、#41 为 603 Decline，#40、#42 为相应 ACK |
+| 已忙时第三方来电 | 169–175 | 两跳分别返回 #172、#174 的 486 Busy Here。#173、#175 确认，已接通的会话继续收发 |
 
-本实验在 macOS Apple Silicon（ARM64）机器上完成主要代码开发、双端联调与抓包分析，并通过 GitHub Actions 在 Windows Server 2025（x64）环境中自动编译、打包与验证 Windows 版本。表 3-1 给出了各环境的主要工具与依赖版本。
+以第一组为例，INVITE 和 CANCEL 的 CSeq 数值同为 10186。如按数值匹配，就可能把 #26 当成邀请的 200。按方法区分后可以明确该次邀请以 487 结束。第三组验证了单路策略的另一面。程序不仅要向新来电报告忙，还要维持既有通话的对端、音频和消息归属。该实验也验证了从 3003 收到的消息没有进入正在浏览的 3002 会话。
 
-**表 3-1  本地开发、Windows 交付与服务端联调环境清单**
+## 4.6　TCP 信令与 UDP 媒体
 
-| 环境类别 | 组件 / 工具 | 实测版本与平台 | 用途说明 |
-| :--- | :--- | :--- | :--- |
-| macOS 本地环境 | 操作系统与架构 | macOS 27.0.1（Build 26A434），Apple Silicon `arm64` | 代码开发、双端音视频联调与自动化抓包 |
-| macOS 本地环境 | 编译器与构建工具 | Apple Clang + CMake `4.5.2` + Ninja | C++17 编译与 PJSIP 2.18 静态库构建 |
-| macOS 本地环境 | 界面与多媒体库 | Qt `6.12.1`、SDL2、OpenH264、libvpx、FFmpeg `9.0.2`、Opus | Homebrew 安装，提供音视频编解码与 Qt 界面 |
-| Windows x64 环境 | CI 运行器与 SDK | `windows-latest`（Windows Server 2025，SDK `10.0.26100.0`） | 云端洁净环境自动编译、打包与自检 |
-| Windows x64 环境 | 编译器与生成器 | Visual Studio 18（2026）MSVC `19.52.37032.0` + Ninja | 生成原生 PE32+ x86-64 可执行文件 |
-| Windows x64 环境 | 界面与第三方库 | Qt `6.8.3`（`win64_msvc2022_64`）+ `vcpkg`（`x64-windows`） | `vcpkg` 安装 `sdl2`、`openh264`、`libvpx`、`opus` |
-| 服务端与分析环境 | SIP / NAT / 抓包 | Python `3.12.16`、`coturn 4.19.2`、Wireshark / `tshark 4.6.9` | 本地呼叫中心、STUN/TURN 服务及协议解剖 |
+08 包含 326 个接口帧和重组后的 45 条 SIP 消息。#27、#30 为两跳 INVITE，#39、#41 为成功应答，#44、#45 为 ACK。随后 #194 与 #196 转发 MESSAGE，#198 与 #200 分别确认，#208 至 #215 完成拆线。代理会话选用 PCMU。TCP 按字节流传输，分析和服务端都要考虑一条 SIP 消息被拆开或多条落在同一次读取中，不能以一次 recv 作为消息边界。
 
-## 3.2  双人分工与 Git 协作规范
+同一场景还通过 TCP 拨打 12345。#218 发起邀请，#223 的 Contact 为 sip:12345@127.0.0.1:5060;transport=tcp，#227 为 ACK，#308、#310 完成 BYE 事务。媒体行仍声明 RTP/AVP，音频 PT 为 0。服务端必须在联系地址中保持 TCP 信息，否则后续请求可能选错传输。这个样本也说明 SIP 改走 TCP 不会自动把 RTP 改成可靠字节流。
 
-两位小组成员使用精简版 GitFlow 分支策略管理代码，开发新功能时在各自特性分支上提交，通过交叉审阅后再合入 `main` 主干并触发远端 Windows 构建，分支与构建流程如图 3-1 所示。
+# 第 5 章　从 SDP 到音视频输出
 
-![图 3-1  双人 GitFlow 分支协作与跨平台 CI/CD 构建流程](../docs/diagrams/06_dev_gitflow_cicd.png)
+## 5.1　定位媒体流并检查载荷
 
-*图 3-1  双人 GitFlow 分支协作与跨平台 CI/CD 构建流程*
-
-两位成员的具体分工见表 3-2：
-
-**表 3-2  小组成员模块分工与主要产出**
-
-| 小组成员 | 负责分支 | 负责目录与模块 | 主要产出 |
-| :--- | :--- | :--- | :--- |
-| 李宇星（学号：2026110864） | `feature/core-pjsip`<br>`feature/server-capture` | `client/src/core/*`、`client/config/config_site.h`、`client/CMakeLists.txt`、`server/*`、`scripts/run_e2e_capture.py` | 定义 `SipTypes.h`/`SipEngine.h` 公共契约；完成 PJSIP 核心引擎、视频会议桥、`BUPT Studio Cam`、ICE/STUN/TURN、本地 SIP 服务器及抓包分析脚本 |
-| 林艺翔（学号：2026110865） | `feature/ui-qt6`<br>`ci/windows-release` | `client/src/ui/*`、`client/resources/*`、`client/src/main.cpp`、`.github/workflows/build-windows.yml`、`client/scripts/build_windows.ps1` | 实现五页浅/深双主题 Qt 6 界面、QoS 折线图与信令查看器；维护 Windows 自动打包流程、macOS 独立应用分发及回归验收 |
-
-开发前我们首先确定并冻结了 `SipTypes.h` 和 `SipEngine.h` 中的信号槽接口，因此界面从早期的三栏布局重构为五页布局时，核心协议代码无需返工。仓库通过 `.gitignore` 排除编译缓存、第三方源码和大型压缩包，保留了清晰的演进提交记录（最新版本 `main @ a42af1d`）。
-
-## 3.3  `config_site.h` 站点配置与 CMake 跨平台构建
-
-PJSIP 在编译阶段读取 `pjlib/include/pj/config_site.h` 控制音视频模块和编解码开关。我们将统一配置保存在 `client/config/config_site.h`，构建时同步复制到 `pjproject/pjlib/include/pj/config_site.h`：
-
-```c
-/* client/config/config_site.h — PJSIP 2.18 跨平台站点配置 */
-#ifndef __PJ_CONFIG_SITE_H__
-#define __PJ_CONFIG_SITE_H__
-
-#define PJMEDIA_HAS_VIDEO                   1
-#define PJMEDIA_HAS_LIBYUV                  1
-#define PJMEDIA_VIDEO_DEV_HAS_SDL           1
-#define PJMEDIA_VIDEO_DEV_HAS_CBAR_SRC      1
-#define PJMEDIA_VIDEO_DEV_HAS_NULL          1
-
-#ifndef PJMEDIA_HAS_OPENH264_CODEC
-#   define PJMEDIA_HAS_OPENH264_CODEC       1
-#endif
-#ifndef PJMEDIA_HAS_VPX_CODEC
-#   define PJMEDIA_HAS_VPX_CODEC            1
-#   define PJMEDIA_HAS_VPX_CODEC_VP8        1
-#endif
-#ifndef PJMEDIA_HAS_FFMPEG
-#   if defined(__APPLE__)
-#       define PJMEDIA_HAS_FFMPEG           1
-#   else
-#       define PJMEDIA_HAS_FFMPEG           0
-#   endif
-#endif
-/* 屏蔽 FFmpeg 9.0.2 移除 AVCodec::pix_fmts 引发的旧编解码包装器冲突 */
-#ifndef PJMEDIA_HAS_FFMPEG_VID_CODEC
-#   define PJMEDIA_HAS_FFMPEG_VID_CODEC     0
-#endif
-
-#if defined(_WIN32)
-#   define PJMEDIA_VIDEO_DEV_HAS_DSHOW      1
-#elif defined(__APPLE__)
-#   define PJMEDIA_VIDEO_DEV_HAS_DARWIN     1
-#   define PJMEDIA_HAS_VID_TOOLBOX_CODEC    1
-#endif
-
-/* 调大单包上限，容纳多组 ICE 候选和音视频 SDP */
-#define PJSIP_MAX_PKT_LEN                   6000
-#endif
-```
-
-相比传统使用 Visual Studio 2019 打开 `.sln`、手工逐个工程配置 SDL2/FFmpeg/OpenH264 路径的做法，PJSIP 2.18 原生支持 CMake 并导出 `PjConfig.cmake`。客户端 `client/CMakeLists.txt` 只需 `find_package(Pj CONFIG)` 并链接 `Pj::pjsua-lib` 与 Qt6，所有底层依赖和平台系统库即可自动解析。此外，启用 ICE/TURN 后单条 `INVITE` 加完整 SDP 实测可达 `5,227` 字节，将 `PJSIP_MAX_PKT_LEN` 调高至 `6000` 避免了大报文被截断。
-
-## 3.4  Windows x64 自动编译与 macOS 独立分发验证
-
-Windows 端同时提供本地构建脚本 `client/scripts/build_windows.ps1` 与 GitHub Actions 自动流水线 `.github/workflows/build-windows.yml`。流水线在 `windows-latest` 上初始化 MSVC x64 与 Qt `6.8.3`，使用 `vcpkg` 安装 `sdl2`、`openh264`、`libvpx`、`opus`，以 Ninja 编译安装 PJSIP 2.18 静态库（TLS 采用 Windows 原生 `schannel`），随后编译 Release 版 `BUPT-SipPhone.exe`，经 `windeployqt` 汇集 Qt 插件、`vcpkg` DLL 及 MSVC 14.52 CRT 运行库，最后清空外部 `PATH` 执行 `--self-test --null-audio` 验证不依赖本机运行环境：
-
-```yaml
-# .github/workflows/build-windows.yml — PJSIP 静态构建与隔离 PATH 自检
-cmake -S $pjSrc -B $pjBuild -G Ninja `
-  -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$pjInstall" `
-  -DCMAKE_PREFIX_PATH="$vcpkgPrefix" `
-  -DCMAKE_IGNORE_PREFIX_PATH="C:/Strawberry/c;C:/msys64/mingw64;C:/msys64/usr" `
-  -DBUILD_SHARED_LIBS=OFF -DPJ_WITH_CXX=ON -DPJLIB_WITH_SSL=schannel `
-  -DPJMEDIA_WITH_VIDEO=ON -DPJMEDIA_WITH_FFMPEG=OFF `
-  -DPJMEDIA_WITH_VIDEODEV_DSHOW=ON -DPJMEDIA_WITH_VIDEODEV_SDL=ON `
-  -DPJMEDIA_WITH_OPEN_H264_CODEC=ON -DPJMEDIA_WITH_VPX_CODEC=ON -DPJMEDIA_WITH_OPUS_CODEC=ON
-
-$env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
-Start-Process -FilePath "$pkgDir\BUPT-SipPhone.exe" `
-  -ArgumentList "--self-test", "--null-audio" -NoNewWindow -Wait -PassThru
-```
-
-包含 24 fps 流体光波 `BUPT Studio Cam` 与五页界面的最新提交（`a42af1d`）已在云端通过构建，产物归档于 `release-windows/BUPT-SipPhone-win64/`，校验记录保存于 `release-windows/BUILD_VERIFICATION.txt`，关键验证结果汇总见表 3-3。
-
-**表 3-3  Windows x64 便携版与 macOS 独立应用包交付验证清单**
-
-| 交付平台与维度 | 实测验证数据 |
-| :--- | :--- |
-| Windows CI 构建记录 | GitHub Actions Run `#51811342241`（Job `160176839340`，提交 `a42af1d`），状态 `success`，热缓存耗时 `4m 51s`（首次冷缓存基线 Run `#51743236603` 耗时 `16m 55s`）；PJSIP 6 项多媒体后端全部 `BOOL=ON` |
-| Windows 可执行文件与便携包 | `BUPT-SipPhone.exe`：`PE32+ x86-64`，`8,211,456 B`（`7.83 MiB`，内嵌 MJPEG 资源），SHA-256 `fdb773c3...fe5b`；`BUPT-SipPhone-win64.zip` 为 `36,010,804 B`（`34.34 MiB`，Python `zipfile` 打包确认中文 README 启用 UTF-8 `0x800` 标志），解压 `77 MB` 共 `32` 个文件（含 Qt6、`SDL2`、`openh264-8`、`opus` 及 MSVC 14.52 CRT） |
-| macOS 源码脚本与独立 `.app` | 提供一键源码编译脚本 `scripts/setup_macos.sh`（自动识别 Apple Silicon/Intel）；打包独立应用 `release-macos/BUPT-SipPhone.app`（`116 MB`），经 `macdeployqt` 与递归 `install_name_tool` 重定位后，全部 `73` 个 Mach-O 文件 `otool -L` 检测无任何 `/opt/homebrew` 依赖，`codesign --verify --deep --strict` 通过；`ditto` 打包为 `BUPT-SipPhone-macos-arm64.zip`（`48.91 MiB`） |
-
-在剥离外部运行库的隔离 `PATH="C:\Windows\System32;C:\Windows"` 下，Windows 端实测 `--self-test --null-audio` 退出码为 `0`（stderr 为空）：
+03 的 #13 中有两个媒体行。音频列出多个候选编码与 telephone-event。视频行提供 H.264 和 VP8。#24 对应的音频应答只保留 PT 96、120，视频保留 PT 97。下面摘录主叫收到的 SDP 媒体字段，省略其他属性。端口表示该端希望接收相应媒体的位置。
 
 ```text
-=== BUPT-SipPhone Self-Test ===
-Engine initialized: PASS
-Local SIP URI: sip:selftest@127.0.0.1:49403  |  Bound UDP Port: 49403
-Video Devices (7):
-  [0] SDL renderer  [1] Colorbar generator  [2] Colorbar-active
-  [3] Null capture  [4] Null renderer  [5] QtSink Renderer  [6] BUPT Studio Cam
-Codecs (13):
-  AUDIO: speex(16k/8k/32k), iLBC, GSM, PCMU, PCMA, G722, opus/48000/2, L16
-  VIDEO: H264/97 (prio=250), VP8/102 (prio=240)
-Self-Test completed cleanly. (exit code: 0)
+m=audio 17356 RTP/AVP 96 120
+a=rtpmap:96 speex/16000
+a=rtpmap:120 telephone-event/16000
+m=video 17358 RTP/AVP 97
+a=rtpmap:97 H264/90000
 ```
 
-macOS 独立 `.app` 在隔离 `PATH=/usr/bin:/bin` 下执行 `--self-test --null-audio` 同样以退出码 `0` 通过，成功识别 `12` 个视频设备（含 `Metal`、`AVF` 摄像头、`QtSink Renderer` 与 `BUPT Studio Cam`）以及 `14` 个编解码器（含 `H264/97`、`H264/98`、`VP8/102`）。
+同一份提议中，音频的 PT 97 曾表示 speex/8000，视频的 PT 97 则表示 H264/90000。再对照 02 中的音频 PT 96，其含义是 opus/48000/2。分析程序因此按对话、媒体行和方向解析格式，不能以一个全局表解释动态 PT，也不能按包长猜测编解码器。
 
-## 3.5  跨平台编译中遇到的问题与处理
+**表 5-1　03 中四条 RTP 流的发送方向与全程计数**
 
-构建双平台版本期间，本小组排查并解决了以下四类典型兼容问题：
+| 发送端与媒体 | UDP 端口 | SSRC（十六进制） | 首帧 | 包数 | 末次抖动估计 |
+|---|---|---|---:|---:|---:|
+| 3001 音频 | 16118 → 17356 | 55A69299 | 32 | 728 | 0.5703 ms |
+| 3002 音频 | 17356 → 16118 | 108E1D11 | 31 | 689 | 0.6708 ms |
+| 3001 视频 | 16120 → 17358 | 5D5D3132 | 45 | 737 | 0.9210 ms |
+| 3002 视频 | 17358 → 16120 | 34E5877B | 39 | 242 | 4.2352 ms |
 
-1. **macOS 上 FFmpeg 9.0.2 结构体变更冲突**：Homebrew 最新 FFmpeg `9.0.2`（`libavcodec 63.x`）移除了 `AVCodec::pix_fmts` 和 `supported_framerates`，导致 PJSIP 2.18 的 `ffmpeg_vid_codecs.c` 编译报错。查明该文件仅用于封装早期 H.263p 后，我们在 `config_site.h` 中保留 `PJMEDIA_HAS_FFMPEG=1` 供 `libswscale` 缩放使用，同时置 `PJMEDIA_HAS_FFMPEG_VID_CODEC=0`，H.264 与 VP8 改由 OpenH264、VideoToolbox 和 libvpx 提供，在不修改上游源码的前提下通过编译。
-2. **CMake 模块大小写遮蔽问题**：macOS APFS 与 Windows NTFS 均默认不区分大小写，Qt6 自带的 `FindFFmpeg.cmake` 会遮蔽 PJSIP 导出包所需的 `FindFFMPEG.cmake`。在 `client/CMakeLists.txt` 中将 `find_package(Pj CONFIG)` 置于 `find_package(Qt6)` 之前，消除了符号解析错误。
-3. **Windows CI 运行器第三方工具链干扰**：GitHub Actions `windows-latest` 镜像预装了 Strawberry Perl 与 MSYS2/MinGW，CMake 自动探测时容易让 MSVC 误链 MinGW 头文件或静态库。通过 `-DCMAKE_IGNORE_PREFIX_PATH` 显式屏蔽相关路径后，链接过程完全收敛于 `vcpkg` 与 Windows SDK。
-4. **可执行子系统与动态库重定位**：将 `BUPT_WIN32_GUI` 默认设为 `OFF` 以便 CI 捕获 `--self-test` 标准输出；在打包 macOS 独立 `.app` 时，针对 `sdl2-compat` 运行期经 `dlopen` 加载 `libSDL3.0.dylib` 的特性，通过递归 `install_name_tool` 补全 `@loader_path` 搜索路径，保证跨机双击运行不依赖 Homebrew 环境。
+四路合计 2396 个裸 RTP 包。主叫音频包括 698 个语音包和 30 个电话事件包。其首序号为 26407，末序号为 27134，首尾跨度含端点为 728。按扩展序号去重后也是 728，区间内部无缺口。这个计算无法发现开始抓包前或停止抓包后可能丢失的首尾部分。
 
----
+#32 与 #34 是主叫相邻的语音 RTP 包，时间戳分别为 2527440470 和 2527440790，差值 320。除以 16000 Hz 得到 20 ms 的媒体时间。视频方向的 #39、#40、#43 和 #44 共用时间戳 991530520，序号从 14614 连续增加到 14617，仅最后一包的 M 位为 1。在这一组 H.264 分包里，四个包对应同一个采样时刻。若直接用视频包数除以秒数作为帧率，结果会偏高。
 
-# 第 4 章  系统测试与 Wireshark 抓包分析
+## 5.2　按键事件与 RTCP 报告
 
-## 4.1  测试拓扑与多模式服务器接入
+客户端拨号盘沿用常见的 RFC 2833 名称。本次实际传输基于 SDP 已协商的 telephone-event，协议解释采用其后继 RFC 4733[6]。在 Wireshark 中筛选 rtp.ssrc == 0x55a69299 和 rtp.p_type == 120，可定位表 5-2 的事件。
 
-客户端支持在三种通信模式间随时切换，以便覆盖不同实验环境：一是本地呼叫中心与 STUN/TURN 穿透环境，通过 `server/start_testbed.sh` 在本机启动 `bupt_sip_server.py`（`127.0.0.1:5060` UDP+TCP，内置分机 `3001`/`3002`/`3003` 与测试号 `12345`）和 `coturn 4.19.2`（`127.0.0.1:3478`，域 `bupt-voip.local`，凭证 `bupt:bupt2026`，中继端口 `49152–49300`，开启 `allow-loopback-peers`），两台真实客户端分别以 `3001`（`5062`）和 `3002`（`5064`）上线联调；二是无代理 P2P 直连模式，跳过注册直接拨打 `sip:<IP>:<Port>`；三是北邮校内实验平台预设（`10.105.240.15:5060` 及校内测试分机 `12345`），连接校园网后填入个人分机密码即可接入。
+**表 5-2　03 中的三个电话事件**
 
-## 4.2  客户端实机运行效果
+| 按键 | 事件号 | 首末帧 | RTP 序号范围 | 固定时间戳 | 包数 / E=1 |
+|---|---:|---|---|---:|---:|
+| 5 | 5 | 313–343 | 26481–26490 | 2527464150 | 10 / 3 |
+| 8 | 8 | 350–379 | 26491–26500 | 2527467990 | 10 / 3 |
+| # | 11 | 386–416 | 26501–26510 | 2527471830 | 10 / 3 |
 
-软件主界面按左侧深蓝导航栏划分五个页面，默认使用浅色主题并支持切换深色模式。图 4-1 至图 4-6 展示了两台客户端以 `1080×680`（2× Retina `2160×1360`）真实运行时的完整界面效果。
+每个事件的初始 duration 为 320，结束时为 2560。按 16000 Hz 的事件时钟计算，最后的累计持续时间为 160 ms。事件进行中时间戳不变，duration 逐渐增加。包含结束标记的多次发送提高结束信息到达的机会。接收端按事件合并后回调结果为 58#，与三组载荷相符。
 
-![图 4-1  音视频通话主界面（浅色主题，代理 H.264 通话与通话录音）](../docs/screenshots/01_page_call_video.png)
-
-*图 4-1  音视频通话主界面（浅色主题，代理 H.264 通话与通话录音）*
-
-如图 4-1 所示，通话建立后主舞台显示远端解码出的 24 fps 流体光波 `BUPT Studio Cam` 视频，右下角嵌套本端画中画预览，左上角 HUD 实时显示 `H264 640x480 · 30fps · RTT 1.2ms`，右上角在录音期间显示 `REC 00:04`，底部浮动栏提供静音、视频开关、视频源切换、保持、录音、DTMF、音量和挂断控制。
-
-![图 4-2  联系人通讯录与 3×4 拨号盘页面](../docs/screenshots/02_page_dialpad_contacts.png)
-
-*图 4-2  联系人通讯录与 3×4 拨号盘页面*
-
-图 4-2 为联系人与拨号页，左侧支持通讯录与通话记录切换、搜索和增删操作（附快捷语音/视频按钮），右侧为 3×4 拨号盘和常用快捷目标芯片，空闲时输入 SIP URI，通话期间点击按键自动发送 RFC 2833 DTMF 事件。
-
-![图 4-3  基于 RFC 3428 的双栏即时消息页面](../docs/screenshots/03_page_im_chat.png)
-
-*图 4-3  基于 RFC 3428 的双栏即时消息页面*
-
-图 4-3 展示了通话期间双向收发 UTF-8 中文 SIP `MESSAGE` 的即时消息界面，左侧按联系人组织会话列表，右侧显示聊天气泡与送达时间戳。
-
-![图 4-4  网络质量监控与 SIP/SDP 信令实时抓包页面](../docs/screenshots/04_page_diagnostics_qos_sip.png)
-
-*图 4-4  网络质量监控与 SIP/SDP 信令实时抓包页面*
-
-图 4-4 为网络诊断与信令抓包页，上半区实时展示 `RTT 0.2 ms`、`Jitter 0.7 ms`、`丢包率 0.00%`、收发包计数（`TX 324 / RX 286`）以及两幅折线图（右图清晰记录了通话保持期间码率降至 0 后又恢复的过程）；下半区由 `mod_bupt_sniffer` 驱动，左侧按方向列示已拦截报文，右侧展开所选报文的原始 SIP 头域与 SDP 体。
-
-![图 4-5  账号配置、内网穿透参数与 STUN NAT 实时探测页面](../docs/screenshots/05_page_settings_nat.png)
-
-*图 4-5  账号配置、内网穿透参数与 STUN NAT 实时探测页面*
-
-图 4-5 为账号与内网穿透设置页，左卡片配置服务器预设、账号密码及视频源（当前选中 `BUPT Studio Cam`），右卡片配置 ICE、STUN、TURN 以及 `rport`/`Contact` 重写参数；点击“一键探测 NAT 类型”后，下方结果显示 `Open / Loopback (RFC 5389 STUN Binding 成功)`，映射地址为 `127.0.0.1:53427`。
-
-![图 4-6  深色主题下的无代理 P2P 直连双向视频通话](../docs/screenshots/06_page_p2p_dark_mode.png)
-
-*图 4-6  深色主题下的无代理 P2P 直连双向视频通话*
-
-图 4-6 展示了切换为深色主题并在无代理 P2P 模式下直接呼叫 `sip:3002@127.0.0.1:15064` 的运行状态，顶部指示 `P2P 直连 · 3001:5062`，HUD 显示 `H264 640x480 · 30fps · RTT 3.1ms · P2P`。
-
-## 4.3  音视频通话完整信令时序
-
-图 4-7 总结了系统在注册鉴权、经代理发起音视频呼叫、对话内保持恢复与消息控制以及拆线释放四个阶段中的完整消息收发顺序，左下方同时标出了拨打内置 IVR `12345` 的信令交互。
-
-![图 4-7  完整 SIP/SDP/RTP/RTCP 通信时序图](../docs/diagrams/05_sip_protocol_sequence.png)
-
-*图 4-7  完整 SIP/SDP/RTP/RTCP 通信时序图*
-
-## 4.4  Wireshark 抓包逐场景协议分析
-
-通过 `scripts/run_e2e_capture.py` 驱动双端联调，我们在 `captures/` 目录下录制了 4 份标准 `.pcapng` 文件（总计 3,417 个真实数据包），再由 `tshark 4.6.9` 解析验证并将统计结果写入 `captures/analysis_summary.json`。以下逐场景展开字段级分析。
-
-### 4.4.1  场景一：SIP 注册与 Digest MD5 鉴权（`01_register_digest_md5.pcapng`）
-
-本场景历时 `5.58 s`，捕获 20 个纯 SIP 报文（`REGISTER: 8`、`401: 4`、`200: 6`、`OPTIONS: 2`），记录了分机 `3001`（`5062`）和 `3002`（`5064`）上线鉴权、`OPTIONS` 保活以及退出注销（`Expires: 0`）。图 4-8 展示了 Wireshark 解析视图（聚焦帧 `#2` `401 Unauthorized`）。
-
-![图 4-8  场景一 Wireshark 抓包视图（01_register_digest_md5.pcapng，聚焦帧 #2）](../docs/screenshots/wireshark_01_register.png)
-
-*图 4-8  场景一 Wireshark 抓包视图（01_register_digest_md5.pcapng，聚焦帧 #2）*
-
-表 4-1 拆解了分机 `3001` 上线过程前 6 帧（`#1`–`#6`）的关键字段：
-
-**表 4-1  场景一（分机 3001 注册与保活）前 6 帧关键 SIP 头域拆解**
-
-| 帧号与时间 | 源 -> 目的端口 | 报文与长度 | 关键头域真实值与协议说明 |
-| :--- | :--- | :--- | :--- |
-| `#1` (`0.000 s`) | `5062 -> 5060` | `REGISTER` (`556 B`) | `Request-URI: sip:127.0.0.1:5060`；`Via: ...5062;rport;branch=z9hG4bKPjEDB152C9...`；`Call-ID: 73AB3965-275B-4998-ADFB-907707261FE1`；`CSeq: 24764 REGISTER`；`Contact: <sip:3001@127.0.0.1:5062;ob>`；`Expires: 300`；无 `Authorization` |
-| `#2` (`0.002 s`) | `5060 -> 5062` | `401 Unauthorized` (`507 B`) | 耗时 `1.94 ms`；服务端向 `Via` 注入 `rport=5062` 与 `received=127.0.0.1`；下发 `WWW-Authenticate: Digest realm="bupt-voip", nonce="f27c6409a28e7600792ffb725b04f413", algorithm=MD5` |
-| `#3` (`0.012 s`) | `5062 -> 5060` | `REGISTER` (`742 B`) | 沿用同一 `Call-ID`，`CSeq` 增为 `24765 REGISTER`，新事务 `branch`；新增 `Authorization: Digest username="3001", realm="bupt-voip", nonce="f27c6409a28e7600792ffb725b04f413", uri="sip:127.0.0.1:5060", response="8ca27951db157acb9568f08b8c3967af", algorithm=MD5` |
-| `#4` (`0.015 s`) | `5060 -> 5062` | `200 OK` (`498 B`) | 耗时 `3.17 ms`；摘要校验通过，返回 `Contact: <sip:3001@127.0.0.1:5062;ob>;expires=300` 与 `Server: BUPT-SIP-Server/1.0` |
-| `#5` (`0.016 s`) | `5060 -> 5062` | `OPTIONS` (`450 B`) | 注册成功后 `0.51 ms` 内服务器主动向注册端口下发 `OPTIONS`（`CSeq: 1 OPTIONS`）探测双向连通性 |
-| `#6` (`0.016 s`) | `5062 -> 5060` | `200 OK` (`823 B`) | 客户端在 `0.36 ms` 内应答 `200 OK`，在 `Allow`/`Supported` 中通告支持全部扩展方法 |
-
-将帧 `#2` 质询中的 `nonce` 与分机口令 `bupt3001` 代入公式手工验算：先算得 `HA1 = MD5("3001:bupt-voip:bupt3001") = b7fb224ec1dfef67ef81dcb36f4e0fb6`，`HA2 = MD5("REGISTER:sip:127.0.0.1:5060") = b4610a56bf9ee3c961153365f43a70bb`，再算得 `MD5(HA1:f27c6409a28e7600792ffb725b04f413:HA2) = 8ca27951db157acb9568f08b8c3967af`，与帧 `#3` 抓包载荷完全一致。
-
-### 4.4.2  场景二：无代理 P2P 双向音视频通话（`02_p2p_av_call.pcapng`）
-
-本场景历时 `9.29 s`，共捕获 1,225 个数据包（`SIP/SDP: 2`、`SIP: 5`、`RTP 音频: 102`、`H.264 视频: 1,092`、`RTCP: 24`）。图 4-9 展示了无代理 P2P 场景的抓包视图（聚焦帧 `#1` `INVITE + SDP`）。
-
-![图 4-9  场景二 Wireshark 抓包视图（02_p2p_av_call.pcapng，聚焦帧 #1）](../docs/screenshots/wireshark_02_p2p_av.png)
-
-*图 4-9  场景二 Wireshark 抓包视图（02_p2p_av_call.pcapng，聚焦帧 #1）*
-
-主叫 `3001`（`5062`）直接向 `3002`（`5064`）发出 `INVITE`（帧 `#1`，`1,983 B`，无 `Record-Route`）；被叫于 `26.11 ms` 回 `100 Trying`（`#2`）、`27.93 ms` 回 `180 Ringing`（`#3`），于 `393.32 ms` 应答 `200 OK`（`#6`，`1,411 B`），主叫发 `ACK`（`#13`）建立媒体流。真实捕获的 SDP Offer（`#1`）与 Answer（`#6`）核心内容对照如下：
+表 5-1 的抖动在抓包点独立估计。把相邻到达间隔换算为媒体时钟单位，减去相邻的 RTP 时间戳增量，记差值为 D。按 RFC 3550 的平滑形式，每取得一个有效样本就更新 J，再除以时钟频率换算为秒[5]。电话事件的恒定时间戳不当作连续语音样本，事件前后也不跨段作差。
 
 ```text
---- [帧 #1 SDP Offer (Content-Length: 1329)] ---
-v=0  |  o=- 4007271325 4007271325 IN IP4 127.0.0.1  |  s=pjmedia  |  b=AS:1192
-m=audio 4000 RTP/AVP 96 97 98 99 3 0 8 9 100 120 121 122 123
-c=IN IP4 127.0.0.1  |  a=rtcp:4001 IN IP4 127.0.0.1  |  a=sendrecv
-a=rtpmap:96 speex/16000  |  a=rtpmap:0 PCMU/8000  |  a=rtpmap:100 opus/48000/2
-a=rtpmap:120 telephone-event/16000  |  a=fmtp:120 0-16
-m=video 4002 RTP/AVP 97 98 102
-c=IN IP4 127.0.0.1  |  b=TIAS:1024000  |  a=rtcp:4003 IN IP4 127.0.0.1  |  a=sendrecv
-a=rtpmap:97 H264/90000  |  a=fmtp:97 profile-level-id=42e01e; packetization-mode=1
-a=rtpmap:102 VP8/90000  |  a=rtcp-fb:* nack pli
-
---- [帧 #6 SDP Answer (Content-Length: 759)] ---
-v=0  |  o=- 4007271325 4007271326 IN IP4 127.0.0.1  |  s=pjmedia  |  b=AS:1192
-m=audio 4006 RTP/AVP 96 120  |  a=rtcp:4007  |  a=rtpmap:96 speex/16000
-m=video 4008 RTP/AVP 97      |  a=rtcp:4009  |  a=rtpmap:97 H264/90000
-a=fmtp:97 profile-level-id=42e01e; packetization-mode=1  |  a=rtcp-fb:* nack pli
+D = (arrival_i - arrival_previous) * clock_rate - delta_timestamp
+J = J + (abs(D) - J) / 16
+jitter_ms = J * 1000 / clock_rate
 ```
 
-协商确定音频走 `4000 <-> 4006`（`speex/16000`），视频走 `4002 <-> 4008`（`H264/90000`）。由于 `BUPT Studio Cam` 持续输出 24 fps 流体光波画面，编码器产生了大量含 FU-A 分片的 H.264 分组，双向视频实测均速 `1,068.94 kbps`（共 1,092 帧，平均包长 `1,015.2 B`，平均抖动 `1.784 ms`），音频均速 `8.21 kbps`，挂断 `BYE -> 200 OK`（`#1220/#1223`）耗时仅 `0.61 ms`。
+#2500 是复合 RTCP 数据报，其中接收报告块指向 0x55A69299。扩展最高序号为 27134，与该音频流最后观测一致。累计丢失为 0，抖动 10 个时钟单位相当于 0.625 ms。#2501 中对 0x5D5D3132 的报告给出 481 个视频时钟单位，即约 5.344 ms。它们来自接收端报告，与表 5-1 的观察位置、更新时机和重协商边界不同。应保存两组结果的来源，不能挑选较小者当作整通电话的时延。
 
-### 4.4.3  场景三：代理呼叫、通话保持、IM、DTMF 与 IVR `12345`（`03_proxy_av_hold_im_dtmf.pcapng`）
+## 5.3　静音与录音的独立测量
 
-本场景经本地有状态代理服务器（`127.0.0.1:5060`）测试全部通话控制与扩展功能，历时 `21.78 s`，共捕获 1,936 个数据包（`SIP: 53`、`SIP/SDP: 14`、`RTP 音频: 377`、`H.264 视频: 1,394`、`RTP EVENT DTMF: 40`、`RTCP: 58`）。图 4-10 聚焦于保持通话发出的对话内 `re-INVITE`（帧 `#663`）。
+03 中，3002 先录制两端混音。接着 3001 开启静音，等待 0.6 秒，再在相同接收端录制一次。另在 07 的通话中让 3001 于录音时退出。三个文件均为 16 kHz、单声道、有符号 16 位 PCM。末例同时检查在退出路径上关闭录音、写出可读 WAV 和保留通话历史。
 
-![图 4-10  场景三 Wireshark 抓包视图（03_proxy_av_hold_im_dtmf.pcapng，聚焦帧 #663）](../docs/screenshots/wireshark_03_proxy_hold_im.png)
+**表 5-3　录音中两个测试频率的幅度**
 
-*图 4-10  场景三 Wireshark 抓包视图（03_proxy_av_hold_im_dtmf.pcapng，聚焦帧 #663）*
+| 记录 | 采样点数 | 时长 | 440 Hz | 660 Hz |
+|---|---:|---:|---:|---:|
+| 03，双方通话 | 37120 | 2.32 s | 2683.47 | 5407.11 |
+| 03，3001 静音 | 37120 | 2.32 s | 0.00 | 5400.00 |
+| 07，录音中退出 | 25280 | 1.58 s | 5399.51 | 5405.36 |
 
-结合报文头域与媒体流数据，可以对本场景五项扩展功能逐一核验：
+![同一设备两个阶段的音频频谱](../docs/diagrams/06_audio_spectrum.png)
+*图 5-1　两段实际录音中央 0.6 秒的分块幅度谱*
 
-1. **有状态代理与路由保持**：代理转发的帧 `#15` 在 `Via` 栈顶压入自身事务标识（`branch=z9hG4bK-pxy-73c25dd6...`），插入 `Record-Route: <sip:127.0.0.1:5060;lr>`，并将 `Request-URI` 重写为被叫 `3002` 注册的接触地址 `sip:3002@127.0.0.1:5064;ob`，保证后续对话内请求继续经代理路由。
-2. **对话内通话保持与恢复（`re-INVITE`）**：帧 `#663/#665` 沿用既有 `Call-ID: EE2F8524...` 与双方 `tag`，携带 `Route: <sip:127.0.0.1:5060;lr>`，`CSeq` 由 `8708` 增至 `8709`，SDP `o=` 版本号由 `4007271342` 递增为 `4007271343`，媒体方向属性修改为 `a=sendonly` 以暂停音视频回传；随后帧 `#724/#726`（`CSeq: 8710`，版本 `4007271344`）将方向恢复为 `a=sendrecv`，视频码率随即恢复。
-3. **带内 RFC 2833 DTMF 按键事件**：帧 `#1023`–`#1175` 捕获了依次发送 `1`、`2`、`3`、`#` 的 40 个 `RTP EVENT` 报文，每键对应 10 帧，持续时间由 `320` 采样步进至 `2560`，末尾连续重发 3 帧 `end_of_event=True` 防丢包（其中 `#` 键对应 Event `11`）。
-4. **RFC 3428 中文即时消息**：帧 `#1475/#1476` 与 `#1594/#1595` 为双端互发的 UTF-8 中文 `MESSAGE`（`Content-Type: text/plain`，`Content-Length: 65`），无需新建 RTP 媒体流，经代理中转并收到 `200 OK` 确认的平均耗时为 `2.91 ms`。
-5. **本地 WAV 混音录音与 IVR `12345` 测试**：通话期间录制的 `captures/call_recording_3001_3002.wav` 经 `ffprobe` 检验为有效的 `16 kHz / 16-bit` 单声道 PCM WAV 文件（时长 `13.54 s`，体积 `433,324 B`）。主叫挂断后继续拨打 `sip:12345@127.0.0.1:5060`（帧 `#1750`–`#1928`），与内置 IVR 协商 `PCMU/8000`（服务端 RTP 端口 `64156`）并依次接收到欢迎提示音与对称回环语音流。
+分析取录音中央的 0.6 秒，分成六个 100 ms 的区间。对每个区间分别计算目标频率的正弦与余弦投影，将向量长度乘以 2 并除以采样点数，最后对六段求均值。图 5-1 另用实数快速傅里叶变换复算，频率间隔为 10 Hz。先分段再取幅度可以减少相位变化带来的抵消。表中采用数字采样幅度单位，没有换算成声压级。
 
-### 4.4.4  场景四：STUN / ICE / TURN 内网穿透（`04_nat_stun_ice_turn.pcapng`）
+静音前后，接收端本地 660 Hz 分量接近不变，发送端 440 Hz 分量在静音后降至检测值 0。静音并未同时关闭对方声音。持续音易于区分来源，但这项实验不能据以给出主观语音质量分数，也不保证传输时完全停止发送 RTP。
 
-本场景启用 ICE、STUN（`127.0.0.1:3478`）、`coturn` TURN（`bupt:bupt2026`）及 SIP `rport`/`Contact` 重写，历时 `13.90 s`，共捕获 236 个数据包，其中包含 172 个 STUN/TURN 报文（`STUN: 130`、`CLASSIC-STUN: 42`）、`SIP: 34`、`SIP/SDP: 8`、`RTCP: 18` 和 `RTP: 4`。图 4-11 聚焦帧 `#2` 的 RFC 5389 STUN 绑定响应。
+## 5.4　回声分机怎样处理视频邀请
 
-![图 4-11  场景四 Wireshark 抓包视图（04_nat_stun_ice_turn.pcapng，聚焦帧 #2）](../docs/screenshots/wireshark_04_nat_stun_ice.png)
+06 中主叫在 #7 同时发出音频和视频提议。音频首选 G.711 A 律，视频可选 H.264 或 VP8。#10 中服务端把音频放在 59558 端口，接受 PT 8，并将原来位于第二行的视频端口置 0。#14 的 ACK 结束建立过程。抓包中能看到 261 个客户端音频包和 239 个服务端音频包，未识别出视频 RTP。
 
-*图 4-11  场景四 Wireshark 抓包视图（04_nat_stun_ice_turn.pcapng，聚焦帧 #2）*
+保持时 #93 的音频提议为 sendonly，#94 以 recvonly 回应。恢复时 #123、#124 回到 sendrecv。应答侧的 SDP 版本依次为 1、2、3。每次协商都保留音频和被拒绝视频的对应位置。若提议中没有支持的音频，服务端测试要求返回 488，避免应答一个从未提供过的音频格式。
 
-逐项核对信令层与媒体层穿透协议细节如下：在信令层，分机 `3001` 与 `3002` 注册响应帧 `#7`/`#9`（`rport=5062;received=127.0.0.1`）和 `#32`/`#34`（`rport=5064;received=127.0.0.1`）均完整记录了服务端按 RFC 3581 注入的对称路由参数。在媒体层，帧 `#2`（`68 B`，耗时 `12.47 ms`）为 `coturn` 返回的 `Binding Success Response`，`Magic Cookie = 0x2112a442`，`XOR-MAPPED-ADDRESS` 中异或端口 `0xc971` 按 `0xc971 ^ 0x2112 = 0xe863 = 59491` 还原，异或 IP `0x5e12a443` 按 `0x5e12a443 ^ 0x2112a442 = 0x7f000001` 还原为 `127.0.0.1`，尾部 `FINGERPRINT` 校验 `CRC-32: 0x408f1bae [correct]`；设置页点击 NAT 探测触发的帧 `#46` 异或端口 `0xf1a1 ^ 0x2112 = 53427`，与图 4-5 显示的 `127.0.0.1:53427` 吻合。
+提示音结束后的输入与返回包中可识别 159 对相同载荷。第一对是 #203 与 #210，前者由 19232 发往 59558，后者方向相反。两者序号分别为 25675 和 16062，载荷各 160 字节。这与 G.711 采样率 8000 Hz、每样本一字节、每包 20 ms 一致。对比的是媒体内容，两个独立方向各自拥有序号和 SSRC。周期音存在重复内容，因此首个匹配间隔不能直接作为精确回声时延。
 
-帧 `#60`–`#78` 记录了 PJNATH 向 `3478` 发起 TURN `Allocate Request`、收到 `401 Unauthenticated (realm: bupt-voip.local)` 挑战后携带长期凭据重发并获配中继端口（音频 `49251`/`49175`、视频 `49242`/`49285`）的完整交互。随后帧 `#95` 的初始 `INVITE`（总长 `5,227 B`，SDP `4,591 B`）同时携带了 `host`、`srflx`、`relay` 三类候选；双端完成 STUN 连通性检查后，主叫发出帧 `#187` RFC 3311 `UPDATE` 补充动态发现的 `prflx` 候选及最终选定的 `a=remote-candidates:1 100.95.58.40 4038 2 100.95.58.40 4020`。由于 ICE 探测发现两端局域网地址可直接通信，媒体流在优选后绕过低优先级的本地回环 TURN 中继直接走网卡直连，因此回环抓包文件仅录到 4 个初始音频 RTP 包，这正好印证了 RFC 8445 优先直连、中继兜底的选路逻辑。
+## 5.5　升级视频时的方向与缺口
 
-## 4.5  媒体流质量与信令时延统计分析
+09 的 #22 只含音频。主叫在 #161 增加视频提议，被叫在 #169 应答视频端口 18960、方向 recvonly。此时被叫可解码主叫画面，而主叫的视频接收计数保持为 0。被叫主动开启发送后由 #276 发起新的协商，#285 应答双向视频。随后关闭被叫图像发送，再由双方轮流保持并恢复。应用检查同时要求预览保持关闭、对端视频计数基本不增长和音频持续接收。
 
-基于全部 4 份 `.pcapng` 文件的数据，`scripts/analyze_pcaps.py` 生成了图 4-12 所示的四面板统计图表。
+**表 5-4　09 中的视频方向随操作变化**
 
-![图 4-12  基于真实 PCAPNG 抓包的 RTP/RTCP 媒体质量与 SIP 信令时延统计](../docs/diagrams/07_pcap_rtp_qos_analysis.png)
+| 触发端与操作 | INVITE / 200 | CSeq | 提议方向 | 应答方向 |
+|---|---|---:|---|---|
+| 3001 发起语音 | 13 / 22 | 15060 | 无视频行 | 无视频行 |
+| 3001 邀请升级 | 161 / 169 | 15061 | sendrecv | recvonly |
+| 3002 开始发送 | 276 / 285 | 5145 | sendrecv | sendrecv |
+| 3002 保持 | 627 / 637 | 5146 | sendonly | recvonly |
+| 3002 恢复 | 672 / 683 | 5147 | recvonly | sendonly |
+| 3001 保持 | 1095 / 1102 | 15062 | sendonly | recvonly |
+| 3001 恢复 | 1157 / 1164 | 15063 | sendrecv | recvonly |
+| 3002 再次发图 | 1553 / 1562 | 5148 | sendrecv | sendrecv |
 
-*图 4-12  基于真实 PCAPNG 抓包的 RTP/RTCP 媒体质量与 SIP 信令时延统计*
+表中方向相对于发出各自 SDP 的一方。#672 是 3002 的提议，#1164 则是 3002 的应答，两处均为 recvonly。两端的本地 CSeq 分别递增，不能把 15061 到 5145 的变化理解为对话重置。保持期间单看 sendonly 容易误判。该属性表达协商方向，是否已经连接摄像头、是否发出视频包，还需结合媒体桥和对端实际接收计数。
 
-表 4-2 至表 4-4 给出了四组场景的完整数据包分布、音视频码率/抖动指标及 SIP 事务响应时延统计（数据均源自 `captures/analysis_summary.json`）。
+其中 3001 的视频源 0x0F23FA8D 存在一个值得保留的反例。#620 的序号为 17763，#693 为 17769，缺少 17764–17768。中间经历 #627 的保持和 #672 的恢复。#641 的复合 RTCP 含 Goodbye，此处对该视频源的报告最高序号为 17763，累计丢失 0。#711 中最高序号变为 17780，累计丢失仍为 0。重协商可能改变接收统计的连续性。这个文件只能确认同一观察点的序号缺口，不能区分发送侧跳号、统计重建和传输过程中的损失。第 6 章改用双点观测解决归因问题。
 
-**表 4-2  四组实验场景抓包协议分布汇总（共 3,417 个数据包）**
+# 第 6 章　NAT 穿越与中断恢复实验
 
-| 实验场景与抓包文件 | 时长 | 总帧数 | SIP / SDP | 音频 RTP | 视频 H.264 | RTCP / DTMF | STUN / TURN |
-| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 场景一：`01_register_digest_md5.pcapng` | `5.58 s` | `20` | `20 / 0` | `0` | `0` | `0 / 0` | `0` |
-| 场景二：`02_p2p_av_call.pcapng` | `9.29 s` | `1,225` | `5 / 2` | `102` | `1,092` | `24 / 0` | `0` |
-| 场景三：`03_proxy_av_hold_im_dtmf.pcapng` | `21.78 s` | `1,936` | `53 / 14` | `377` | `1,394` | `58 / 40` | `0` |
-| 场景四：`04_nat_stun_ice_turn.pcapng` | `13.90 s` | `236` | `34 / 8` | `4` | `0` | `18 / 0` | `172` |
-| 合计 | `50.55 s` | `3,417` | `112 / 24` | `483` | `2,486` | `100 / 40` | `172` |
+## 6.1　同一注册请求经过两个观察点
 
-**表 4-3  音视频 RTP 媒体流码率、包长与 RFC 3550 抖动统计**
+实验给两台终端分别配置 10.30.1.2 和 10.30.2.2，各自经过独立的源地址转换网关，外侧地址为 192.0.2.2 和 198.51.100.2。注册器与 TURN 服务位于 203.0.113.1。这里的文档示例地址在隔离环境中实际配置给虚拟接口，不代表可访问的公共服务。11 在 3001 内侧采集，12 在服务网络采集。这两个文件观察的是同一次通信。
 
-| 场景与媒体流 | 协商编解码器 | 帧数 | 载荷总字节 | 平均码率 | 平均包长 | 平均抖动 | P95 抖动 | 丢包率 |
-| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| 场景二 P2P 音频 | `speex/16000` | `102` | `8,820 B` | `8.21 kbps` | `86.5 B` | `5.611 ms` | `10.385 ms` | `0.00%` |
-| 场景二 P2P 视频 | `H.264/90000` | `1,092` | `1,108,615 B` | `1,068.94 kbps` | `1,015.2 B` | `1.784 ms` | `3.941 ms` | `0.00%` |
-| 场景三 代理+IVR 音频 | `speex/16k` + `PCMU/8k` | `377` | `53,200 B` | `24.17 kbps` | `141.1 B` | `0.775 ms` | `2.064 ms` | `0.00%` |
-| 场景三 代理视频 | `H.264/90000` | `1,394` | `1,395,465 B` | `827.64 kbps` | `1,001.1 B` | `0.609 ms` | `2.989 ms` | `0.00%` |
-| 场景四 ICE 初始音频 | `speex/16000` | `4` | `608 B` | `243.20 kbps` | `152.0 B` | `0.028 ms` | `0.028 ms` | `0.00%` |
+**表 6-1　11 和 12 对照的注册过程**
 
-**表 4-4  全场景 SIP 信令事务响应时延统计**
+| 文件与帧 | IP / UDP 来源 | SIP 字段及含义 |
+|---|---|---|
+| 11 #5 | 10.30.1.2:58852 | 首次 REGISTER，Via sent-by 和 Contact 仍为内侧地址 |
+| 12 #5 | 192.0.2.2:58852 | 网络层来源已改变，Via sent-by 仍为 10.30.1.2:58852 |
+| 12 #6 | 203.0.113.1:5060 | 401 的 Via 给出 received=192.0.2.2 和 rport=58852 |
+| 12 #7、#8 | 重发源为 192.0.2.2:58852 | 已鉴权的请求更新 Contact，随后注册成功 |
+| 12 #19–22 | 3002 的外侧端口为 46114 | 第二台设备由 10.30.2.2 映射至 198.51.100.2 |
 
-| SIP 事务类型 | 样本数 | 最小 / 最大时延 | 平均响应时延 | 说明 |
-| :--- | :---: | :---: | :---: | :--- |
-| `REGISTER -> 401` | `12` | `0.66 ms / 33.94 ms` | `7.00 ms` | 首包鉴权挑战签发 |
-| `REGISTER -> 200` | `12` | `0.56 ms / 8.63 ms` | `2.75 ms` | Digest MD5 复算与绑定落表 |
-| `OPTIONS -> 200` | `10` | `0.36 ms / 24.30 ms` | `4.80 ms` | 保活心跳往返 |
-| `INVITE -> 100` | `8` | `1.33 ms / 152.46 ms` | `47.91 ms` | 远低于 RFC 3261 默认 T1（500 ms） |
-| `INVITE -> 180` | `6` | `1.45 ms / 182.54 ms` | `73.77 ms` | 含代理查找与被叫振铃处理 |
-| `INVITE -> 200` | `10` | `16.59 ms / 517.03 ms` | `283.95 ms` | 含保持恢复 `re-INVITE`、IVR 及模拟振铃延时 |
-| `MESSAGE -> 200` | `4` | `1.20 ms / 4.11 ms` | `2.91 ms` | 中文即时消息转发确认 |
-| `UPDATE -> 200` | `2` | `1.66 ms / 2.29 ms` | `1.98 ms` | ICE 候选更新确认 |
-| `BYE -> 200` | `6` | `0.61 ms / 31.99 ms` | `10.37 ms` | 会话释放与端口回收 |
+前两行的 Call-ID 为 f0729fed-96a0-485b-8664-591c0b8eeefc，CSeq 为 28493 REGISTER，顶层分支相同。对应关系由这些字段建立，两边碰巧都编号为 #5 并非匹配依据。本次地址发生转换，端口数值保持不变，不能据此推广到所有网关。应用单独发起 STUN 探测时，3001 的映射端口为 51516，3002 为 38540，进一步说明同一主机的探测端口和 SIP 端口不能互换。
 
-对照 ITU-T G.114 建议（单向时延 `< 150 ms`、抖动 `< 30 ms`、丢包 `< 1%`），系统实测丢包率为 `0.00%`，动态 24 fps 视频在 `827.6–1,068.9 kbps` 双向吞吐下平均抖动仅为 `0.61–1.78 ms`，语音平均抖动 `0.78–5.61 ms`，图 4-12（1）中通话保持期间视频码率归零并随即恢复的曲线也直观验证了 `re-INVITE` 媒体控制的即时性。
+![macOS STUN 探测与 ICE 参数](../docs/screenshots/05_page_settings_nat.png)
+*图 6-1　macOS 本机独立实验中编辑 STUN 地址并执行 Binding*
 
----
+图 6-1 的服务器和映射均为回环地址。面板保留探测目标与套接字端口，没有据此判定 NAT 类型。探测通过只能证明在该时刻收到了匹配的响应。实际媒体路径由后续 ICE 检查与提名决定。
 
-# 第 5 章  调试问题总结与实验心得
+## 6.2　比较直达候选和强制中继
 
-## 5.1  主要故障排查记录
+04 的 #55 音频媒体行初始端口是 45196。该行含六条候选，RTP 与 RTCP 两个组件各有 host、srflx 和 relay 三类。例如音频 RTP 的 host 为 192.0.2.1:22451，中继为 127.0.0.1:45196。只取初始媒体行就会把本次会话误判为使用 TURN。
 
-表 5-1 记录了开发与测试中遇到的 7 个典型技术故障及其排查结论。
+#109 的 STUN Binding 带 USE-CANDIDATE，从 22451 发往 16916，#114 从 16151 发往 19991。两者对应音频和视频 RTP。随后 #145 的 UPDATE 使用 192.0.2.1，音频和视频端口改为 22451 与 16151。#148 的应答给出 16916 与 19991。#149、#150 出现双向音频，#157 和 #163 开始看到两个方向的视频。实际端点、更新后的 SDP 和应用报告的 host 候选对一致。
 
-**表 5-1  开发与测试过程中的主要故障排查记录**
+**表 6-2　普通 ICE、强制中继与双网关实验**
 
-| 编号 | 故障现象 | 根因分析 | 解决措施 |
-| :---: | :--- | :--- | :--- |
-| 1 | macOS 编译 PJSIP 2.18 时 `ffmpeg_vid_codecs.c` 报 `pix_fmts` 成员不存在 | FFmpeg `9.0.2`（`libavcodec 63.x`）移除了旧版 `AVCodec::pix_fmts` 与 `supported_framerates` | 在 `config_site.h` 保持 `PJMEDIA_HAS_FFMPEG=1`（供 `swscale`），置 `PJMEDIA_HAS_FFMPEG_VID_CODEC=0`，H.264/VP8 改由 OpenH264、VideoToolbox 与 libvpx 提供 |
-| 2 | 视频挂断或切换分辨率时偶发崩溃于 `pjmedia_vid_conf` | PJSIP 2.18 移除视频会议桥端口为异步操作，同步释放 `pj_pool_t` 导致媒体线程悬空访问 | 为自定义端口调用 `pjmedia_port_init_grp_lock()` 并注册 `on_destroy`，待引用归零后再释放内存池 |
-| 3 | macOS 启用视频时弹出独立 SDL 窗口并偶发 AppKit 线程异常 | PJSIP 默认用后台媒体线程操作 SDL2 窗口，违背 macOS 主线程更新 UI 规则 | 关闭原生显示，编写无头渲染驱动 `QtSink Renderer`，通过会议桥抽帧并用 `Qt::QueuedConnection` 送交 Qt 主线程绘制 |
-| 4 | 开启本机代理后 SIP/SDP 出现 `198.18.0.x` 地址；强绑 `127.0.0.1` 又致 ICE 失败 | 虚拟网卡 `198.18.0.0/15` 排在系统网卡前列；而 RFC 8445 要求 ICE 收集非回环 `host` 候选 | 在 `resolveLocalIpv4()` 剔除 `198.18.0.0/15` 与 `utun`/`docker`；开启 ICE 时保留 `rtp_cfg.bound_addr = 0.0.0.0` |
-| 5 | macOS 普通用户运行 `tshark -i lo0` 报 `/dev/bpf0: Permission denied` | 当前启动会话未激活 Wireshark `ChmodBPF` 权限，无法直接读取 `/dev/bpf0` | 在 `run_e2e_capture.py` 增加透明回环旁路捕获模式，原样记录双端与服务端线缆字节并写成标准 `.pcapng`，交由 `tshark 4.6.9` 原生解剖 |
-| 6 | 初版单屏三栏界面拥挤，且 SMPTE 彩条静止刺眼、码率失真 | 多组件挤在单屏导致文字截断；静止彩条无法检验动态 H.264 编码与分片 | 将界面重构为五页浅色布局（保留深色模式）；在 `StudioTestCam.cpp` 内嵌 24 fps 流体光波 MJPEG 测试源 |
-| 7 | Windows 便携压缩包中文说明解压乱码；macOS `.app` 跨机缺动态库 | 原 ZIP 未置位 UTF-8 标志 `0x800`；`macdeployqt` 未自动处理 `sdl2-compat` 的 `libSDL3` | 改用 Python `zipfile` 打包确保 `0x800` 标志位；递归 `install_name_tool` 重定位全部 73 个 Mach-O 文件至 0 Homebrew 依赖 |
+| 文件 | 成功分配 | 音频 RTP 端口对 | 视频 RTP 端口对 | ChannelData | 最终路径 |
+|---|---:|---|---|---:|---|
+| 04 | 8 | 22451 ↔ 16916 | 16151 ↔ 19991 | 0 | host ↔ host |
+| 05 | 8 | 45108 ↔ 45215 | 45180 ↔ 45145 | 2424 | relay ↔ relay |
+| 12 | 8 | 45243 ↔ 45105 | 45239 ↔ 45241 | 2494 | relay ↔ relay |
 
-## 5.2  实验收获与不足
+05 启用「仅用中继」。从主叫一条音频分配看，#31 由本地端口 18517 向 3478 发出 Allocate，#32 是带域和随机量的 401 挑战。#39 携带认证信息重试，#43 返回映射地址 127.0.0.1:18517、中继地址 127.0.0.1:45108 和 600 秒有效期。这里的 401 属于 TURN Allocate，与 SIP REGISTER 的 401 处于不同协议层。#47 提议音频端口 45108，#90 的应答为 45215。#166 可见一次 ChannelBind 成功，#180 出现首个 ChannelData。
 
-完成本次实验后，我们对计算机网络协议的理解从课本上的时序框图真正落到了代码和抓包字节层面。无论是自己编写 `bupt_sip_server.py` 注入 `Via rport/received`、因为超过 5 KB 的 ICE SDP 报文调大 `PJSIP_MAX_PKT_LEN`，还是手算验算帧 `#3` 的 Digest MD5 值和帧 `#2` 的 STUN `XOR-MAPPED-ADDRESS` 端口号，都让我们直观看到了协议字段之间严密的配合关系。在工程实践上，排查 `pjmedia_vid_conf` 异步释放和 macOS 线程边界也加深了我们对 C/C++ 多线程资源管理的认识，而 CMake 跨平台配置与 GitHub Actions 隔离 `PATH` 自检则显著减少了换机验收时的环境问题。
+04 虽有 8 次分配成功，还能看到经中继执行检查所需的指示消息，最终音视频仍走 host。05 则在应用端选中中继，并同时观察到 ChannelData 与 1196 个裸 RTP 包。中继两侧可能是同一载荷的封装与转交，不能把两列相加当作业务量。12 中两端使用 203.0.113.1 上的中继端口，末次采样分别得到 85 和 95 帧解码图像。内侧文件 11 有 1247 个 ChannelData 而无裸 RTP，符合该观察点的封装方式。
 
-目前系统仍存在若干可以继续改进的地方：为了便于课程明文抓包分析，默认未开启 SIP over TLS 与 SRTP 加密，后续可利用已集成的 OpenSSL/Schannel 增加安全通信开关；客户端目前以一对一音视频为主，未来可依托 PJMEDIA 会议桥合屏或开源 SFU 扩展多人视频会议；此外还可以利用 `tc`/`netem` 构造高丢包弱网环境，进一步验证 RTCP NACK/PLI 与自适应码率调节效果，并在北邮校园网下测试纯 IPv6 免 NAT 互通。
+![macOS 显示音频与视频各自选中的中继候选](../docs/screenshots/07_page_turn.png)
+*图 6-2　macOS 中继通话的媒体详情，两路均为 relay*
 
----
+图 6-2 的上半部分保留质量和速率变化，下半部分列出每条流的发送、接收、SSRC 和路径。投影演示时，可由此跳转到同一个 Call-ID 的邀请与更新消息。界面中的中继端口为 Mac 当次运行动态分配，与表 6-2 的独立样本不同。
+
+## 6.3　一次 ICE 协商为什么反复发起 UPDATE
+
+在带调试改动的 macOS 开发构建上，两次失败的 ICE 运行分别由代理记录到 347 和 364 条入站 UPDATE 请求。按服务端收到的响应 CSeq 去重，仍分别出现 343 和 361 个不同的序号。单纯的 UDP 重传会复用原事务，无法解释如此多不同序号。日志摘录和程序摘要保留在 docs/ice-baseline 目录，二者均来自修复前的开发版本，未混入 14 个采集文件。
+
+在本项目固定使用的 PJSUA 2.18 中，协商完成后既可以因策略需要主动更新，也可以因为媒体槽中的原地址与当前传输地址有差异而更新。存在多个候选和媒体槽时，临时记录与最终提名地址可能在成功应答后仍不一致。原条件只对第一条触发路径检查本轮是否已经发送，后一路再次触发会产生新的请求。UPDATE 本身允许更新会话参数，问题在于没有新协商时仍重复生成请求[15]。
+
+改动位于 client/config/pj_ice_update.cmake。构建时检查预期的源代码片段，并在构建目录生成单个调整后的编译单元。将两条触发条件共同置于本轮尚未发送的判断之后，保留新一轮 ICE 协商重置标记的原逻辑。该改动只限制自动更新，不屏蔽用户主动的保持与恢复。改变上游版本时需要重新检查条件，不能无条件沿用。
+
+在同一台 Mac 上使用最终便携版独立启动 10 轮，每轮重新创建服务与两个客户端，10 个 Call-ID 均不同。每轮代理收到 1 条自动 UPDATE 请求，两个方向最后采样的解码帧数均不少于 70。04 的 #145–148 则从两个观察跳记录了一次 UPDATE 及响应。请求数比较采用同一个观察口径，不能把代理发出的另一跳重复计入。
+
+## 6.4　单向中断的双点测量
+
+本实验另建两段网络。3001 位于 192.168.77.1，3002 位于 192.168.88.2，二者经实验路由器直连。通话建立后，只在该隔离路由器上暂时阻断 3002 到 3001 的 UDP 媒体端口范围。观察到应用提示后恢复转发，计时区间为 3059 ms。13 在 3002 侧采集，14 在 3001 侧采集。实验期间不关闭进程，不切换呼叫。
+
+分析先按相同 Call-ID、媒体种类、SSRC 和端点分组，再按原始 RTP 数据报的 SHA-256 匹配两侧观测。路由过程中会改变的 IP 头字段不参与比较。反向流交换发送和接收观察点。表 6-3 按不同数据报列出结果，实验内两侧均未匹配的分组无法由此计入。
+
+**表 6-3　13 与 14 的双向媒体观测**
+
+| 方向 | 媒体 | SSRC（十六进制） | 发送侧 | 接收侧 | 差额 |
+|---|---|---|---:|---:|---:|
+| 3002 → 3001 | 音频 | 43994CC2 | 525 | 372 | 153 |
+| 3002 → 3001 | 视频 | 36650629 | 176 | 121 | 55 |
+| 3001 → 3002 | 音频 | 65C0BAD5 | 525 | 525 | 0 |
+| 3001 → 3002 | 视频 | 77FC3DAE | 673 | 673 | 0 |
+
+![两端累计 RTP 包数与中断窗口](../docs/diagrams/05_interruption.png)
+*图 6-3　按发送侧时间对齐后，正向接收曲线出现平台*
+
+音频缺口为序号 23982–24134，首尾分别在 13 的 #291 和 #852。中断前 13 的 #289 可在 14 的 #289 找到，中断后 13 的 #854 对应 14 的 #646。缺少 153 个连续音频包，按 20 ms 一个包计算覆盖 3060 ms，与控制端记录的 3059 ms 接近。视频缺口为序号 2321–2375。图 6-3 的横坐标采用发送侧时间，适合观察对应数据是否抵达，不用于求单向传播时延。
+
+14 的 #718 中，接收报告对音频源 0x43994CC2 给出累计丢失 153，最高序号 24155，区间损失字段为 166，即 166/256，约 64.84%。#1608 的累计丢失仍为 153，区间字段已回到 0。全样本的未匹配比例为 153/525，约 29.14%。二者分母所覆盖的时间不同。若将区间值直接当作全程损失率，就会得出错误结论。
+
+阻断期间，3002 新收到 150 个音频包和 199 个视频包。恢复时，3001 的音频计数重新增加，相对停收采样又解码了 5 帧，提示消失，Call-ID 保持不变。端点计数、RTCP 和两处抓包相互印证，说明本次恢复发生在原会话内。实验并未模拟随机排队、跨运营商链路或长时断网后的重新注册。
+
+![离线复核表中的同一会话双点对照](../docs/screenshots/09_trace_loss.png)
+*图 6-4　离线页面并列显示中断期间正反两个方向的媒体计数*
+
+# 第 7 章　结果、局限与现场复验
+
+## 7.1　跨平台结果
+
+本次运行用同一应用源代码分别构建 Windows、macOS 和 Linux 客户端。三者都完成注册、直连、代理、语音回声、呼叫生命周期、TCP 和视频升级。Mac 与 Linux 还在本平台运行普通 ICE 与仅用中继两个场景，Windows CI 未运行 coturn。表 7-1 取端点首次通过媒体检查时的解码图像数。每项按先 3001、后 3002 列出，作为两个方向实际完成解码的证据。
+
+**表 7-1　两种通话方式的首组解码帧采样**
+
+| 程序 | 直连 Opus 与 VP8 | 代理 Speex 与 H.264 | 端到端场景 |
+|---|---:|---:|---|
+| Windows x64 便携版 | 8 / 14 | 5 / 9 | 7 项均通过 |
+| macOS arm64 便携版 | 12 / 14 | 12 / 19 | 9 项均通过 |
+| Ubuntu 24.04 构建 | 10 / 14 | 8 / 15 | 9 项均通过，另有三项拓扑实验 |
+
+上述采样由不同进程先后完成，不能直接比较系统性能。三个平台另有两项 CTest，覆盖数据隔离、地址处理、信令关联、筛选与导出。Linux 工作流还执行 18 项注册代理与 IVR 测试、3 项启动器测试、7 项报文分析测试，并在 Compose 环境运行 TCP 和强制中继。Mac 的 Cocoa 测试使用本机实际非回环网卡地址，两端仍是同机进程。复核脚本另外执行了 9 项证据完整性检查。
+
+## 7.2　已知限制与复验方法
+
+客户端采用单通话、单个当前账号的交互模型。单个账号在教学注册器只维护一个有效绑定。未实现多设备分叉、多人会议与在线状态订阅。当前传输使用明文 SIP 和 RTP，诊断导出会隐藏部分字段，但原始抓包仍可含语音、鉴权材料和消息。实际使用只应在授权实验网进行，录音前取得双方同意。对敏感通信、生产部署和长期无人值守运行，本实验没有给出适用性结论。
+
+现场先用两副耳机分别确认麦克风和播放设备，再用真实摄像头检查启动、停止和权限拒绝后的行为。通过自建呼叫中心完成注册、语音、升级视频和反向回拨。随后切换到直连，双方复制实际监听地址，核对无 REGISTER 的呼叫和双向媒体。若同一校园无线网络启用了终端隔离，应记录具体表现，再在获准互访的实验网络复验。
+
+校内平台以授课教师当前发布的地址、账号与号码为准。讲义示例为 10.105.240.15:5060 和 sip:12345@10.105.240.15。条件具备时，单独记录注册状态、实际呼叫路径、所选编码、音视频方向及拆线结果。保留经许可采集的文件哈希与关键帧号。若平台只支持语音，应保留实际应答并用对端视频实验另行解释。现场记录模板位于 docs/现场记录表.md。
+
+**表 7-2　现场遇到不同现象时的最短复核路径**
+
+| 现象 | 先查的证据 | 下一项判断 |
+|---|---|---|
+| 首次 REGISTER 返回 401 | 查看下一次 REGISTER 的鉴权字段是否存在与 CSeq 是否变化 | 如重复挑战仍无 2xx，核对当期分机、域和服务配置 |
+| 已接通却无声音 | 核对 SDP 音频端口、方向、两端 RTP 增量 | 有包时检查扬声器与空声卡，无包时检查地址和实际路径 |
+| 可见远端，远端看不到我 | 核对视频应答、发送授权、预览状态和对方解码计数 | 区分 recvonly、暂停、设备不可用与编码失败 |
+| 已取得 TURN 地址 | 查看两路各自的提名结果 | 结合选中端点和实际流量确认中继是否承载业务 |
+| 诊断提示停收 | 比较对方发送量、本地接收量和反向流量 | 恢复后核对原 Call-ID、包数和新解码帧 |
+
+## 7.3　结论
+
+本实验把一通电话的成功条件逐层落实到可复查的记录。注册绑定回答了后续请求应发往哪里，SDP 描述双方允许交换的媒体，ICE 提名选择实际地址，RTP 与 RTCP 反映收发与质量，解码帧和录音则将网络结果联系到客户端输出。这些证据能够独立失败，诊断也应保留层次。
+
+最有说明力的两个观察来自容易误判的情况。一个是获得中继分配后实际仍然直达，另一个是看到序号缺口却没有足够信息认定网络丢包。对前者，可由 STUN 提名、更新后的 SDP 与 RTP 端点共同确认。对后者，需要在发送与接收处记录同一次通信，并把接收端报告放到正确的统计区间。两种判断都能在保留的原始文件上复验。
 
 ## 参考文献
 
-[1] Rosenberg J, Schulzrinne H, Camarillo G, et al. RFC 3261: SIP: Session Initiation Protocol[S]. IETF, 2002.
-[2] Handley M, Jacobson V, Perkins C. RFC 4566: SDP: Session Description Protocol[S]. IETF, 2006.
-[3] Rosenberg J, Schulzrinne H. RFC 3264: An Offer/Answer Model with the Session Description Protocol (SDP)[S]. IETF, 2002.
-[4] Schulzrinne H, Casner S, Frederick R, Jacobson V. RFC 3550: RTP: A Transport Protocol for Real-Time Applications[S]. IETF, 2003.
-[5] Wang Y-K, Even R, Kristensen T, Jesup R. RFC 6184: RTP Payload Format for H.264 Video[S]. IETF, 2011.
-[6] Schulzrinne H, Taylor T. RFC 4733: RTP Payload for DTMF Digits, Telephony Tones, and Telephony Signals[S]. IETF, 2006.
-[7] Campbell B, Rosenberg J, Schulzrinne H, et al. RFC 3428: Session Initiation Protocol (SIP) Extension for Instant Messaging[S]. IETF, 2002.
-[8] Rosenberg J, Schulzrinne H. RFC 3581: An Extension to the Session Initiation Protocol (SIP) for Symmetric Response Routing[S]. IETF, 2003.
-[9] Petit-Huguenin M, Salgueiro G, Rosenberg J, et al. RFC 8489 / RFC 5389: Session Traversal Utilities for NAT (STUN)[S]. IETF, 2008 / 2020.
-[10] Reddy T, Johnston A, Matthews P, Rosenberg J. RFC 8656 / RFC 5766: Traversal Using Relays around NAT (TURN)[S]. IETF, 2010 / 2020.
-[11] Keranen A, Holmberg C, Rosenberg J. RFC 8445: Interactive Connectivity Establishment (ICE)[S]. IETF, 2018.
-[12] Teluu Ltd. PJSIP 2.18 Developer's Guide & API Reference[EB/OL]. https://docs.pjsip.org/, 2025.
+[1] 张海旸. 计算机网络实验第四章 VoIP 讲义. 北京邮电大学计算机学院. 第 18–25、57–81、91–117、121–123 页及课堂实验要求、评分标准与验收流程.
+
+[2] IETF. SIP: Session Initiation Protocol. RFC 3261, 2002. https://www.rfc-editor.org/rfc/rfc3261.html
+
+[3] IETF. SDP: Session Description Protocol. RFC 8866, 2021. https://www.rfc-editor.org/rfc/rfc8866.html
+
+[4] IETF. An Offer/Answer Model with the Session Description Protocol (SDP). RFC 3264, 2002. https://www.rfc-editor.org/rfc/rfc3264.html
+
+[5] IETF. RTP: A Transport Protocol for Real-Time Applications. RFC 3550, 2003. https://www.rfc-editor.org/rfc/rfc3550.html
+
+[6] IETF. RTP Payload for DTMF Digits, Telephony Tones, and Telephony Signals. RFC 4733, 2006. https://www.rfc-editor.org/rfc/rfc4733.html
+
+[7] IETF. An Extension to the Session Initiation Protocol (SIP) for Symmetric Response Routing. RFC 3581, 2003. https://www.rfc-editor.org/rfc/rfc3581.html
+
+[8] IETF. Interactive Connectivity Establishment (ICE): A Protocol for Network Address Translator (NAT) Traversal. RFC 8445, 2018. https://www.rfc-editor.org/rfc/rfc8445.html
+
+[9] IETF. Session Traversal Utilities for NAT (STUN). RFC 8489, 2020. https://www.rfc-editor.org/rfc/rfc8489.html
+
+[10] IETF. Traversal Using Relays around NAT (TURN): Relay Extensions to Session Traversal Utilities for NAT (STUN). RFC 8656, 2020. https://www.rfc-editor.org/rfc/rfc8656.html
+
+[11] IETF. Session Description Protocol (SDP) Offer/Answer Procedures for Interactive Connectivity Establishment (ICE). RFC 8839, 2021. https://www.rfc-editor.org/rfc/rfc8839.html
+
+[12] PJSIP. pjproject 2.18. PJSUA-LIB, PJMEDIA and PJNATH. https://github.com/pjsip/pjproject/tree/2.18
+
+[13] The Qt Company. Threads and QObjects. https://doc.qt.io/qt-6/threads-qobject.html
+
+[14] IETF. Session Initiation Protocol (SIP) Extension for Instant Messaging. RFC 3428, 2002. https://www.rfc-editor.org/rfc/rfc3428.html
+
+[15] IETF. The Session Initiation Protocol (SIP) UPDATE Method. RFC 3311, 2002. https://www.rfc-editor.org/rfc/rfc3311.html
