@@ -1,0 +1,33 @@
+{
+  "description": "修复前开发版的两个失败场景。只摘录服务端 RX 中 UPDATE 请求和响应行，去除行尾空格。请求计数包含可能的重传，响应按 CSeq 去重。时间戳在日志中为北京时间，在清单中为 UTC。",
+  "runs": [
+    {
+      "startedUtc": "2026-12-26T17:47:56.164221+00:00",
+      "finishedUtc": "2026-12-26T17:48:59.711745+00:00",
+      "commit": "cb2e4477faae0e0d302714d23800ecace20e7130 (modified inputs)",
+      "binarySha256": "53b21402af5d41991154b40c159c2d682d8da87073e8fd4b703cc960010f55b4",
+      "qtPlatform": "offscreen",
+      "system": "Darwin",
+      "scenarioPassed": false,
+      "serverLogExcerpt": "stress-log.txt",
+      "requests": 364,
+      "responses": 363,
+      "uniqueResponseCSeq": 361,
+      "sha256": "c5e235af38a77aa906fad60b3c5fda4e6c1b101677ce7bc86508c4340118b76d"
+    },
+    {
+      "startedUtc": "2026-12-26T17:47:19.954212+00:00",
+      "finishedUtc": "2026-12-26T17:48:12.737400+00:00",
+      "commit": "cb2e4477faae0e0d302714d23800ecace20e7130 (modified inputs)",
+      "binarySha256": "f71ef037cf80829c233c2acd1f8930997ba314ba4c01d14a3c10a75b0046f00b",
+      "qtPlatform": "offscreen",
+      "system": "Darwin",
+      "scenarioPassed": false,
+      "serverLogExcerpt": "stress-old.txt",
+      "requests": 347,
+      "responses": 345,
+      "uniqueResponseCSeq": 343,
+      "sha256": "570798ac6d72be8d516c4bd54a3915c44fca849aad8b66c8d8232755359c517c"
+    }
+  ]
+}

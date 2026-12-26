@@ -1,220 +1,108 @@
 # BUPT-SipPhone
 
-基于开源协议栈 **PJSIP 2.18** 与 **Qt 6** 开发的跨平台（macOS / Windows）音视频 SIP 通信软件，配套符合 RFC 3261 的轻量级本地 SIP 呼叫中心 / IVR 服务器与 `coturn` STUN/TURN 内网穿透测试环境。本项目为北京邮电大学计算机学院（国家示范性软件学院）《计算机网络实验》课程项目。
+北京邮电大学计算机学院《计算机网络实验》双人项目。客户端用 C++17 和 Qt Widgets 实现通话、拨号与联系人、即时消息、网络诊断和账号设置。PJSIP 2.18 处理信令、媒体和 ICE。配套 Python 呼叫中心支持注册、分机互拨、文字消息与 12345 语音回声。
 
-![BUPT-SipPhone 通话界面](docs/screenshots/01_page_call_video.png)
+**现场先看** [五环节验收与验证记录](docs/验收与验证.md) · [14 份抓包索引](docs/抓包索引.md) · [离线抓包复核页](docs/抓包复核.html) · [实施前审查](docs/全景审查报告.md)
 
----
+**课程文稿** [报告 PDF](report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.pdf) · [Word](report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.docx) · [Markdown](report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.md) · [答辩 PPTX](presentation/BUPT_计网实验_基于PJSIP的音视频SIP通信系统汇报.pptx) · [投影 PDF](presentation/BUPT_计网实验_基于PJSIP的音视频SIP通信系统汇报.pdf)
 
-## 目录
+![Windows 便携版实际通话，远端使用测试源](docs/screenshots/01_page_call_video.png)
 
-- [功能特性](#功能特性)
-- [技术栈](#技术栈)
-- [系统架构与目录结构](#系统架构与目录结构)
-- [快速开始](#快速开始)
-- [跨设备联调指南](#跨设备联调指南)
-- [从源码构建](#从源码构建)
-- [测试与抓包分析](#测试与抓包分析)
-- [实验报告与演示文档](#实验报告与演示文档)
-- [项目成员](#项目成员)
-- [许可协议](#许可协议)
+## 从交付包启动
 
----
+程序构建与协议实验对应应用提交 `c592413`。后续文档与采集结果单独归档。Git 工作树不跟踪二进制发行包，课程交付 ZIP 包含程序。仅有源码时按下文编译。全程使用自己的设备与授权实验网，建议佩戴耳机。
 
-## 功能特性
-
-- **多种 SIP 接入模式**：支持连接本地自建 SIP 呼叫中心、无代理服务器 P2P 点对点直连，以及一键切换对接北邮校内 Freeiris2 平台（`10.105.240.15:5060`）。
-- **实时双向音视频通信**：支持 Opus / G.722 / PCMU / PCMA / Speex 语音编码与 H.264（OpenH264 / Apple VideoToolbox）/ VP8 视频编码；通过 PJSIP 2.18 视频会议桥与自定义无头渲染驱动 `QtSink` 将远端视频与本地画中画（PiP）直接嵌入 Qt 主界面。
-- **内置虚拟测试视频源**：提供 `BUPT Studio Cam` 虚拟视频采集设备（640×480 @ 24fps 无缝循环动画，支持替换为自定义 MP4），便于无外接摄像头或单机双开环境下的真实 H.264 编码联调。
-- **内网穿透与 NAT 诊断**：信令层支持 RFC 3581 `Via rport/received` 对称响应路由、Contact 地址重写与 UDP Keep-Alive；媒体层集成 PJNATH ICE / STUN / TURN（RFC 8445 / 5389 / 5766），内置一键 STUN NAT 类型探测。
-- **扩展通信与协议诊断**：支持通话保持与恢复（`re-INVITE`）、RFC 3428 UTF-8 即时消息（`SIP MESSAGE`）、RFC 2833 拨号盘 DTMF、双向混音 WAV 通话录音、实时 RTCP QoS 曲线监控，以及基于 `pjsip_module` 的内置 SIP/SDP 原始信令监视器。
-- **配套本地服务端**：提供零外部依赖的 Python 3 `asyncio` SIP 注册与状态代理服务器（支持 Digest MD5 401 鉴权、`OPTIONS` 保活与内置 `12345` 语音测试分机）以及 `coturn` 配置。
-
----
-
-## 技术栈
-
-| 层级 | 技术与组件 | 说明 |
+| 环境 | 启动方法 | 已验证的范围 |
 |---|---|---|
-| 客户端界面 | C++17 / Qt 6 (Widgets, Gui, Network) | 左侧导航栏 5 页面分区布局，支持浅色 / 深色主题切换 |
-| 通信协议栈 | PJSIP 2.18 (PJSUA / PJMEDIA / PJNATH) | SIP 信令、音视频媒体桥、ICE / STUN / TURN 穿透 |
-| 音视频编解码 | OpenH264 / VideoToolbox / libvpx / Opus / SDL2 | 跨平台 H.264、VP8 与多速率音频编解码 |
-| 构建与分发 | CMake / Ninja / MSVC / GitHub Actions | 支持 macOS 本地编译、`.app` 打包与 Windows x64 自动构建 |
-| 测试服务端 | Python 3 `asyncio` / `coturn` | RFC 3261 注册代理、IVR `12345` 与 STUN / TURN 服务 |
-| 协议分析 | Wireshark / `tshark` / Python | 端到端自动抓包（`.pcapng`）与协议字段解析 |
+| Windows x64 | 完整解压后运行 `release-windows/BUPT-SipPhone-win64/BUPT-SipPhone.exe`，不要只复制 exe | [构建与哈希](release-windows/BUILD_VERIFICATION.txt) · [windows 平台插件 7 场景](release-windows/e2e_run_report.json) |
+| macOS Apple Silicon | 用访达将 `release-macos/BUPT-SipPhone-macos-arm64.zip` 解到同目录，再打开 app | [使用说明](release-macos/README_macOS使用说明.txt) · [9 场景](release-macos/e2e_run_report.json) · [10 轮 ICE](release-macos/ice_repeated.json) · [同机 Cocoa 直连](release-macos/cocoa_direct.json) |
+| Ubuntu 24.04 | [隔离测试工作流](.github/workflows/verify-voip.yml) 从源码构建真实 Qt 客户端 | [9 个回环场景](captures/e2e_run_report.json) · [3 个独立网络拓扑](captures/network/network_report.json) · [TShark 分析](captures/analysis_summary.json) |
 
----
+macOS 的 app 为本地临时签名，未做公证。部署目标为 13.0，本次在 27.0.1 实测。Windows CI 使用 Windows Server 2025。自动化使用空声卡、合成测试音和虚拟摄像头。现场请单独检查实体设备、两台电脑之间的连通性以及课程当期校内服务器。
 
-## 系统架构与目录结构
+### 单机代理通话
 
-![系统总体分层架构与通信拓扑](docs/diagrams/01_system_architecture.png)
-
-```text
-.
-├── client/                     # C++17 + Qt 6 + PJSIP 2.18 客户端源码与构建脚本
-│   ├── CMakeLists.txt          # 跨平台 CMake 工程配置
-│   ├── config/config_site.h    # PJSIP 视频与编解码编译宏配置
-│   ├── src/
-│   │   ├── main.cpp            # 程序入口与命令行参数解析
-│   │   ├── core/               # SipEngine、SipPacketSniffer、VideoFrameSink、StudioTestCam、QoS 与存储
-│   │   └── ui/                 # 五页面 Qt 6 界面组件（通话、拨号、消息、诊断、设置）
-│   ├── resources/              # 样式表、图标与内置测试视频资源
-│   └── scripts/                # Windows MSVC 本地构建脚本 (build_windows.ps1)
-├── server/                     # 本地 SIP 呼叫中心与 coturn 测试环境
-│   ├── sip_server/             # bupt_sip_server.py（RFC 3261 Registrar / Proxy / IVR 12345）
-│   ├── turn_server/            # coturn STUN/TURN 配置文件
-│   ├── tests/                  # 服务端自动化单元测试
-│   ├── start_testbed.sh        # 一键启动 SIP + coturn 服务
-│   └── stop_testbed.sh         # 一键停止服务
-├── demo/                       # 单机双分机免配置演示目录
-│   ├── profiles/               # 预置分机 3001 / 3002 配置文件
-│   ├── start_dual_demo.command # macOS 一键启动后端服务 + 双分机窗口
-│   ├── stop_demo.command       # macOS 一键关闭演示环境
-│   └── win_start_3001/3002.bat # Windows 双分机快捷启动脚本
-├── scripts/                    # 环境搭建、抓包联调与图表/视频生成脚本
-│   ├── setup_macos.sh          # macOS 源码一键安装与编译脚本
-│   ├── make_studio_video.py    # 生成或替换内置测试视频流
-│   ├── run_e2e_capture.py      # 双端自动化联调、截图与抓包
-│   ├── analyze_pcaps.py        # tshark 协议解析与统计绘图
-│   └── generate_diagrams.py    # 架构与协议时序图生成脚本
-├── captures/                   # 4 组实测 Wireshark .pcapng 抓包与分析数据
-├── docs/                       # 架构图、界面截图与抓包解析图
-├── report/                     # 课程实验报告（Markdown / Word / PDF 及生成脚本）
-├── presentation/               # 验收答辩 PPT（PPTX / PDF 及生成脚本）
-├── release-windows/            # Windows x64 便携可执行包与 CI 验证记录
-├── release-macos/              # macOS ARM64 独立 .app 便携包与使用说明
-└── .github/workflows/          # GitHub Actions Windows x64 自动编译流水线
-```
-
----
-
-## 快速开始
-
-### 1. macOS 单机一键体验（双分机互拨）
-
-在访达中直接双击 `demo/start_dual_demo.command`，或在终端运行：
+**macOS** 在源码根目录操作。双开脚本会启动独立的注册代理和两套配置，默认只绑定回环。使用 Python 3.9+。无须安装服务器即可做下一节的 P2P 通话。
 
 ```bash
-./demo/start_dual_demo.command
-```
-
-脚本会自动启动本地 SIP 服务器（`127.0.0.1:5060`）、`coturn` 服务（`127.0.0.1:3478`）并弹出两个已自动注册好的客户端窗口（分机 `3001` 与 `3002`）。在 `3001` 窗口点击「分机 3002」→「视频呼叫」，并在 `3002` 窗口点击「视频接听」即可体验双向音视频通话。结束体验后运行：
-
-```bash
+./demo/start_dual_demo.command --virtual --no-turn
+# 在 3001 拨 3002，另一窗口接听。演示结束后执行
 ./demo/stop_demo.command
 ```
 
-### 2. 使用免安装便携包
+移除 `--virtual` 让 3001 使用本机音视频设备。3002 始终用 Studio Cam 和空声卡，避免争用硬件。要用真人耳机听回声，从 3001 拨 12345。要演示 ICE，安装 coturn 并停止上一轮，再运行 `./demo/start_dual_demo.command --virtual --ice`。双开端口为 SIP 15060、STUN/TURN 13478。脚本优先使用 app，找不到才用 `client/build/BUPT-SipPhone`。可用 `BUPT_CLIENT_BIN` 显式指定。
 
-- **Windows x64**：解压 `release-windows/BUPT-SipPhone-win64.zip`，双击运行 `BUPT-SipPhone.exe`（已打包全部 Qt 6、SDL2、OpenH264、Opus 与 MSVC 运行库 DLL）。
-- **macOS (Apple Silicon)**：解压 `release-macos/BUPT-SipPhone-macos-arm64.zip`，如首次打开触发系统隔离提示，在终端执行：
-  ```bash
-  xattr -cr BUPT-SipPhone.app
-  open BUPT-SipPhone.app
-  ```
+**Windows** 在装有 Python 3 且 `python --version` 可用的电脑上依次运行 `demo/win_start_server.bat`、`demo/win_start_3001.bat` 和 `demo/win_start_3002.bat`。确认两端均已注册。此服务只启动本机 SIP 5060，3001 使用本机设备，3002 用虚拟输入。在客户端退出后，于服务端窗口按 Ctrl+C 结束。Windows 客户端本身不依赖 Python。
 
-### 3. 默认测试账号
+**通话中**　先试语音，再发起视频或升级视频。接收方可只收画面，主动发送后对方才会看到本地视频。切换静音、保持与恢复，发送 `58#` 并查看收端按键，互发一条中文消息。经双方同意再录音。打开网络诊断，从媒体明细选中本通电话，查找 INVITE、SDP、ACK 和 BYE。记录来源是应用回调，导出文件为脱敏文本。完整接口数据见 `captures/`。
 
-本地服务端内置以下测试账号（鉴权域 `realm=bupt-voip`）：
+### 无代理直连
 
-| 账号 | 密码 | 说明 |
-|---|---|---|
-| `3001` / `3002` / `3003` | `bupt3001` / `bupt3002` / `bupt3003` | 默认互拨测试分机 |
-| `alice` / `bob` | `bupt1234` / `bupt1234` | 备用测试账号 |
-| `12345` | 无需注册 | 内置 IVR 语音自动应答与回环测试号 |
-| STUN / TURN (`3478`) | 用户名 `bupt` / 密码 `bupt2026` | `coturn` 穿透与中继凭证 |
-
----
-
-## 跨设备联调指南
-
-1. **连接北邮校内服务器**：打开客户端「设置」页，点击顶部预设 **「北邮校内 10.105.240.15」**，填入分配的用户名与密码并保存即可注册，支持拨打校内 IVR `sip:12345@10.105.240.15:5060`。
-2. **局域网自建呼叫中心（支持电脑与手机 Linphone 互联）**：
-   ```bash
-   LAN_IP=$(ipconfig getifaddr en0)
-   ./server/stop_testbed.sh
-   ./server/start_testbed.sh --advertised-ip "$LAN_IP" --lan-ip "$LAN_IP"
-   ```
-   各端在设置中将 SIP 服务器设为 `<LAN_IP>:5060`、STUN/TURN 设为 `<LAN_IP>:3478` 并登录不同分机即可跨设备互通（若校园网 Wi-Fi 开启 AP 隔离，建议改用有线网口或同一手机热点）。
-3. **无服务器 P2P 直连**：两端右上角均切换为 **「P2P 直连」**，直接呼叫对方 `sip:<用户名>@<对方IP>:<端口>`。
-
----
-
-## 从源码构建
-
-### macOS（支持 Apple Silicon 与 Intel）
-
-克隆仓库后运行一键构建脚本（自动通过 Homebrew 安装依赖、编译 PJSIP 2.18 并构建客户端）：
+同机测试时分配不同的 profile 和监听端口。以下命令用于两个独立终端，Windows 在程序目录将可执行路径换成 `.\BUPT-SipPhone.exe`。空声卡只提供媒体时钟。要测试有声输入可移除 `--null-audio`，或配合 `--audio-file` 指定 PCM16 单声道 WAV。
 
 ```bash
-git clone https://github.com/Dony2050/bupt-sip-voip.git
-cd bupt-sip-voip
+client/build/BUPT-SipPhone --profile direct-a --p2p --user 3001 --local-ip 127.0.0.1 --port 5062 --studio-cam --null-audio
+client/build/BUPT-SipPhone --profile direct-b --p2p --user 3002 --local-ip 127.0.0.1 --port 5064 --colorbar --null-audio
+```
+
+A 输入 `sip:3002@127.0.0.1:5064`，B 可回拨 `sip:3001@127.0.0.1:5062`。在不同电脑上，双方选择「P2P 直连」，将本地地址改为各自可达的 IPv4 网卡，保存并应用，复制界面显示的实际 URI 给对方。可选端口 0 由系统分配。不能把 `127.0.0.1` 发给另一台电脑。选择 TCP 时两端一起改，媒体仍走 UDP。
+
+### 跨机、校内平台与 NAT
+
+1. **局域网代理**　选一台服务器，在可信网卡上执行 `./server/start_testbed.sh --lan-ip 192.168.1.20`。这里的 IP 须换成服务器地址。无 coturn 可加 `--no-turn`。两端选「本地服务」，改服务器地址，填写 3001 / bupt3001 和 3002 / bupt3002，端口 5060。结束后 `./server/stop_testbed.sh`。更多参数见 [测试床](server/README.md)。
+2. **校内呼叫中心**　讲义示例为 `10.105.240.15:5060` 和 `sip:12345@10.105.240.15`。先确认课程当期网段、分机、口令、传输和测试号码。选择校内预设，填本人获配账号。注册成功、拨号应答和双向声音分别验证。本轮没有使用校内凭据。
+3. **NAT**　两端都填可达的 STUN/TURN 地址。先点「探测映射」，再开启 ICE 并通话，查看音频、视频各自选中的地址对。仅用中继需启用 TURN 并勾选「仅用中继（实验）」。无可用中继时会失败。STUN 显示探测端口的映射，不能推断所有 RTP 端口或 NAT 类型。仅有分配记录不能证明 RTP 经 TURN。
+4. **网络排查**　先检查设备授权、VLAN/AP 客户端隔离和防火墙。允许本程序在可信网段接收所选 SIP 端口与 SDP 协商出的 UDP 媒体端口。客户端媒体端口起点 16000，随机范围 8000，留意相邻 RTCP 端口。检查本机地址、对方 SDP、两个方向的包数以及解码帧是否增长。注册和 SIP 响应成功并不保证媒体畅通。
+
+## 构建
+
+### macOS
+
+开发版需要 Xcode Command Line Tools、Homebrew 和 Git。脚本检查并安装缺少的 qtbase、cmake、pkgconf、openh264、libvpx、opus 和 coturn，拉取固定版 pjproject，构建后自检。
+
+```bash
 ./scripts/setup_macos.sh
+ctest --test-dir client/build --output-on-failure
+client/build/BUPT-SipPhone --self-test --null-audio --local-ip 127.0.0.1
 ```
 
-构建完成后可执行自检：
+独立发行版在 Apple Silicon 上运行 `./scripts/build_macos_portable.sh`。需 Git、CMake、pkg-config、make、Python 3 和开发者工具。默认使用新的临时目录，下载 Qt 6.8.3 并构建静态媒体依赖。已有该版 Qt 可设置 `BUPT_QT_ROOT`，重用依赖目录可设置不含空格的绝对路径 `BUPT_MAC_BUILD_DIR`。包可在含中文、空格的路径运行。脚本检查每个 Mach-O 的架构、系统版本、引用、签名和解压后的自检。
 
-```bash
-./client/build/BUPT-SipPhone --self-test --null-audio
-```
+### Windows x64
 
-### Windows x64（Visual Studio / MSVC）
-
-在安装 Visual Studio（含 C++ 桌面开发工具）、CMake、Qt 6 与 vcpkg（`sdl2 openh264 libvpx opus`）后，于仓库根目录运行：
+使用 Visual Studio 2022 的 x64 开发者 PowerShell、CMake 3.24+、Git、Qt 6.8.3 MSVC 64 位、vcpkg。按本机位置调整路径。脚本运行 CTest 后在 `client/dist/BUPT-SipPhone-win64` 部署并自检。要用 bat 演示，请将此目录放在 `release-windows` 下。
 
 ```powershell
-.\client\scripts\build_windows.ps1
+C:\vcpkg\vcpkg.exe install sdl2:x64-windows openh264:x64-windows libvpx:x64-windows opus:x64-windows
+.\client\scripts\build_windows.ps1 -QtPrefix C:\Qt\6.8.3\msvc2022_64 -VcpkgPrefix C:\vcpkg\installed\x64-windows
 ```
 
-仓库同时配置了 `.github/workflows/build-windows.yml`，推送至 `main` 分支后会在 `windows-latest` Runner 自动完成编译、依赖部署、`--self-test` 校验并归档便携压缩包。
+[Windows 工作流](.github/workflows/build-windows.yml) 使用 Ninja 和 MSVC。在精简 PATH 下加载便携目录的 Qt、平台插件和编解码器，驱动真实双端通信。PJSIP 2.18 固定到 `bd4a7189`。三平台均通过 [CMake 文件](client/config/pj_ice_update.cmake) 在构建目录对每轮 ICE 协商后的自动更新去重。复用自行编译的 PJSIP 时须核对该改动及 `config_site.h`。
 
----
-
-## 测试与抓包分析
+## 复验与扩展
 
 ```bash
-# 运行本地 SIP 服务端单元测试
-python3 server/tests/test_sip_server.py
-
-# 启动双客户端自动联调并录制 4 组 Wireshark .pcapng 抓包与界面截图
-.venv/bin/python scripts/run_e2e_capture.py --binary client/build/BUPT-SipPhone
-
-# 调用 tshark 解析抓包并生成统计报告与图表
-.venv/bin/python scripts/analyze_pcaps.py
+python3 server/tests/test_sip_server.py -v
+python3 server/tests/test_testbed.py -v
+python3 scripts/test_packet_analysis.py -v
+python3 scripts/test_evidence_integrity.py -v
+python3 scripts/run_e2e_capture.py --binary client/build/BUPT-SipPhone --no-capture --output-dir /tmp/bupt-new-run
+python3 scripts/build_evidence.py --recheck
 ```
 
-如需自定义内置虚拟摄像头视频画面，可将任意本地 MP4 转换为测试循环流：
+- 启动器测试用于 macOS/Linux，完整双端回归需要 coturn 且输出目录必须不存在。Windows 可以按工作流用 `--scenarios register,direct,proxy,ivr,lifecycle,tcp,upgrade --qt-platform windows --isolated-path`。`--no-capture` 仅产出运行结果，绝不创建 pcapng。
+- `--recheck` 使用 TShark 复算全部原始文件，与已存结果逐项比较，成功才刷新离线复核页和索引。只读复算可执行 `python3 scripts/analyze_pcaps.py --output /tmp/bupt-analysis.json`。打开本地 HTML 即可离线筛选 Call-ID、关联 CSeq、定位 SSRC 和下载原始文件，保留 `docs/` 与 `captures/` 的相对位置。
+- 新取证仅在独立授权实验环境下进行。Linux 工作流将客户端、服务器、coturn 与 dumpcap 放入隔离网络，另测虚拟以太网、双 SNAT 和单向中断。Windows 与 Mac 的界面截图来自各自的便携包，两者均不冒充 Linux 抓包。
+- Studio Cam 内置 640×480、24 帧/秒的循环测试片，实际网络帧率受协商与负载影响。自定义短片需 FFmpeg、NumPy 和 Pillow。用 `python3 scripts/make_studio_video.py --input movie.mp4 --seconds 5 --output custom.mjpg` 转码，令环境变量 `BUPT_STUDIO_VIDEO` 指向生成的绝对路径，再用 `--studio-cam` 启动。非法文件回退内置源。
+- 用户数据默认在 `~/.bupt_sipphone`，同机用不同 `--profile`，演示脚本用独立目录。客户端一次接通一路，录音和历史保存在本机。记住密码时会以明文保存在本机。不要在命令行和演示截图中放真实口令。默认未启用 TLS/SRTP，控制口只供隔离自动化。原始实验包包含演示鉴权字段、消息和媒体，请勿将真实会话随作业分发。
 
-```bash
-.venv/bin/python scripts/make_studio_video.py --input /path/to/video.mp4
-```
+## 实现与分工
 
----
+[系统架构](docs/diagrams/01_system_architecture.png) · [信令分发](docs/diagrams/02_pjsip_message_dispatch.png) · [媒体链路](docs/diagrams/03_av_media_pipeline.png) · [依赖来源与声明](client/notices/THIRD_PARTY.txt)
 
-## 实验报告与演示文档
+| 成员 | 负责内容 | 交接依据 |
+|---|---|---|
+| 李宇星 2026110864 | SIP 引擎、媒体桥、Studio Cam、NAT、服务端、协议分析 | 配置与回调契约、实测 SDP / RTP / ICE、服务端测试 |
+| 林艺翔 2026110865 | Qt 界面与主题、QoS 与信令监视器、双平台构建和打包 | 交互状态、端到端用例、可执行程序和界面证据 |
 
-- **课程实验报告**：[`report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.docx`](report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.docx) · [PDF 版本](report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.pdf) · [Markdown 原文](report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.md)
-- **验收汇报 PPT**：[`presentation/BUPT_计网实验_基于PJSIP的音视频SIP通信系统汇报.pptx`](presentation/BUPT_计网实验_基于PJSIP的音视频SIP通信系统汇报.pptx) · [PDF 版本](presentation/BUPT_计网实验_基于PJSIP的音视频SIP通信系统汇报.pdf)
-
-修改源码或文稿后，可通过以下脚本重新生成文档与无损 PDF：
-
-```bash
-.venv/bin/python report/build_report.py
-.venv/bin/python presentation/build_ppt.py
-```
-
----
-
-## 项目成员
-
-北京邮电大学计算机学院（国家示范性软件学院）《计算机网络实验》小组：
-
-- **李宇星**（学号：`2026110864`）— PJSIP 核心引擎、音视频媒体桥、`BUPT Studio Cam`、内网穿透模块、本地 SIP 服务端与抓包分析
-- **林艺翔**（学号：`2026110865`）— Qt 6 五页面图形界面与主题设计、QoS 监控与信令监视器、Windows/macOS 跨平台构建与打包
-- **指导教师**：张海旸
-
----
-
-## 许可协议
-
-本项目客户端核心通信栈基于 [PJSIP](https://www.pjsip.org/)（GPLv2 / 商业双许可），界面基于 [Qt 6](https://www.qt.io/)（LGPLv3），视频编解码使用 OpenH264（BSD）与 libvpx（BSD）。本项目代码与文档仅供北京邮电大学课程学习与实验教学参考。
+指导教师为张海旸。项目用于课程学习。参阅 [PJSIP 源码](https://github.com/pjsip/pjproject/tree/2.18)、[Qt 6](https://doc.qt.io/qt-6/) 和包内 Notices。课程讲义与课堂照片保留在原仓库，源码导出不包含课件、历史转发样本和个人配置。
