@@ -965,6 +965,8 @@ class SipPhoneController:
         self._log_fp = open(self.log_path, "wb")
         cmd = [
             self.binary,
+            "-qwindowgeometry",
+            "1080x680",
             "--data-dir",
             self.data_dir,
             "--control-port",
@@ -1032,9 +1034,17 @@ class SipPhoneController:
         res = self.cmd({"cmd": "screenshot", "path": path, "target": target}, timeout=8.0)
         if not res.get("ok") or not os.path.exists(path):
             raise RuntimeError(f"[{self.name}] screenshot failed: {res}")
+        # Stamp 300 DPI metadata losslessly via Pillow (zero resizing/downscaling)
+        try:
+            from PIL import Image
+
+            with Image.open(path) as im:
+                im.save(path, format="PNG", dpi=(300, 300))
+        except Exception as exc:
+            print(f"  [{self.name}] WARNING: could not stamp 300 DPI metadata: {exc}")
         print(
             f"  [{self.name}] Saved screenshot: {path} "
-            f"({res.get('width')}x{res.get('height')})"
+            f"({res.get('width')}x{res.get('height')}, 300 DPI metadata)"
         )
         return path
 
@@ -1063,12 +1073,34 @@ class SipPhoneController:
 # Testbed Management & 4 E2E Scenarios
 # ---------------------------------------------------------------------------
 
+def stop_conflicting_processes() -> None:
+    """Cleanly stop any stale demo BUPT-SipPhone/testbed processes holding 5060/5062/5064/3478."""
+    stop_testbed()
+    targets = [
+        (["-f", "bupt_sip_server.py"], "bupt_sip_server.py"),
+        (["-x", "turnserver"], "turnserver"),
+        (["-x", "BUPT-SipPhone"], "BUPT-SipPhone"),
+    ]
+    for args, _ in targets:
+        subprocess.run(["pkill", "-TERM", *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 2.0
+    while time.monotonic() < deadline:
+        alive = False
+        for args, _ in targets:
+            res = subprocess.run(["pgrep", *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            if res.returncode == 0:
+                alive = True
+                break
+        if not alive:
+            return
+        time.sleep(0.2)
+    for args, _ in targets:
+        subprocess.run(["pkill", "-KILL", *args], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.5)
+
+
 def start_testbed(sip_port: int, turn_port: int) -> None:
-    subprocess.run(
-        [os.path.join(SERVER_DIR, "stop_testbed.sh")],
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-    )
+    stop_conflicting_processes()
     subprocess.run(
         [
             os.path.join(SERVER_DIR, "start_testbed.sh"),

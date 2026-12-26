@@ -13,12 +13,12 @@
     },
     "03_proxy_av_hold_im_dtmf": {
       "pcap": "/Users/dony/Project/计网/captures/03_proxy_av_hold_im_dtmf.pcapng",
-      "wav_bytes": 411564
+      "wav_bytes": 433324
     },
     "04_nat_stun_ice_turn": {
       "pcap": "/Users/dony/Project/计网/captures/04_nat_stun_ice_turn.pcapng",
       "nat_type": "Open / Loopback (RFC 5389 STUN Binding 成功)",
-      "nat_mapped": "127.0.0.1:56296"
+      "nat_mapped": "127.0.0.1:53427"
     }
   },
   "screenshots": [
@@ -32,7 +32,7 @@
   "recordings": [
     {
       "path": "/Users/dony/Project/计网/captures/call_recording_3001_3002.wav",
-      "bytes": 411564
+      "bytes": 433324
     }
   ]
 }

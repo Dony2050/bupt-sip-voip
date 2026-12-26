@@ -28,6 +28,8 @@ client/third_party/
 # Release archives & portable bundles
 release-windows/*.zip
 release-windows/BUPT-SipPhone-win64/
+release-macos/*.zip
+release-macos/BUPT-SipPhone.app/
 BUPT-SipPhone-win64/
 *.zip
 

@@ -5,14 +5,14 @@ BUPT-SipPhone Windows x64 MSVC Portable Build Verification Report
 1. GitHub Actions CI Run Metadata
 ------------------------------------------------------------------------
 Repository      : https://github.com/Dony2050/bupt-sip-voip (private)
-Branch / Commit : main @ a61ec99 (5-page light-first Qt 6 GUI + BUPT Studio Cam)
+Branch / Commit : main @ a42af1d (liquid-aurora 24fps BUPT Studio Cam + 5-page Qt 6 GUI)
 Workflow        : .github/workflows/build-windows.yml
-Run ID          : 51778313397
-Job ID          : 160071585199
-Run URL         : https://github.com/Dony2050/bupt-sip-voip/actions/runs/51778313397
-Artifact Name   : BUPT-SipPhone-win64 (Artifact ID: 17845322732)
+Run ID          : 51811342241
+Job ID          : 160176839340
+Run URL         : https://github.com/Dony2050/bupt-sip-voip/actions/runs/51811342241
+Artifact Name   : BUPT-SipPhone-win64 (Artifact ID: 17858678231)
 Conclusion      : success (0 errors)
-Total Duration  : 3m 21s (warm cache; baseline cold-cache Run #51743236603: 16m 55s)
+Total Duration  : 4m 51s (warm cache; baseline cold-cache Run #51743236603: 16m 55s)
 
 2. Windows x64 Build Toolchain
 ------------------------------------------------------------------------
@@ -35,15 +35,15 @@ Verified PJSIP 2.18 CMake Backends (Windows x64):
 3. Binary & Portable Bundle Verification (Local Download)
 ------------------------------------------------------------------------
 Unpacked Dir    : /Users/dony/Project/计网/release-windows/BUPT-SipPhone-win64/
-Portable Zip    : /Users/dony/Project/计网/release-windows/BUPT-SipPhone-win64.zip (32,673,861 bytes / 31.16 MiB; UTF-8 flag bit 11 0x800 verified; GitHub artifact 33,604,977 bytes)
-ZIP SHA-256     : 20ad589ba0ceaa294bf134cc5510bf4f32410d13315bb69bc04955435cfc334b
-Unpacked Size   : 74 MB (32 files: 1 EXE + 30 DLLs/plugins + 1 UTF-8 README)
+Portable Zip    : /Users/dony/Project/计网/release-windows/BUPT-SipPhone-win64.zip (36,010,804 bytes / 34.34 MiB; UTF-8 flag bit 11 0x800 verified; GitHub artifact 36,957,959 bytes)
+ZIP SHA-256     : 71781fc126741f242f2c3ad0e726c7f411c714f215e9088571ca42cf724efe04
+Unpacked Size   : 77 MB (32 files: 1 EXE + 30 DLLs/plugins + 1 UTF-8 README)
 Executable Type : PE32+ executable (console) x86-64, for MS Windows
-EXE Exact Size  : 4,590,592 bytes (4.38 MiB)
-EXE SHA-256     : 4af5e376f9500a8b9d6caeb77b34dfdd76790c3ad5cb7e565ea7b6641e4f8f3a
+EXE Exact Size  : 8,211,456 bytes (7.83 MiB)
+EXE SHA-256     : fdb773c30f60a67a471cfe57357771426b9a1be387f3bed5907dee0d43c3fe5b
 
 Complete File Manifest (bytes):
-   4590592  BUPT-SipPhone.exe
+   8211456  BUPT-SipPhone.exe
    6159496  Qt6Core.dll
    9285768  Qt6Gui.dll
    1755784  Qt6Network.dll
@@ -82,16 +82,10 @@ Command: BUPT-SipPhone.exe --self-test --null-audio
 Environment: PATH="C:\Windows\System32;C:\Windows" (Qt/vcpkg/MSVC stripped to prove 100% DLL portability)
 
 === --self-test stdout ===
-11:35:08.260        os_core_win32.c !pjlib 2.18 for win32 initialized
-11:35:08.266         sip_endpoint.c  .Creating endpoint instance...
-11:35:08.266                  pjlib  .select() I/O Queue created (0000015EEC7D97A8)
-11:35:08.266         sip_endpoint.c  .Module "mod-msg-print" registered
-11:35:08.266        sip_transport.c  .Transport manager created.
-11:35:08.266           pjsua_core.c  .PJSUA state changed: NULL --> CREATED
 === BUPT-SipPhone Self-Test ===
 Engine initialized: PASS
-Local SIP URI: sip:selftest@127.0.0.1:50022
-Bound UDP Port: 50022
+Local SIP URI: sip:selftest@127.0.0.1:49403
+Bound UDP Port: 49403
 Audio Devices (0):
 Video Devices (7):
   - [0] SDL renderer [SDL][render]
