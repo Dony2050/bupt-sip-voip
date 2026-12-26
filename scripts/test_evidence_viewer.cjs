@@ -4,11 +4,23 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const { pathToFileURL, fileURLToPath } = require("node:url");
 const fs = require("node:fs");
+const {execFileSync} = require("node:child_process");
+
+function compareFrames(file, expression, expected, label) {
+  const result = execFileSync(process.env.TSHARK || "tshark", [
+    "-n","-r",file,"-Y",expression,"-T","fields","-e","frame.number"
+  ], {encoding:"utf8", timeout:60000});
+  const actual=result.trim().split(/\s+/).filter(Boolean).map(Number);
+  assert.deepEqual(actual,expected,label+" filter selected different frames");
+}
 
 async function verify() {
-  const file = path.resolve(process.argv[2] || path.join(__dirname,"../docs/抓包复核.html"));
+  const args = process.argv.slice(2).filter(x=>x!=="--tshark");
+  const checkFilters=process.argv.includes("--tshark");
+  let matched=0,observations=0;
+  const file = path.resolve(args[0] || path.join(__dirname,"../docs/抓包复核.html"));
   const browser = await chromium.launch({headless: true});
-  const screenshots = process.argv[3];
+  const screenshots = args[1];
   if (screenshots) fs.mkdirSync(screenshots, {recursive:true});
   try {
     const page = await browser.newPage({viewport:{width:1440,height:945},locale:"zh-CN"});
@@ -25,6 +37,8 @@ async function verify() {
       const excess=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       assert(excess<=1,"Horizontal overflow: "+excess+" px");
     };
+    const data = JSON.parse(await page.locator("#data").textContent());
+    const files = Object.values(data.captures);
     for(let i=1;i<=14;i++) {
       const id=String(i).padStart(2,"0");
       await page.click('nav a[href="#'+id+'"]');
@@ -56,8 +70,19 @@ async function verify() {
       await noOverflow();
       if (![1,11].includes(i)) {
         const streams=page.locator("#media-table tr.pick");
-        await streams.last().click();
-        assert.match(await page.inputValue("#filter"),/^rtp\.ssrc == 0x/);
+        const item=files[i-1];
+        assert.equal(await streams.count(),item.streams.length);
+        for(let j=0;j<item.streams.length;j++) {
+          await streams.nth(j).click();
+          const f=await page.inputValue("#filter");
+          const id=item.streams[j].ssrc.toString(16).padStart(8,"0").toUpperCase();
+          assert(f.includes("rtp.ssrc == 0x"+id) && f.includes("udp.payload[8:4] == "+id.match(/../g).join(":")));
+          if(checkFilters) {
+            const frames=Object.values(data.timeline.files)[i-1].tracks[j].map(row=>row[0]);
+            compareFrames(fileURLToPath(target),f,frames,id);
+            matched++;observations+=frames.length;
+          }
+        }
         assert.equal(await page.locator(".track-line").count(),await streams.count());
         assert.equal(await page.locator(".track-line[aria-pressed=true]").count(),1);
         assert.match(await page.locator("#rtp-header").innerText(),/^#\d+.*序号.*时间戳.*载荷/);
@@ -72,8 +97,11 @@ async function verify() {
       if(i===12)await capture("nat");
       if(i===14)await capture("loss");
     }
-    const data = JSON.parse(await page.locator("#data").textContent());
-    const files = Object.values(data.captures);
+    if(checkFilters) {
+      assert.equal(matched,files.reduce((n,s)=>n+s.streams.length,0));
+      assert.equal(observations,files.reduce((n,s)=>n+s.rtpPackets,0));
+      console.log("PASS: TShark matched "+matched+" displayed filters to "+observations+" RTP observations by frame number");
+    }
     const focusTrack = async (index, user, kind) => {
       const item=files[index-1], n=item.streams.findIndex(s=>s.user===user && s.kind===kind);
       const rows=Object.values(data.timeline.files)[index-1].tracks[n];

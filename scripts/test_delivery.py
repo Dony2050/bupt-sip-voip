@@ -36,6 +36,16 @@ class SnapshotTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Missing or extra"):
             self.verify_case()
 
+    def test_exit_while_attached(self):
+        event = next(e for e in self.log["scenarios"]["register"]["events"] if e["event"] == "control_shutdown")
+        for field, bad in (("exitCode", -11), ("activeConnections", 0), ("pendingLine", False)):
+            with self.subTest(field=field):
+                original = event[field]
+                event[field] = bad
+                with self.assertRaisesRegex(ValueError, "Attached control"):
+                    self.verify_case()
+                event[field] = original
+
     def test_green_flag_without_decoded_frames(self):
         for e in self.log["scenarios"]["proxy"]["events"]:
             if e["event"] == "media" and e["user"] == "3002":
@@ -129,13 +139,36 @@ class SnapshotTests(unittest.TestCase):
         original = (ROOT / (REPORT + ".md")).read_text(encoding="utf-8")
         tables = report_facts.markdown_tables(original)
         report_facts.compare_measurements(ROOT, tables, data, timeline)
-        for number, column in (("4-2", 2), ("5-1", 4), ("5-2", 3), ("5-3", 3), ("5-4", 4),
-                               ("6-2", 3), ("6-3", 5), ("7-1", 2)):
+        for number, column in (("4-1", 2), ("4-2", 2), ("5-1", 4), ("5-2", 3), ("5-3", 3), ("5-4", 4),
+                               ("6-1", 1), ("6-2", 3), ("6-3", 5), ("7-1", 2)):
             with self.subTest(table=number):
                 changed = report_facts.markdown_tables(original)
                 changed[number][1][column] += "0"
                 with self.assertRaisesRegex(ValueError, "table " + number):
                     report_facts.compare_measurements(ROOT, changed, data, timeline)
+
+    def test_video_paragraph_must_match_capture_even_when_table_is_correct(self):
+        data = load(ROOT / "captures/analysis_summary.json")
+        timeline = load(ROOT / "docs/媒体时间轴.json")
+        md = (ROOT / (REPORT + ".md")).read_text(encoding="utf-8")
+        report_facts.compare_upgrade(md, data, timeline)
+        before, after = md.split("## 5.5", 1)
+        for field in ("#", "视频端口为 "):
+            wrong = before + "## 5.5" + after.replace(field, field + "99", 1)
+            with self.assertRaisesRegex(ValueError, "5.5"):
+                report_facts.compare_upgrade(wrong, data, timeline)
+
+    def test_register_and_nat_report_require_the_right_transactions(self):
+        data = load(ROOT / "captures/analysis_summary.json")
+        first = next(iter(data["captures"].values()))
+        first["sip"][1]["branch"] = "different-transaction"
+        with self.assertRaisesRegex(ValueError, "4-1"):
+            report_facts.registration_rows(first)
+        outside = next(v for k, v in data["captures"].items() if k.startswith("12_"))
+        outside["sip"] = [p for p in outside["sip"]
+                          if not (p["method"] == "REGISTER" and p["status"] == 200)]
+        with self.assertRaisesRegex(ValueError, "6-1"):
+            report_facts.nat_rows(data, outside)
 
     def test_word_must_agree_with_markdown_and_references(self):
         from xml.etree import ElementTree as ET
@@ -145,6 +178,8 @@ class SnapshotTests(unittest.TestCase):
             refs = z.read("word/_rels/document.xml.rels")
         tables = report_facts.markdown_tables(md)
         report_facts.compare_word(md, tables, word, refs)
+        with self.assertRaisesRegex(ValueError, "Word text"):
+            report_facts.compare_word(md.replace("视频端口为 ", "视频端口为 99", 1), tables, word, refs)
         with self.assertRaisesRegex(ValueError, "reference links"):
             report_facts.compare_word(md.replace("https://", "http://", 1), tables, word, refs)
         tables["1-1"][1][0] += "?"

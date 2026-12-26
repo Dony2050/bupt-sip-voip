@@ -1,0 +1,53 @@
+{
+  "description": "旧版两次失败的 macOS 诊断摘录。仅保留主线程栈中有符号的前 11 帧。第一次来自七项自检，第二次用新脚本的 register 场景驱动旧程序。",
+  "commit": "d96ed9f388a04d1d627257a0ed8e2b8601d9507a",
+  "binarySha256": "b344b05ddc35f81abf3f06a4e3692ea62aba575c5198845b7fc1b11ff589dfcd",
+  "machOUuid": "95eca217-3780-31a7-9a8c-1dc9e4a79268",
+  "observations": [
+    {
+      "test": "proxy",
+      "startUtc": "2026-12-26T19:56:11.660064+00:00",
+      "endUtc": "2026-12-26T19:57:47.424280+00:00",
+      "captureTime": "2026-12-27 03:57:46.1370 +0800",
+      "os": "macOS 27.0.1",
+      "signal": "SIGSEGV",
+      "queue": "com.apple.main-thread",
+      "stack": [
+        "bool QHash<QTcpSocket*, QByteArray>::removeImpl<QTcpSocket*>(QTcpSocket* const&)",
+        "QtPrivate::QCallableObject<bupt::MainWindow::onControlNewConnection()::$_0, QtPrivate::List<>, void>::impl(int, QtPrivate::QSlotObjectBase*, QObject*, void**, bool*)",
+        "QAbstractSocket::disconnectFromHost()",
+        "QAbstractSocket::~QAbstractSocket()",
+        "QTcpSocket::~QTcpSocket()",
+        "QObjectPrivate::deleteChildren()",
+        "QObject::~QObject()",
+        "QTcpServer::~QTcpServer()",
+        "QObjectPrivate::deleteChildren()",
+        "QWidget::~QWidget()",
+        "main"
+      ]
+    },
+    {
+      "test": "register",
+      "startUtc": "2026-12-26T20:00:12.066993+00:00",
+      "endUtc": "2026-12-26T20:00:23.185140+00:00",
+      "captureTime": "2026-12-27 04:00:23.0386 +0800",
+      "os": "macOS 27.0.1",
+      "signal": "SIGSEGV",
+      "queue": "com.apple.main-thread",
+      "stack": [
+        "bool QHash<QTcpSocket*, QByteArray>::removeImpl<QTcpSocket*>(QTcpSocket* const&)",
+        "QtPrivate::QCallableObject<bupt::MainWindow::onControlNewConnection()::$_0, QtPrivate::List<>, void>::impl(int, QtPrivate::QSlotObjectBase*, QObject*, void**, bool*)",
+        "QAbstractSocket::disconnectFromHost()",
+        "QAbstractSocket::~QAbstractSocket()",
+        "QTcpSocket::~QTcpSocket()",
+        "QObjectPrivate::deleteChildren()",
+        "QObject::~QObject()",
+        "QTcpServer::~QTcpServer()",
+        "QObjectPrivate::deleteChildren()",
+        "QWidget::~QWidget()",
+        "main"
+      ]
+    }
+  ],
+  "reproductionError": "RuntimeError: 3001 exited with status -11 after quit"
+}

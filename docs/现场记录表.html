@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>语音与视频现场复验记录表 · 北京邮电大学</title>
+<style>
+:root { color-scheme:light; --navy:#102b49; --ink:#19344b; --grey:#4f6477; --line:#cdd9e3; --teal:#006960 }
+* { box-sizing:border-box }
+body { margin:0; background:#f2f6fa; color:var(--ink); font:15px/1.55 -apple-system,BlinkMacSystemFont,"Microsoft YaHei",sans-serif }
+main { max-width:1010px; margin:auto; background:white; padding:0 clamp(16px,5vw,60px) 36px }
+header { background:var(--navy); color:white }
+@media screen and (min-height:600px) { header { position:sticky; top:0; z-index:1 } html { scroll-padding-top:128px } }
+.bar { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; max-width:1010px; margin:auto; padding:13px clamp(16px,5vw,60px) }
+nav { display:flex; flex-wrap:wrap; gap:10px }
+button { font:inherit; font-weight:600; cursor:pointer; border:1px solid var(--line); border-radius:6px; background:white; color:var(--navy); padding:7px 14px }
+button:hover { background:#e3f1f8 }
+button:disabled { cursor:wait; opacity:.6 }
+button.primary { background:#b7eee4; border-color:#b7eee4 }
+button.primary:hover { background:#86decd }
+:focus-visible { outline:3px solid #1784cb; outline-offset:2px }
+h1,h2,p { margin:0 }
+h1 { padding-top:26px; font-size:clamp(22px,4vw,30px); color:var(--navy) }
+p,small { color:var(--grey) }
+h1+p { margin:6px 0 20px }
+h2 { color:var(--navy); font-size:19px; padding:16px 0 9px; border-bottom:2px solid var(--navy); margin-bottom:12px }
+h2 b { font:600 17px ui-monospace,monospace; color:var(--teal); margin-right:12px }
+.grid { display:grid; grid-template-columns:1fr 1fr; gap:14px 22px }
+label,strong { display:block; font-weight:600 }
+textarea { display:block; width:100%; min-height:64px; padding:8px 10px; line-height:1.45; font-family:inherit; font-size:15px; font-weight:400; color:#152e49; border:1px solid #b9ccdc; background:#f9fbfd; border-radius:5px; margin-top:5px; resize:vertical }
+textarea::placeholder { color:#5f7384 }
+.file { display:flex; align-items:center; flex-wrap:wrap; gap:8px; padding-top:12px }
+.file label { width:7em }
+.file button { font-size:13px; padding:5px 10px }
+.file output { flex:1; min-width:160px; overflow-wrap:anywhere; font:13px/1.45 ui-monospace,monospace }
+.warn { color:#923411 }
+.test { display:grid; grid-template-columns:115px 2fr 3fr; gap:14px; align-items:center; padding:9px 0; border-bottom:1px solid var(--line) }
+.test p { font-size:14px }
+.test textarea { margin:0; min-height:72px }
+footer { margin-top:18px; color:var(--grey); font-size:14px }
+#status { color:#b7eee4; font-size:14px }
+.onpaper { display:none }
+@media screen and (max-width:660px) { .test,.grid { grid-template-columns:1fr; gap:8px } .test { padding:14px 0 } .file output { flex-basis:100% } }
+@page { size:A4; margin:15mm }
+@media print {
+  * { color:#111 !important; background:white !important }
+  nav,button,textarea,.screen,#status { display:none !important }
+  header { border-bottom:1px solid #888 }
+  .bar,main { padding:0 }
+  body { font:10pt/1.4 "PingFang SC","Microsoft YaHei",sans-serif }
+  h1 { padding-top:10px; font-size:18pt }
+  h2 { font-size:14pt; padding:10px 0 4px; margin-bottom:8px; break-after:avoid }
+  .test { grid-template-columns:29mm 61mm 1fr; min-height:23mm; padding:3mm 0; gap:3mm }
+  .test p,footer { font-size:9pt }
+  .grid { gap:5mm }
+  .onpaper { display:block; white-space:pre-wrap; overflow-wrap:anywhere; font-weight:400; min-height:16mm; margin-top:2mm; border-bottom:1px solid #aaa }
+  .test .onpaper { margin:0; border-bottom:none }
+  p.onpaper { min-height:0; border:0; margin:6px 0 8px }
+  .columns { display:grid; grid-template-columns:29mm 61mm 1fr; gap:3mm; min-height:0; padding-bottom:5px; font-weight:bold }
+  .file output { font-size:9pt }
+  .file { min-height:15mm; border-bottom:1px solid #aaa }
+  .test,.file,.grid label { break-inside:avoid }
+  #checks { break-before:page }
+}
+</style>
+<header><div class="bar"><strong>北京邮电大学 · 计算机网络实验</strong>
+<span role="status" id="status"></span><nav><button id="print">打印或存为 PDF</button><button class="primary" id="save">导出 Markdown</button></nav>
+</div></header>
+<main>
+<h1>语音与视频现场复验记录表</h1>
+<p class="screen">每次实验单独记录。内容仅在当前页，关闭前请导出。请勿填入口令、鉴权字段或私信正文。</p>
+<p class="onpaper">请按实测填写。未能执行时说明原因。请勿记录口令、鉴权字段或私信正文。</p>
+<noscript>请启用 JavaScript，或使用同目录的现场记录表.md。</noscript>
+<section><h2><b>01</b>现场环境与通话标识</h2>
+<div class="grid" id="details"></div></section>
+<section><h2><b>02</b>文件与 SHA-256</h2>
+<p>经授权后，选择本次实际运行的程序与抓包文件。仅记录文件名、字节数和摘要。<span class="screen">在本机计算，不上传文件。大于 128 MiB 或不支持本地计算时，手动填入下方补充栏。</span></p>
+<div id="files"></div>
+<label style="margin-top:14px">补充文件、手工摘要或未采集原因<textarea id="notes" aria-label="补充文件、手工摘要或未采集原因" rows="3" autocomplete="off"></textarea></label>
+</section>
+<section id="checks"><h2><b>03</b>操作、实测与关键帧</h2>
+<p class="screen">记录实际表现、帧号、失败与重试结果。不适用时说明原因。</p>
+<div class="columns onpaper"><span>操作</span><span>测试方法</span><span>现场观察、关键帧或未测原因</span></div>
+<div id="tests"></div>
+</section>
+<footer>用 Call-ID、标签和 CSeq 配对消息，按 SDP 端口、PT 与 SSRC 查找媒体。标明观察位置。无抓包授权时仅记应用层结果，原始文件与课程样本分开存放。</footer>
+</main>
+<script>
+'use strict';
+const byId=id=>document.getElementById(id);
+const make=(name,content)=>{const node=document.createElement(name); if(content) node.textContent=content;return node};
+const detailSpecs=[
+ ['日期、时间与时区','填写实际开始和结束时间'],['记录人及分工','主叫、被叫、抓包与记录'],
+ ['主叫 A','系统版本、设备、权限、监听地址'],['被叫 B','系统版本、设备、权限、监听地址'],
+ ['网络与呼叫方式','接入方式、服务器、UDP / TCP、测试号码'],['呼叫标识与抓包点','Call-ID、接口、方向，区分代理和直连']
+];
+const checks=[
+  [
+    "硬件预检",
+    "听回声、确认画面源，分别拒绝和允许权限后复查提示"
+  ],
+  [
+    "校内注册",
+    "记录挑战状态、重发 CSeq、最终状态、Contact 与有效期，不抄 Authorization"
+  ],
+  [
+    "呼叫中心",
+    "记录响应码、应答音频格式、提示音与回声。校内号码和能力以当期安排为准"
+  ],
+  [
+    "代理互拨",
+    "A 呼 B、B 呼 A，核对 SIP 最终响应、双方声音、视频解码、BYE"
+  ],
+  [
+    "双机直连",
+    "互换可达 URI，核对无 REGISTER、双方对端地址、挂断及回拨"
+  ],
+  [
+    "操作与隐私",
+    "语音升级视频、主动发图、静音、暂停、双方保持恢复，检查停发状态"
+  ],
+  [
+    "扩展功能",
+    "文字往返、58#、经同意录音与回放、换账号检查记录"
+  ],
+  [
+    "NAT 与故障排查",
+    "分别记两端 SIP 回程、音频与视频选中地址类型、双方收发数和恢复情况"
+  ],
+  [
+    "收尾",
+    "注销、关闭设备与测试床。记录任何未通过项、临时措施和复测结果"
+  ]
+];
+let dirty=false, pending=0;
+function edited(){dirty=true; byId('status').textContent=''}
+function field(parent,label,hint){
+  const t=make('textarea'); t.autocomplete='off'; t.rows=3; t.placeholder=hint; t.setAttribute('aria-label',label);
+  parent.append(t); return t;
+}
+const details=detailSpecs.map(([name,hint])=>{
+  const label=make('label',name); byId('details').append(label); return field(label,name,hint);
+});
+const tests=checks.map(([title,guide])=>{
+  const row=make('div'); row.className='test';
+  row.append(make('strong',title),make('p',guide));byId('tests').append(row);
+  return field(row,title+'实测','实际观察、帧号或未测原因');
+});
+document.addEventListener('input',event=>{if(event.target.tagName==='TEXTAREA')edited()});
+for(const node of document.querySelectorAll('textarea')){
+  const paper=make('div');paper.className='onpaper';node.after(paper);
+  const update=()=>paper.textContent=node.value;
+  node.addEventListener('input',update);window.addEventListener('beforeprint',update);
+}
+function lock(change){
+  pending+=change;
+  byId('save').disabled=byId('print').disabled=pending>0;
+}
+const files=['主叫程序','被叫程序','抓包 A','抓包 B'].map((name,index)=>{
+  const row=make('div'); row.className='file'; const file=make('input');file.type='file';file.hidden=true;
+  const label=make('label',name);file.id='file'+index;label.htmlFor=file.id;
+  const pick=make('button','选文件'),clear=make('button','移除'),output=make('output');
+  pick.setAttribute('aria-label','选择'+name);clear.setAttribute('aria-label','移除'+name);
+  output.setAttribute('aria-live','polite');
+  const item={name,record:''};
+  function render(){
+    output.textContent=item.record; clear.hidden=!item.record; output.className='';
+  }
+  clear.onclick=()=>{item.record=''; render(); edited()};
+  pick.onclick=()=>file.click();
+  file.onchange=async()=>{
+    const selected=file.files[0];file.value='';
+    if(!selected)return;
+    item.record=''; render(); edited();
+    lock(1);pick.disabled=true;file.disabled=true;output.textContent='正在计算…';
+    try{
+      if(selected.size>128*1024*1024)throw new Error('too large');
+      const raw=await crypto.subtle.digest('SHA-256',await selected.arrayBuffer());
+      const sha=Array.from(new Uint8Array(raw),b=>b.toString(16).padStart(2,'0')).join('');
+      item.record=selected.name+' · '+selected.size+' B · '+sha;
+      render();
+    }catch{
+      output.textContent='未计算摘要，请改用手工记录。'; output.className='warn';
+    }finally{pick.disabled=false;file.disabled=false;lock(-1)}
+  };
+  row.append(label,pick,file,output,clear);byId('files').append(row);render();return item;
+});
+function note(value){
+  return (value.trim()||'未填写').split(/\r?\n/).map(line=>'    '+line).join('\n');
+}
+function markdown(){
+  const pieces=['# 语音与视频现场复验记录表','## 现场环境与通话标识'];
+  details.forEach((t,i)=>pieces.push('### '+detailSpecs[i][0],note(t.value)));
+  pieces.push('## 文件与 SHA-256');
+  files.forEach(item=>pieces.push('### '+item.name,note(item.record)));
+  pieces.push('### 补充文件、手工摘要或未采集原因',note(byId('notes').value),'## 操作、实测与关键帧');
+  tests.forEach((t,i)=>pieces.push('### '+checks[i][0],checks[i][1],note(t.value)));
+  return pieces.join('\n\n')+'\n';
+}
+byId('save').onclick=()=>{
+  if(pending)return;
+  const link=make('a'),url=URL.createObjectURL(new Blob(['\ufeff',markdown()],{type:'text/markdown;charset=utf-8'}));
+  link.href=url;link.download='现场复验-'+new Date().toISOString().replace(/\D/g,'').slice(0,17)+'Z.md';
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+  byId('status').textContent='已请求下载，请核查保存的文件。';dirty=false;
+};
+byId('print').onclick=()=>{if(!pending)window.print()};
+window.addEventListener('beforeunload',e=>{if(dirty||pending){e.preventDefault();e.returnValue=''}});
+</script>
+</html>

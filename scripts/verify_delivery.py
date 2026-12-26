@@ -86,6 +86,9 @@ def check_scenario(name, events):
               e["inputControl"] is tone and e["playbackControl"] is False, "Audio route and controls differ")
     if name == "register":
         one("unregister_and_register")
+        shutdown = one("control_shutdown")
+        check(shutdown["activeConnections"] == 2 and shutdown["pendingLine"] is True
+              and shutdown["exitCode"] == 0, "Attached control connection on exit was not verified")
     elif name == "direct":
         codec = one("preferred_codecs")
         check(codec["audio"] == "opus" and codec["video"] == "VP8", "Unexpected direct codec")
@@ -340,6 +343,7 @@ def check_documents(root, data, timeline):
     md = (root / (REPORT + ".md")).read_text(encoding="utf-8")
     numbered = report_facts.markdown_tables(md)
     report_facts.compare_measurements(root, numbered, data, timeline)
+    report_facts.compare_upgrade(md, data, timeline)
     pictures = re.findall(r"!\[.*?\]\((.+?\.png)\)", md)
     with ZipFile(root / (REPORT + ".docx")) as z:
         doc = ET.fromstring(z.read("word/document.xml"))

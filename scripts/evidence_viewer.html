@@ -160,6 +160,17 @@ function displayTable(parent,heads,rows){
   parent.append(scroll);
 }
 function filter(s){$('filter').value=s;$('notice').textContent=''}
+function streamFilter(s){
+  // STUN/ICE can leave an otherwise valid RTP datagram classified as UDP.
+  // The fixed RTP header has the 32-bit SSRC at offset 8, in network order.
+  // Limit the alternative to the observed flow, direction and frame span.
+  const id=hex(s.ssrc),bytes=id.slice(2).match(/../g).join(':');
+  const [src,sport]=s.src.split(':'),[dst,dport]=s.dst.split(':');
+  return '(rtp.ssrc == '+id+' || udp.payload[8:4] == '+bytes+')'+
+    ' && ip.src == '+src+' && udp.srcport == '+sport+
+    ' && ip.dst == '+dst+' && udp.dstport == '+dport+
+    ' && frame.number >= '+s.first+' && frame.number <= '+s.last;
+}
 $('copy').onclick=async()=>{
   try {await navigator.clipboard.writeText($('filter').value);$('notice').textContent='已复制'}
   catch { $('filter').select(); $('notice').textContent=document.execCommand('copy')?'已复制':'请选择并复制' }
@@ -355,7 +366,7 @@ function timeline(table) {
     for(const cursor of cursors) for(const coord of ['x1','x2'])cursor.setAttribute(coord,r[1]*10/unit);
     out.textContent='#'+r[0]+'　'+(r[1]/1e6).toFixed(6)+' s　序号 '+r[2]+'　时间戳 '+r[3]+'　PT '+r[4]+'　M='+r[5]+'　载荷 '+r[6]+' 字节';
     seekBar.setAttribute('aria-valuetext',out.textContent);
-    filter('rtp.ssrc == '+hex(active.ssrc));
+    filter(streamFilter(active));
   }
   seekBar.oninput=()=>seek(Number(seekBar.value));
   prev.onclick=()=>seek(Number(seekBar.value)-1);
@@ -423,7 +434,8 @@ function showStream(s){
       '#'+b.frame,b.type===200?'SR':'RR',hex(b.ssrc),r.cumulativeLost,r.fraction256+'/256',r.jitterTicks]));
   }else detail.append(el('p','当前文件未观察到针对该 SSRC 的接收报告块。','muted'));
   detail.append(el('p','缺口是扩展序号区间内未观察到的序号。单点记录无法判定成因。表中抖动来自本接口的到达时刻和 RTP 时钟，接收报告中的抖动由对端计算。','disclaimer'));
-  filter('rtp.ssrc == '+hex(s.ssrc));
+  detail.append(el('p','复制的过滤器同时检查 RTP 的 SSRC 字段和 UDP 载荷第 9 至 12 字节，并限定方向和帧号范围。若 Wireshark 将媒体识别为普通 UDP，仍可定位原包，再按 SDP 选择“解码为 RTP”。','disclaimer'));
+  filter(streamFilter(s));
 }
 function showPaths(){
   const p=$('paths');
@@ -439,7 +451,7 @@ function showPaths(){
     p.append(el('p','客户端读数为音频累计丢 '+a.audioLost+' 包、视频累计丢 '+a.videoLost+' 包。'+
         (a.indicatorShown?'中断提示已出现。':'未观察到中断提示。')+'放行后本轮又观察到 '+a.decodedAfter+' 帧解码输出。'));
     const r=data.linkComparison.streams.find(s=>s.user==='3002'&&s.kind==='audio');
-    filter('rtp.ssrc == '+hex(r.ssrc));
+    filter(streamFilter(item.streams.find(s=>s.ssrc===r.ssrc&&s.kind===r.kind&&s.user===r.user)));
   }
   if(current===10||current===11){
     const n=data.natCorrelation;

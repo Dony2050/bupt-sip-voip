@@ -14,9 +14,16 @@ const workspaceDir = path.resolve(out);
 const input = source ? path.resolve(source) : path.join(here,'BUPT_计网实验_基于PJSIP的音视频SIP通信系统汇报.pptx');
 const { SKILL_DIR, RUNTIME_PYTHON } = process.env;
 const draftOnly = process.argv.includes('--draft');
-const require = createRequire(import.meta.url);
-const { FileBlob, PresentationFile, SpreadsheetFile, Workbook } = await import(pathToFileURL(require.resolve('@oai/artifact-tool')).href);
+// The final import check runs in a separate Node process. Resolve the
+// authoring libraries and validator from the same module directory.
 if (!SKILL_DIR || (!draftOnly && !RUNTIME_PYTHON)) throw Error('请配置 SKILL_DIR 和 RUNTIME_PYTHON。');
+const modules = process.env.RUNTIME_NODE_MODULES || process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
+if ((!draftOnly || modules) && (!modules || !path.isAbsolute(modules) ||
+    !(await fs.stat(modules).catch(() => null))?.isDirectory())) {
+  throw Error('请将 RUNTIME_NODE_MODULES 设为制作环境 node_modules 的绝对路径。详见 docs/交付与复现.md。');
+}
+const require = createRequire(modules ? path.join(modules, '__runtime__.cjs') : import.meta.url);
+const { FileBlob, PresentationFile, SpreadsheetFile, Workbook } = await import(pathToFileURL(require.resolve('@oai/artifact-tool')).href);
 const helperPath = file => path.join(SKILL_DIR, 'container_tools', file);
 const helper = file => import(pathToFileURL(helperPath(file)).href);
 const { defineLayoutSlot, fillLayoutSlot, addSlideNumber } = await helper('native_layout_slots.mjs');

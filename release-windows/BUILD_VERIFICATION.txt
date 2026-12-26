@@ -1,14 +1,14 @@
 BUPT-SipPhone Windows x64 便携包核验记录
 
-应用源码    d96ed9f388a04d1d627257a0ed8e2b8601d9507a
-构建与测试  https://github.com/Dony2050/bupt-sip-voip/actions/runs/51994067153
+应用源码    c7452c1391efce720177376d04e58492e3ca0081
+构建与测试  https://github.com/Dony2050/bupt-sip-voip/actions/runs/52001025534
 构建环境    Windows Server 2025，MSVC 19.52.37032.0，CMake + Ninja，Release
 依赖       Qt 6.8.3，PJSIP 2.18，SDL2 2.32.10，OpenH264 2.7.0，libvpx 1.17.0，Opus 1.6.1
 
 BUPT-SipPhone.exe SHA-256
-55b5d4f462d4c10ccde007371abee7d949df9cb10b97dfa1616fba534fd9b4f6
+bda01fcf48cc7af7170f547e27a26348ab737b7c325afeb4afe11ba7c24f0b13
 BUPT-SipPhone-win64.zip SHA-256
-2890ae7f6f246e51f0057f0c001e1c194fba1390a638550041d946b6b017939d
+cee0f0d08d9372d2dc284572d792130c95d72d50fb10245594d86a7e1c45deac
 
 请完整解压，打开 BUPT-SipPhone-win64/README_Windows.txt。程序、Qt 平台插件、编解码器、
 运行库和 Notices 必须保留相对路径。PowerShell 可用 Get-FileHash .\BUPT-SipPhone.exe 验证。
@@ -19,6 +19,7 @@ CI 使用 client/scripts/build_windows.ps1 完成两项 CTest、部署和自检�
 再以隔离 PATH 从含中文和空格的目录启动包内程序与 Qt windows 平台插件。主机代码页 1252。
 七个场景均通过，详见 e2e_run_report.json（换行统一为 LF）。场景包括注册与注销、P2P、
 代理、IVR、撤销与忙线、TCP 和语音升级视频。截图见 docs/screenshots 下的 01–04、06、10 与 11。
+注册场景还验证两条本地控制连接保持开启时可正常退出。
 recordings 目录保留本轮三段 WAV，包含双音、静音和录音中退出。
 使用 PCM 测试音、Studio Cam、彩条和空声卡。没有在此 Windows 环境上抓包或运行 coturn。
 接口抓包来自同一应用提交的独立 Linux 构建。Windows 教室电脑仍须复测麦克风、摄像头、
