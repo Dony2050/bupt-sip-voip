@@ -1,4 +1,7 @@
 #include "SipInspectorWidget.h"
+#include "../core/SipTrace.h"
+#include <QSaveFile>
+#include <QSignalBlocker>
 
 #include <QApplication>
 #include <QClipboard>
@@ -113,8 +116,7 @@ private:
 
 namespace {
 bool hasRealSdpBody(const SipPacketRecord& rec) {
-    return rec.rawMessage.contains(QStringLiteral("\nv=0")) ||
-           rec.rawMessage.contains(QStringLiteral("\r\nv=0"));
+    return rec.hasSdp;
 }
 
 // Restrained Wireshark-inspired subtle row tint palette (crisp in both Light and Dark)
@@ -175,19 +177,31 @@ SipInspectorWidget::SipInspectorWidget(QWidget* parent) : QWidget(parent) {
     auto* topBar = new QHBoxLayout();
     topBar->setSpacing(10);
 
-    auto* titleLbl = new QLabel(QStringLiteral("SIP / SDP 实时信令抓包"), card);
+    auto* titleLbl = new QLabel(QStringLiteral("SIP / SDP 信令记录"), card);
     titleLbl->setProperty("role", "sectionTitle");
 
     filterEdit_ = new QLineEdit(card);
     filterEdit_->setProperty("mono", true);
     filterEdit_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
     filterEdit_->setFixedHeight(32);
-    filterEdit_->setPlaceholderText(QStringLiteral("按方法/状态码/摘要过滤 (INVITE, REGISTER, 200, MESSAGE)..."));
+    filterEdit_->setPlaceholderText(QStringLiteral("方法、状态码、Call-ID 或 SDP"));
     filterEdit_->setClearButtonEnabled(true);
     connect(filterEdit_, &QLineEdit::textChanged, this, [this]() { rebuildTable(); });
 
     sdpOnlyCheck_ = new QCheckBox(QStringLiteral("仅显示含 SDP"), card);
     connect(sdpOnlyCheck_, &QCheckBox::toggled, this, [this]() { rebuildTable(); });
+
+    focusBtn_ = new QPushButton(QStringLiteral("聚焦会话"), card);
+    focusBtn_->setCheckable(true);
+    focusBtn_->setEnabled(false);
+    focusBtn_->setProperty("btnRole", "ghost");
+    focusBtn_->setToolTip(QStringLiteral("按所选行的 Call-ID 筛选，可继续按方法和 SDP 过滤"));
+    connect(focusBtn_, &QPushButton::toggled, this, [this](bool on) {
+        focusedCall_ = on && selectedStorageIndex_ >= 0 ? packets_[selectedStorageIndex_].callId : QString();
+        focusBtn_->setText(on ? QStringLiteral("全部会话") : QStringLiteral("聚焦会话"));
+        manualSelection_ = on;
+        rebuildTable();
+    });
 
     countLabel_ = new QLabel(QStringLiteral("0 条信令"), card);
     countLabel_->setProperty("pill", "info");
@@ -204,6 +218,7 @@ SipInspectorWidget::SipInspectorWidget(QWidget* parent) : QWidget(parent) {
     topBar->addWidget(titleLbl);
     topBar->addWidget(filterEdit_, 1);
     topBar->addWidget(sdpOnlyCheck_);
+    topBar->addWidget(focusBtn_);
     topBar->addWidget(countLabel_);
     topBar->addWidget(clearBtn_);
     topBar->addWidget(exportBtn_);
@@ -252,6 +267,8 @@ SipInspectorWidget::SipInspectorWidget(QWidget* parent) : QWidget(parent) {
                 showPacketDetails(idItem->data(Qt::UserRole).toInt());
             });
 
+    connect(packetTable_, &QTableWidget::cellClicked, this, [this](int, int) { manualSelection_ = true; });
+
     // Right raw SIP/SDP detail viewer
     auto* detailWrap = new QWidget(splitter);
     auto* detailLayout = new QVBoxLayout(detailWrap);
@@ -260,16 +277,26 @@ SipInspectorWidget::SipInspectorWidget(QWidget* parent) : QWidget(parent) {
 
     auto* detailHeader = new QHBoxLayout();
     detailMetaLabel_ = new QLabel(QStringLiteral("点击左侧信令查看完整 SIP 头部与 SDP 载荷"), detailWrap);
+    detailMetaLabel_->setTextFormat(Qt::PlainText);
+    detailMetaLabel_->setMinimumWidth(0);
+    detailMetaLabel_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
     detailMetaLabel_->setProperty("role", "caption");
     detailMetaLabel_->setProperty("mono", true);
 
-    copyBtn_ = new QPushButton(QStringLiteral("复制原文"), detailWrap);
+    copyBtn_ = new QPushButton(QStringLiteral("复制脱敏文本"), detailWrap);
     copyBtn_->setProperty("btnRole", "ghost");
     connect(copyBtn_, &QPushButton::clicked, this, &SipInspectorWidget::copySelectedRaw);
 
     detailHeader->addWidget(detailMetaLabel_, 1);
     detailHeader->addWidget(copyBtn_);
     detailLayout->addLayout(detailHeader);
+    transactionLabel_ = new QLabel(detailWrap);
+    transactionLabel_->setProperty("role", "caption");
+    transactionLabel_->setTextFormat(Qt::PlainText);
+    transactionLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    transactionLabel_->setWordWrap(true);
+    transactionLabel_->setText(QStringLiteral("鉴权、密钥与消息正文已隐藏。仅显示应用层信令。"));
+    detailLayout->addWidget(transactionLabel_);
 
     detailText_ = new QPlainTextEdit(detailWrap);
     detailText_->setObjectName(QStringLiteral("RawSipText"));
@@ -279,7 +306,7 @@ SipInspectorWidget::SipInspectorWidget(QWidget* parent) : QWidget(parent) {
     QFont mf = QFontDatabase::systemFont(QFontDatabase::FixedFont);
     mf.setPointSize(11);
     detailText_->setFont(mf);
-    detailText_->setPlaceholderText(QStringLiteral("原始 SIP Headers + SDP Body 报文将在此实时语法高亮显示..."));
+    detailText_->setPlaceholderText(QStringLiteral("选择一条信令，查看脱敏的 SIP 头部和 SDP 内容。"));
 
     highlighter_ = new SipSdpSyntaxHighlighter(detailText_->document());
     detailLayout->addWidget(detailText_, 1);
@@ -294,9 +321,16 @@ SipInspectorWidget::SipInspectorWidget(QWidget* parent) : QWidget(parent) {
 }
 
 void SipInspectorWidget::appendPacket(const bupt::SipPacketRecord& record) {
+    // Bound both retained text and QTableWidget allocations. Batch eviction
+    // avoids rebuilding the table for every subsequent incoming packet.
+    if (packets_.size() >= 1000) {
+        packets_.remove(0, 100);
+        selectedStorageIndex_ = std::max(-1, selectedStorageIndex_ - 100);
+        rebuildTable();
+    }
     const int storageIdx = packets_.size();
     packets_.push_back(record);
-    countLabel_->setText(QStringLiteral("%1 条信令").arg(packets_.size()));
+
 
     if (matchesFilter(record)) {
         auto* sb = packetTable_->verticalScrollBar();
@@ -312,16 +346,27 @@ void SipInspectorWidget::appendPacket(const bupt::SipPacketRecord& record) {
                 : false;
         const bool isInviteWithSdp =
             isRealSdp && record.methodOrStatus.startsWith(QStringLiteral("INVITE"), Qt::CaseInsensitive);
-        if (selectedStorageIndex_ < 0 || (!selectedHasRealSdp && isRealSdp) || isInviteWithSdp) {
+        if (selectedStorageIndex_ < 0 || (!manualSelection_ && ((!selectedHasRealSdp && isRealSdp) || isInviteWithSdp))) {
             const int row = packetTable_->rowCount() - 1;
             packetTable_->selectRow(row);
             showPacketDetails(storageIdx);
         }
     }
+    countLabel_->setText(QStringLiteral("%1 / %2").arg(packetTable_->rowCount()).arg(packets_.size()));
 }
 
 void SipInspectorWidget::clear() {
     packets_.clear();
+    manualSelection_ = false;
+    focusedCall_.clear();
+    const QSignalBlocker block(focusBtn_);
+    focusBtn_->setChecked(false);
+    focusBtn_->setEnabled(false);
+    focusBtn_->setText(QStringLiteral("聚焦会话"));
+    filterEdit_->clear();
+    sdpOnlyCheck_->setChecked(false);
+    transactionLabel_->clear();
+    copyBtn_->setEnabled(false);
     selectedStorageIndex_ = -1;
     packetTable_->setRowCount(0);
     detailText_->clear();
@@ -338,6 +383,7 @@ void SipInspectorWidget::setDarkTheme(bool dark) {
 }
 
 bool SipInspectorWidget::matchesFilter(const bupt::SipPacketRecord& record) const {
+    if (!focusedCall_.isEmpty() && record.callId != focusedCall_) return false;
     if (sdpOnlyCheck_->isChecked() && !hasRealSdpBody(record)) {
         return false;
     }
@@ -369,7 +415,7 @@ void SipInspectorWidget::addRowForPacket(const bupt::SipPacketRecord& record, in
         dirDisplay,
         record.protocol.isEmpty() ? QStringLiteral("UDP") : record.protocol,
         methodDisplay,
-        record.summary,
+        record.cseq.isEmpty() ? record.summary : record.cseq + QStringLiteral(" · ") + record.summary,
     };
 
     QFont mono = QFontDatabase::systemFont(QFontDatabase::FixedFont);
@@ -399,14 +445,27 @@ void SipInspectorWidget::addRowForPacket(const bupt::SipPacketRecord& record, in
 }
 
 void SipInspectorWidget::rebuildTable() {
+    const auto previous = selectedStorageIndex_;
+    selectedStorageIndex_ = -1;
     packetTable_->setRowCount(0);
+    int selectedRow = -1;
     for (int i = 0; i < packets_.size(); ++i) {
         if (matchesFilter(packets_[i])) {
             addRowForPacket(packets_[i], i);
+            if (i == previous) selectedRow = packetTable_->rowCount() - 1;
         }
     }
-    if (packetTable_->rowCount() > 0) {
-        packetTable_->scrollToBottom();
+    countLabel_->setText(QStringLiteral("%1 / %2").arg(packetTable_->rowCount()).arg(packets_.size()));
+    if (packetTable_->rowCount()) {
+        if (selectedRow < 0) selectedRow = 0;
+        packetTable_->selectRow(selectedRow);
+        showPacketDetails(packetTable_->item(selectedRow, 0)->data(Qt::UserRole).toInt());
+    } else {
+        detailText_->clear();
+        detailMetaLabel_->setText(QStringLiteral("没有匹配的信令"));
+        transactionLabel_->clear();
+        copyBtn_->setEnabled(false);
+        focusBtn_->setEnabled(!focusedCall_.isEmpty());
     }
 }
 
@@ -423,11 +482,22 @@ void SipInspectorWidget::showPacketDetails(int storageIndex) {
     detailMetaLabel_->setText(QStringLiteral("#%1 [%2 %3] %4 · %5")
                                   .arg(rec.id > 0 ? rec.id : (storageIndex + 1))
                                   .arg(dir, rec.protocol, endpoints, rec.methodOrStatus));
+    focusBtn_->setEnabled(!rec.callId.isEmpty() || !focusedCall_.isEmpty());
+    copyBtn_->setEnabled(true);
+    QStringList notes;
+    if (!rec.cseq.isEmpty()) notes << QStringLiteral("CSeq ") + rec.cseq;
+    const auto timing = requestTiming(packets_, storageIndex);
+    if (!timing.isEmpty()) notes << timing;
+    if (!rec.mediaSummary.isEmpty()) notes << rec.mediaSummary;
+    if (rec.candidateCount) notes << QStringLiteral("候选 %1").arg(rec.candidateCount);
+    transactionLabel_->setText(notes.join(QStringLiteral(" · ")));
+    transactionLabel_->setToolTip(QStringLiteral("Call-ID  %1\nVia branch  %2\n耗时为同一事务本端首个可见请求至响应的间隔。").arg(rec.callId, rec.branch));
+    detailMetaLabel_->setToolTip(detailMetaLabel_->text());
     detailText_->setPlainText(rec.rawMessage);
 }
 
 void SipInspectorWidget::exportLogs() {
-    if (packets_.isEmpty()) {
+    if (!packetTable_->rowCount()) {
         QMessageBox::information(this, QStringLiteral("导出 SIP 信令日志"),
                                  QStringLiteral("当前尚无捕获到的 SIP 报文可导出。"));
         return;
@@ -436,13 +506,13 @@ void SipInspectorWidget::exportLogs() {
         QStringLiteral("bupt_sip_capture_%1.log")
             .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss")));
     const QString path = QFileDialog::getSaveFileName(
-        this, QStringLiteral("导出 SIP / SDP 信令抓包日志"), defaultName,
+        this, QStringLiteral("导出已过滤的 SIP / SDP 脱敏日志"), defaultName,
         QStringLiteral("Log Files (*.log *.txt);;All Files (*)"));
     if (path.isEmpty()) {
         return;
     }
 
-    QFile f(path);
+    QSaveFile f(path);
     if (!f.open(QIODevice::WriteOnly | QIODevice::Text)) {
         QMessageBox::warning(this, QStringLiteral("导出失败"),
                              QStringLiteral("无法写入文件: %1").arg(path));
@@ -450,6 +520,7 @@ void SipInspectorWidget::exportLogs() {
     }
 
     QTextStream out(&f);
+    out << "SIP application trace | filtered & redacted | Content-Length refers to original body | not a PCAP\n";
     for (const auto& rec : packets_) {
         if (!matchesFilter(rec)) {
             continue;
@@ -462,7 +533,10 @@ void SipInspectorWidget::exportLogs() {
         out << "--------------------------------------------------------------------\n";
         out << rec.rawMessage << "\n\n";
     }
-    f.close();
+    out.flush();
+    if (out.status() != QTextStream::Ok || !f.commit()) {
+        QMessageBox::warning(this, QStringLiteral("导出失败"), QStringLiteral("无法完整写入信令日志"));
+    }
 }
 
 void SipInspectorWidget::copySelectedRaw() {

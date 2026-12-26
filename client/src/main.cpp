@@ -8,6 +8,10 @@
 #include <QCommandLineParser>
 #include <QCoreApplication>
 #include <QTextStream>
+#include <QDir>
+#include <QFileInfo>
+#include <QLockFile>
+#include <QMessageBox>
 #include <cstring>
 #include <memory>
 
@@ -49,6 +53,11 @@ void setupParser(QCommandLineParser& parser) {
     parser.addOption({QStringLiteral("port"),
                       QStringLiteral("Local SIP UDP/TCP bind port (0 = auto)."),
                       QStringLiteral("localPort")});
+    parser.addOption({QStringLiteral("local-ip"), QStringLiteral("IPv4 address to bind and announce (auto if omitted)."), QStringLiteral("ipv4")});
+    parser.addOption({QStringLiteral("tcp"), QStringLiteral("Use SIP over TCP; RTP remains UDP.")});
+    parser.addOption({QStringLiteral("force-relay"), QStringLiteral("Use TURN relay candidates only for ICE testing.")});
+    parser.addOption({QStringLiteral("audio-file"), QStringLiteral("Loop a mono PCM16 WAV as the microphone with --null-audio."), QStringLiteral("path")});
+    parser.addOption({QStringLiteral("no-video"), QStringLiteral("Disable preview and video calls.")});
     parser.addOption({QStringLiteral("stun"),
                       QStringLiteral("STUN server host:port (e.g. 127.0.0.1:3478)."),
                       QStringLiteral("host:port")});
@@ -64,7 +73,7 @@ void setupParser(QCommandLineParser& parser) {
     parser.addOption({QStringLiteral("p2p"),
                       QStringLiteral("Enable serverless P2P direct SIP calling mode.")});
     parser.addOption({QStringLiteral("colorbar"),
-                      QStringLiteral("Use virtual Studio Cam / Colorbar generator as video capture source.")});
+                      QStringLiteral("Use the standard color bar generator as video capture source.")});
     parser.addOption({QStringLiteral("studio-cam"),
                       QStringLiteral("Explicitly select BUPT Studio Cam as video capture source.")});
     parser.addOption({QStringLiteral("video-source"),
@@ -91,10 +100,26 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
         cfg = bupt::AccountConfig::p2pDirectPreset(user, localPort);
     }
 
+    if (parser.isSet(QStringLiteral("server")) && !parser.isSet(QStringLiteral("p2p"))) {
+        const auto server = parser.value(QStringLiteral("server")).trimmed();
+        if (cfg.p2pMode || cfg.registrarHost.compare(server, Qt::CaseInsensitive) != 0) {
+            cfg.password.clear();
+            cfg.stunServer.clear();
+            cfg.enableIce = cfg.enableTurn = cfg.forceRelay = false;
+            cfg.localAddress.clear();
+        }
+        cfg.p2pMode = false;
+    }
+    if (parser.isSet(QStringLiteral("local-ip"))) cfg.localAddress = parser.value(QStringLiteral("local-ip")).trimmed();
+    if (parser.isSet(QStringLiteral("audio-file"))) cfg.audioFile = QFileInfo(parser.value(QStringLiteral("audio-file"))).absoluteFilePath();
+    if (parser.isSet(QStringLiteral("tcp"))) cfg.useTcp = true;
+    if (parser.isSet(QStringLiteral("force-relay"))) cfg.forceRelay = true;
+    if (parser.isSet(QStringLiteral("no-video"))) cfg.enableVideo = false;
     if (parser.isSet(QStringLiteral("profile"))) {
         cfg.profileName = parser.value(QStringLiteral("profile"));
     }
     if (parser.isSet(QStringLiteral("user"))) {
+        if (cfg.username != parser.value(QStringLiteral("user"))) cfg.password.clear();
         cfg.username = parser.value(QStringLiteral("user"));
         cfg.displayName = QStringLiteral("BUPT 分机 %1").arg(cfg.username);
     }
@@ -129,7 +154,7 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
     }
     if (parser.isSet(QStringLiteral("colorbar"))) {
         cfg.useColorbarSource = true;
-        cfg.videoSourceMode = QStringLiteral("studio");
+        cfg.videoSourceMode = QStringLiteral("colorbar");
     }
     if (parser.isSet(QStringLiteral("studio-cam"))) {
         cfg.useColorbarSource = true;
@@ -138,7 +163,7 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
     if (parser.isSet(QStringLiteral("video-source"))) {
         const QString mode = parser.value(QStringLiteral("video-source")).trimmed().toLower();
         cfg.videoSourceMode = mode;
-        cfg.useColorbarSource = (mode != QStringLiteral("camera"));
+        cfg.useColorbarSource = mode == QStringLiteral("studio") || mode == QStringLiteral("colorbar");
     }
     if (parser.isSet(QStringLiteral("null-audio"))) {
         cfg.useNullAudio = true;
@@ -174,7 +199,7 @@ int runSelfTest(int argc, char* argv[]) {
     }
 
     out << "Local SIP URI: " << engine.localSipUri() << "\n";
-    out << "Bound UDP Port: " << engine.boundUdpPort() << "\n";
+    out << "Bound SIP Port: " << engine.boundSipPort() << "\n";
 
     const QStringList audioDevs = engine.listAudioDevices();
     out << "Audio Devices (" << audioDevs.size() << "):\n";
@@ -221,12 +246,28 @@ int main(int argc, char* argv[]) {
     const QString dataDir = parser.value(QStringLiteral("data-dir"));
 
     auto storage = std::make_unique<bupt::CallStorage>(profile, dataDir);
-    storage->load();
+    const auto fail = [&parser](const QString& reason) {
+        QTextStream(stderr) << reason << Qt::endl;
+        if (!parser.isSet(QStringLiteral("control-port"))) QMessageBox::warning(nullptr, QStringLiteral("BUPT-SipPhone"), reason);
+        return 2;
+    };
+    for (const auto& key : {QStringLiteral("port"), QStringLiteral("server-port"), QStringLiteral("control-port")}) {
+        if (!parser.isSet(key)) continue;
+        bool ok = false;
+        const auto number = parser.value(key).toInt(&ok);
+        if (!ok || number < (key == QStringLiteral("port") ? 0 : 1) || number > 65535)
+            return fail(QStringLiteral("无效的端口参数 --%1").arg(key));
+    }
+    if (!QDir().mkpath(storage->dataDirectory())) return fail(QStringLiteral("无法创建配置目录"));
+    QLockFile lock(storage->storageFilePath() + QStringLiteral(".lock"));
+    if (!lock.tryLock()) return fail(QStringLiteral("配置被占用或无法写入，请为第二个窗口指定不同的 --profile"));
+    if (!storage->load() && QFileInfo::exists(storage->storageFilePath())) {
+        return fail(QStringLiteral("配置文件无法读取或格式不兼容，已保留原文件。请检查 %1").arg(storage->storageFilePath()));
+    }
 
     bupt::AccountConfig cfg = storage->accountConfig();
     applyCliOverrides(parser, cfg);
     storage->setAccountConfig(cfg);
-    storage->save();
 
     const bool autoAnswer = parser.isSet(QStringLiteral("auto-answer"));
     const int controlPort = parser.isSet(QStringLiteral("control-port"))

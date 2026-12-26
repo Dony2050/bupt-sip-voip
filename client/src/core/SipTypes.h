@@ -2,6 +2,7 @@
 
 #include <QMetaType>
 #include <QString>
+#include <QRegularExpression>
 #include <QtGlobal>
 
 namespace bupt {
@@ -14,10 +15,14 @@ struct AccountConfig {
     QString registrarHost = QStringLiteral("127.0.0.1");
     int registrarPort = 5060;
     int localUdpPort = 0;  // 0 = auto ephemeral port, or explicit e.g. 5062
+    QString localAddress;  // Empty = select an active IPv4 interface automatically
     bool useTcp = false;
+    QString audioFile;     // Runtime only. WAV test input on the null sound clock.
+    bool forceRelay = false;
     bool p2pMode = false;  // true = direct sip:ip:port without SIP Registrar
-    bool enableIce = true;
-    QString stunServer = QStringLiteral("127.0.0.1:3478");
+    bool rememberPasswords = false;
+    bool enableIce = false;
+    QString stunServer;
     bool enableTurn = false;
     QString turnServer = QStringLiteral("127.0.0.1:3478");
     QString turnUser = QStringLiteral("bupt");
@@ -29,6 +34,12 @@ struct AccountConfig {
     bool useColorbarSource = false;
     QString videoSourceMode = QStringLiteral("auto");  // "auto" | "studio" | "camera" | "colorbar"
     bool useNullAudio = false;
+
+    static QString demoPassword(const QString& user) {
+        if (user == QStringLiteral("3001") || user == QStringLiteral("3002") || user == QStringLiteral("3003"))
+            return QStringLiteral("bupt") + user;
+        return {};
+    }
 
     static AccountConfig localServerPreset(const QString& user = QStringLiteral("3001"),
                                            const QString& pass = QStringLiteral("bupt3001"),
@@ -43,8 +54,8 @@ struct AccountConfig {
         cfg.localUdpPort = localPort;
         cfg.useTcp = false;
         cfg.p2pMode = false;
-        cfg.enableIce = true;
-        cfg.stunServer = QStringLiteral("127.0.0.1:3478");
+        cfg.enableIce = false;
+        cfg.stunServer.clear();
         cfg.enableTurn = false;
         cfg.turnServer = QStringLiteral("127.0.0.1:3478");
         cfg.turnUser = QStringLiteral("bupt");
@@ -124,6 +135,13 @@ struct SipPacketRecord {
     QString protocol;
     QString rawMessage;
     bool hasSdp = false;
+    bool response = false;
+    qint64 monotonicMs = 0;
+    QString callId;
+    QString cseq;
+    QString branch;
+    QString mediaSummary;
+    int candidateCount = 0;
 };
 
 struct QosSnapshot {
@@ -139,6 +157,14 @@ struct QosSnapshot {
     QString videoCodec;
     QString videoResolution;
     double videoFps = 0.0;
+    bool hasRtt = false;
+    bool hasJitter = false;
+    quint32 audioTxPackets = 0;
+    quint32 audioRxPackets = 0;
+    quint32 videoTxPackets = 0;
+    quint32 videoRxPackets = 0;
+    QString audioIcePair;
+    QString videoIcePair;
     quint32 txPackets = 0;
     quint32 rxPackets = 0;
     quint32 rxLost = 0;
@@ -162,6 +188,7 @@ struct ContactItem {
 };
 
 struct CallHistoryItem {
+    QString ownerKey;
     QString timestamp;
     QString peerUri;
     QString direction;  // "呼出" / "呼入" / "未接"
@@ -171,13 +198,14 @@ struct CallHistoryItem {
 };
 
 struct ChatMessageItem {
+    quintptr pendingId = 0; // In-process correlation token, never persisted.
     QString timestamp;
     QString ownerKey;      // Canonical local account key (e.g. "3001@127.0.0.1") for account-level isolation
     QString peerUri;       // Cleaned peer SIP URI (without angle brackets or display name)
     bool outgoing = false;
     QString text;
     bool delivered = true;
-    int deliveryState = 1; // 0 = sending, 1 = delivered (2xx), 2 = failed
+    int deliveryState = 1; // 0 = sending, 1 = delivered (2xx), 2 = failed, 3 = no final response saved
     QString statusReason;  // Optional SIP status reason when failed
 };
 
@@ -205,44 +233,56 @@ inline QString cleanSipUri(const QString& raw) {
 inline QString canonicalPeerKey(const QString& rawUri,
                                 const QString& defaultHost = QString(),
                                 int defaultPort = 5060) {
-    QString s = cleanSipUri(rawUri).toLower();
-    if (s.isEmpty()) {
-        return s;
-    }
-    if (s.startsWith(QStringLiteral("sips:"))) {
-        s = s.mid(5);
-    } else if (s.startsWith(QStringLiteral("sip:"))) {
-        s = s.mid(4);
-    }
+    QString s = cleanSipUri(rawUri);
+    if (s.isEmpty()) return {};
+    const bool secure = s.startsWith(QStringLiteral("sips:"), Qt::CaseInsensitive);
+    const bool hasScheme = secure || s.startsWith(QStringLiteral("sip:"), Qt::CaseInsensitive);
+    if (hasScheme) s.remove(0, secure ? 5 : 4);
+    if (s.isEmpty()) return {};
 
-    const int at = s.indexOf(QLatin1Char('@'));
-    if (at < 0) {
-        const QString host = defaultHost.trimmed().toLower();
-        if (host.isEmpty()) {
-            return s;
-        }
-        const int port = (defaultPort > 0) ? defaultPort : 5060;
-        return (port == 5060) ? QStringLiteral("%1@%2").arg(s, host)
-                              : QStringLiteral("%1@%2:%3").arg(s, host).arg(port);
+    // SIP userinfo is case-sensitive. An explicit domain with an omitted port
+    // does not inherit the registrar's custom listening port.
+    const int at = s.lastIndexOf(QLatin1Char('@'));
+    if (at < 0 && !hasScheme && !s.contains(QLatin1Char(':')) && !s.contains(QLatin1Char('.'))) {
+        if (defaultHost.trimmed().isEmpty()) return s;
+        s += QLatin1Char('@') + defaultHost.trimmed();
+        if (defaultPort > 0 && defaultPort != 5060) s += QLatin1Char(':') + QString::number(defaultPort);
     }
-
-    const QString user = s.left(at).trimmed();
-    QString hostPort = s.mid(at + 1).trimmed();
-    if (hostPort.endsWith(QStringLiteral(":5060"))) {
+    const int split = s.lastIndexOf(QLatin1Char('@'));
+    QString hostPort = s.mid(split + 1).trimmed().toLower();
+    if (hostPort.endsWith(secure ? QStringLiteral(":5061") : QStringLiteral(":5060"))) {
         hostPort.chop(5);
-    } else if (!defaultHost.trimmed().isEmpty() && defaultPort > 0 && defaultPort != 5060) {
-        const QString regHostPort = QStringLiteral("%1:%2").arg(defaultHost.trimmed().toLower()).arg(defaultPort);
-        if (hostPort == regHostPort) {
-            hostPort = defaultHost.trimmed().toLower();
-        }
     }
-    return user + QLatin1Char('@') + hostPort;
+    if (hostPort.isEmpty()) return {};
+    if (secure) return QStringLiteral("sips:") + s.left(split + 1) + hostPort;
+    return (split < 0 ? QStringLiteral("sip:") : s.left(split + 1)) + hostPort;
+}
+
+// Narrow, explicit input grammar for this IPv4 SIP/UDP or SIP/TCP endpoint.
+// Never reinterpret a bare extension as a host when working without a proxy.
+inline QString dialUri(const QString& raw, const AccountConfig& cfg) {
+    QString value = cleanSipUri(raw);
+    if (value.isEmpty() || value.startsWith(QStringLiteral("sips:"), Qt::CaseInsensitive)) return {};
+    const bool explicitSip = value.startsWith(QStringLiteral("sip:"), Qt::CaseInsensitive);
+    if (explicitSip) value.remove(0, 4);
+    if (!explicitSip && !value.contains(QLatin1Char('@')) && !value.contains(QLatin1Char(':')) &&
+        !value.contains(QLatin1Char('.'))) {
+        if (cfg.p2pMode) return {};
+        value += QStringLiteral("@%1:%2").arg(cfg.registrarHost).arg(cfg.registrarPort);
+    }
+    static const QRegularExpression pattern(QStringLiteral(
+        R"(^(?:[a-zA-Z0-9_.+*%~!'-]+@)?[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*(?::([0-9]{1,5}))?$)"));
+    const auto match = pattern.match(value);
+    if (!match.hasMatch()) return {};
+    const QString port = match.captured(1);
+    if (!port.isEmpty() && (port.toInt() < 1 || port.toInt() > 65535)) return {};
+    return QStringLiteral("sip:") + value;
 }
 
 inline QString canonicalAccountKey(const AccountConfig& cfg) {
     const QString user = cfg.username.trimmed().isEmpty()
                              ? QStringLiteral("default")
-                             : cfg.username.trimmed().toLower();
+                             : cfg.username.trimmed();
     if (cfg.p2pMode) {
         return QStringLiteral("p2p:%1").arg(user);
     }

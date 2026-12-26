@@ -47,6 +47,31 @@ QString iceStateName(pj_ice_strans_state state) {
     }
 }
 
+QString mediaPath(pjsua_call_id id, unsigned index, bool& connected) {
+    pjmedia_transport_info tp;
+    pjmedia_transport_info_init(&tp);
+    if (pjsua_call_get_med_transport_info(id, index, &tp) != PJ_SUCCESS) return QStringLiteral("待采样");
+    for (unsigned k = 0; k < tp.specific_info_cnt; ++k) {
+        const auto& entry = tp.spc_info[k];
+        if (entry.type != PJMEDIA_TRANSPORT_TYPE_ICE || entry.cbsize < static_cast<int>(sizeof(pjmedia_ice_transport_info))) continue;
+        pjmedia_ice_transport_info ice{};
+        std::memcpy(&ice, entry.buffer, sizeof(ice));
+        if (!ice.active) break;
+        if (ice.sess_state != PJ_ICE_STRANS_STATE_RUNNING || !ice.comp_cnt) {
+            return QStringLiteral("ICE ") + iceStateName(ice.sess_state);
+        }
+        const auto& pair = ice.comp[0];  // component 1, RTP
+        if (!pj_sockaddr_has_addr(&pair.lcand_addr) || !pj_sockaddr_has_addr(&pair.rcand_addr))
+            return QStringLiteral("ICE 等待候选对");
+        connected = true;
+        return QStringLiteral("ICE %1 · %2 %3 ↔ %4 %5").arg(
+            ice.role == PJ_ICE_SESS_ROLE_CONTROLLING ? QStringLiteral("controlling") : QStringLiteral("controlled"),
+            QString::fromLatin1(pj_ice_get_cand_type_name(pair.lcand_type)), formatSockAddr(pair.lcand_addr),
+            QString::fromLatin1(pj_ice_get_cand_type_name(pair.rcand_type)), formatSockAddr(pair.rcand_addr));
+    }
+    return QStringLiteral("RTP 来源 %1 · 未使用 ICE").arg(formatSockAddr(tp.src_rtp_name));
+}
+
 double computeKbps(quint64 currentBytes, quint64 prevBytes, double dtSec) {
     if (dtSec <= 0.01 || currentBytes < prevBytes) {
         return 0.0;
@@ -93,10 +118,6 @@ QosSnapshot MediaStatsCollector::collect(pjsua_call_id callId) {
     quint64 curVideoTxBytes = m_prevVideoTxBytes;
     quint64 curVideoRxBytes = m_prevVideoRxBytes;
 
-    bool hasAudioRtt = false;
-    bool hasAudioJitter = false;
-    int iceInspectMedIdx = -1;
-
     for (unsigned i = 0; i < ci.media_cnt; ++i) {
         const auto& med = ci.media[i];
         const bool usable = (med.status == PJSUA_CALL_MEDIA_ACTIVE ||
@@ -106,9 +127,8 @@ QosSnapshot MediaStatsCollector::collect(pjsua_call_id callId) {
             continue;
         }
 
-        if (iceInspectMedIdx < 0) {
-            iceInspectMedIdx = static_cast<int>(med.index);
-        }
+        if (med.type == PJMEDIA_TYPE_AUDIO) snap.audioIcePair = mediaPath(callId, med.index, snap.iceActive);
+        else if (med.type == PJMEDIA_TYPE_VIDEO) snap.videoIcePair = mediaPath(callId, med.index, snap.iceActive);
 
         pjsua_stream_stat stat;
         pj_bzero(&stat, sizeof(stat));
@@ -118,6 +138,18 @@ QosSnapshot MediaStatsCollector::collect(pjsua_call_id callId) {
         pj_bzero(&sinfo, sizeof(sinfo));
         const bool gotInfo = (pjsua_call_get_stream_info(callId, med.index, &sinfo) == PJ_SUCCESS);
 
+        // Prefer audio metrics when available. A measured zero and no sample
+        // are different, especially before the first peer RTCP report.
+        if (gotStat && (med.type == PJMEDIA_TYPE_AUDIO || med.type == PJMEDIA_TYPE_VIDEO)) {
+            if (stat.rtcp.rtt.n && (med.type == PJMEDIA_TYPE_AUDIO || !snap.hasRtt)) {
+                snap.rttMs = stat.rtcp.rtt.last / 1000.0;
+                snap.hasRtt = true;
+            }
+            if (stat.rtcp.rx.jitter.n && (med.type == PJMEDIA_TYPE_AUDIO || !snap.hasJitter)) {
+                snap.jitterMs = stat.rtcp.rx.jitter.last / 1000.0;
+                snap.hasJitter = true;
+            }
+        }
         if (med.type == PJMEDIA_TYPE_AUDIO) {
             if (gotStat) {
                 curAudioTxBytes = stat.rtcp.tx.bytes;
@@ -126,16 +158,8 @@ QosSnapshot MediaStatsCollector::collect(pjsua_call_id callId) {
                 snap.rxPackets += stat.rtcp.rx.pkt;
                 snap.rxLost += static_cast<quint32>(stat.rtcp.rx.loss);
 
-                const unsigned rttUsec = stat.rtcp.rtt.last > 0 ? stat.rtcp.rtt.last : stat.rtcp.rtt.mean;
-                if (rttUsec > 0) {
-                    snap.rttMs = static_cast<double>(rttUsec) / 1000.0;
-                    hasAudioRtt = true;
-                }
-                const unsigned jitUsec = stat.rtcp.rx.jitter.last > 0 ? stat.rtcp.rx.jitter.last : stat.rtcp.rx.jitter.mean;
-                if (jitUsec > 0) {
-                    snap.jitterMs = static_cast<double>(jitUsec) / 1000.0;
-                    hasAudioJitter = true;
-                }
+                snap.audioTxPackets += stat.rtcp.tx.pkt;
+                snap.audioRxPackets += stat.rtcp.rx.pkt;
             }
             if (gotInfo && sinfo.type == PJMEDIA_TYPE_AUDIO) {
                 const QString enc = pjStrToQString(sinfo.info.aud.fmt.encoding_name);
@@ -152,34 +176,13 @@ QosSnapshot MediaStatsCollector::collect(pjsua_call_id callId) {
                 snap.rxPackets += stat.rtcp.rx.pkt;
                 snap.rxLost += static_cast<quint32>(stat.rtcp.rx.loss);
 
-                if (!hasAudioRtt) {
-                    const unsigned rttUsec = stat.rtcp.rtt.last > 0 ? stat.rtcp.rtt.last : stat.rtcp.rtt.mean;
-                    if (rttUsec > 0) {
-                        snap.rttMs = static_cast<double>(rttUsec) / 1000.0;
-                    }
-                }
-                if (!hasAudioJitter) {
-                    const unsigned jitUsec = stat.rtcp.rx.jitter.last > 0 ? stat.rtcp.rx.jitter.last : stat.rtcp.rx.jitter.mean;
-                    if (jitUsec > 0) {
-                        snap.jitterMs = static_cast<double>(jitUsec) / 1000.0;
-                    }
-                }
+                snap.videoTxPackets += stat.rtcp.tx.pkt;
+                snap.videoRxPackets += stat.rtcp.rx.pkt;
             }
-
             if (gotInfo && sinfo.type == PJMEDIA_TYPE_VIDEO) {
                 const QString enc = pjStrToQString(sinfo.info.vid.codec_info.encoding_name);
                 if (!enc.isEmpty()) {
                     snap.videoCodec = enc;
-                }
-                if (sinfo.info.vid.codec_param) {
-                    const auto* encVfd = pjmedia_format_get_video_format_detail(
-                        &sinfo.info.vid.codec_param->enc_fmt, PJ_TRUE);
-                    if (encVfd && encVfd->size.w > 0 && encVfd->size.h > 0) {
-                        snap.videoResolution = QStringLiteral("%1x%2").arg(encVfd->size.w).arg(encVfd->size.h);
-                        if (encVfd->fps.denum > 0) {
-                            snap.videoFps = static_cast<double>(encVfd->fps.num) / static_cast<double>(encVfd->fps.denum);
-                        }
-                    }
                 }
             }
 
@@ -217,48 +220,10 @@ QosSnapshot MediaStatsCollector::collect(pjsua_call_id callId) {
         snap.lossPercent = std::min(100.0, 100.0 * static_cast<double>(snap.rxLost) / static_cast<double>(totalExpected));
     }
 
-    if (iceInspectMedIdx >= 0) {
-        pjmedia_transport_info tpInfo;
-        pjmedia_transport_info_init(&tpInfo);
-        if (pjsua_call_get_med_transport_info(callId, static_cast<unsigned>(iceInspectMedIdx), &tpInfo) == PJ_SUCCESS) {
-            bool foundIce = false;
-            for (unsigned k = 0; k < tpInfo.specific_info_cnt; ++k) {
-                if (tpInfo.spc_info[k].type == PJMEDIA_TRANSPORT_TYPE_ICE) {
-                    const auto* iceInfo = reinterpret_cast<const pjmedia_ice_transport_info*>(
-                        tpInfo.spc_info[k].buffer);
-                    if (iceInfo && iceInfo->active) {
-                        foundIce = true;
-                        snap.iceActive = true;
-                        const QString roleStr = (iceInfo->role == PJ_ICE_SESS_ROLE_CONTROLLING)
-                                                    ? QStringLiteral("Controlling")
-                                                    : QStringLiteral("Controlled");
-                        const QString stateStr = iceStateName(iceInfo->sess_state);
-                        if (iceInfo->comp_cnt > 0) {
-                            const char* ltype = pj_ice_get_cand_type_name(iceInfo->comp[0].lcand_type);
-                            const char* rtype = pj_ice_get_cand_type_name(iceInfo->comp[0].rcand_type);
-                            snap.icePairInfo = QStringLiteral("ICE %1 (%2): %3(%4) <-> %5(%6)")
-                                                   .arg(stateStr,
-                                                        roleStr,
-                                                        QString::fromUtf8(ltype ? ltype : "?"),
-                                                        formatSockAddr(iceInfo->comp[0].lcand_addr),
-                                                        QString::fromUtf8(rtype ? rtype : "?"),
-                                                        formatSockAddr(iceInfo->comp[0].rcand_addr));
-                        } else {
-                            snap.icePairInfo = QStringLiteral("ICE %1 (%2)").arg(stateStr, roleStr);
-                        }
-                    }
-                    break;
-                }
-            }
-            if (!foundIce) {
-                snap.iceActive = false;
-                const QString remoteRtp = formatSockAddr(tpInfo.src_rtp_name);
-                snap.icePairInfo = (remoteRtp != QStringLiteral("-"))
-                                       ? QStringLiteral("Direct RTP -> %1").arg(remoteRtp)
-                                       : QStringLiteral("Direct RTP (ICE 未启用)");
-            }
-        }
-    }
+    QStringList paths;
+    if (!snap.audioIcePair.isEmpty()) paths << QStringLiteral("音频  ") + snap.audioIcePair;
+    if (!snap.videoIcePair.isEmpty()) paths << QStringLiteral("视频  ") + snap.videoIcePair;
+    snap.icePairInfo = paths.join(QLatin1Char('\n'));
 
     return snap;
 }

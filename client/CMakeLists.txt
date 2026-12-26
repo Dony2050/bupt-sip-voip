@@ -74,8 +74,12 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Network)
 
 set(BUPT_CORE_SOURCES
     src/core/SipTypes.h
+    src/core/StunProbe.h
+    src/core/StunProbe.cpp
     src/core/CallStorage.h
     src/core/CallStorage.cpp
+    src/core/SipTrace.cpp
+    src/core/SipTrace.h
     src/core/SipPacketSniffer.h
     src/core/SipPacketSniffer.cpp
     src/core/StudioTestCam.h
@@ -169,4 +173,16 @@ elseif(WIN32)
             user32
             shell32
     )
+endif()
+
+option(BUPT_BUILD_TESTS "Build client regression tests" ON)
+if(BUPT_BUILD_TESTS)
+    enable_testing()
+    add_executable(bupt-core-tests tests/core_tests.cpp src/core/CallStorage.cpp src/core/SipTrace.cpp)
+    target_include_directories(bupt-core-tests PRIVATE src/core)
+    target_link_libraries(bupt-core-tests PRIVATE Qt6::Core)
+    if(MSVC)
+        target_compile_options(bupt-core-tests PRIVATE /utf-8 /W3)
+    endif()
+    add_test(NAME profile-and-addresses COMMAND bupt-core-tests)
 endif()

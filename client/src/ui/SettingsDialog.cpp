@@ -3,6 +3,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QStyle>
+#include <QNetworkInterface>
 #include <QVBoxLayout>
 
 namespace bupt {
@@ -26,7 +27,7 @@ int videoModeToComboIndex(const AccountConfig& cfg) {
         return 2;
     }
     // "auto": map useColorbarSource -> BUPT Studio Cam (preferred virtual source)
-    return cfg.useColorbarSource ? 0 : 1;
+    return cfg.useColorbarSource ? 0 : 3;
 }
 
 QString comboIndexToVideoMode(int idx) {
@@ -36,7 +37,7 @@ QString comboIndexToVideoMode(int idx) {
     if (idx == 2) {
         return QStringLiteral("colorbar");
     }
-    return QStringLiteral("camera");
+    return idx == 3 ? QStringLiteral("auto") : QStringLiteral("camera");
 }
 }  // namespace
 
@@ -81,6 +82,12 @@ SettingsPageWidget::SettingsPageWidget(const bupt::AccountConfig& initialConfig,
         }
     });
 
+    // Changing an identity must not silently forward its saved credentials.
+    const auto clearPassword = [this] { passwordEdit_->clear(); rememberCheck_->setChecked(false); };
+    connect(registrarHostEdit_, &QLineEdit::textEdited, this, clearPassword);
+    connect(usernameEdit_, &QLineEdit::textEdited, this, clearPassword);
+    connect(turnServerEdit_, &QLineEdit::textEdited, turnPassEdit_, &QLineEdit::clear);
+    connect(turnUserEdit_, &QLineEdit::textEdited, turnPassEdit_, &QLineEdit::clear);
     loadConfig(initialConfig);
 }
 
@@ -89,7 +96,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     card->setProperty("card", true);
     auto* layout = new QVBoxLayout(card);
     layout->setContentsMargins(22, 20, 22, 20);
-    layout->setSpacing(14);
+    layout->setSpacing(11);
 
     auto* title = new QLabel(QStringLiteral("SIP 账号与媒体配置"), card);
     title->setProperty("role", "cardTitle");
@@ -105,12 +112,14 @@ QFrame* SettingsPageWidget::buildAccountCard() {
         const QString user = usernameEdit_->text().trimmed().isEmpty()
                                  ? QStringLiteral("3001")
                                  : usernameEdit_->text().trimmed();
-        const QString pass = (user == QStringLiteral("3002")) ? QStringLiteral("bupt3002")
-                                                              : QStringLiteral("bupt3001");
+        const QString pass = AccountConfig::demoPassword(user);
         auto preset = AccountConfig::localServerPreset(user, pass, localPortSpin_->value());
         preset.videoSourceMode = comboIndexToVideoMode(videoSourceCombo_->currentIndex());
-        preset.useColorbarSource = (videoSourceCombo_->currentIndex() != 1);
+        preset.useColorbarSource = (videoSourceCombo_->currentIndex() == 0 || videoSourceCombo_->currentIndex() == 2);
         preset.useNullAudio = nullAudioCheck_->isChecked();
+        preset.profileName = baseConfig_.profileName;
+        preset.enableVideo = enableVideoCheck_->isChecked();
+        preset.audioFile = baseConfig_.audioFile;
         loadConfig(preset);
     });
 
@@ -123,8 +132,11 @@ QFrame* SettingsPageWidget::buildAccountCard() {
         const int port = localPortSpin_->value() > 0 ? localPortSpin_->value() : 5062;
         auto preset = AccountConfig::p2pDirectPreset(user, port);
         preset.videoSourceMode = comboIndexToVideoMode(videoSourceCombo_->currentIndex());
-        preset.useColorbarSource = (videoSourceCombo_->currentIndex() != 1);
+        preset.useColorbarSource = (videoSourceCombo_->currentIndex() == 0 || videoSourceCombo_->currentIndex() == 2);
         preset.useNullAudio = nullAudioCheck_->isChecked();
+        preset.profileName = baseConfig_.profileName;
+        preset.enableVideo = enableVideoCheck_->isChecked();
+        preset.audioFile = baseConfig_.audioFile;
         loadConfig(preset);
     });
 
@@ -134,10 +146,13 @@ QFrame* SettingsPageWidget::buildAccountCard() {
         const QString user = usernameEdit_->text().trimmed().isEmpty()
                                  ? QStringLiteral("3001")
                                  : usernameEdit_->text().trimmed();
-        auto preset = AccountConfig::buptCampusPreset(user, passwordEdit_->text());
+        auto preset = AccountConfig::buptCampusPreset(user);
         preset.videoSourceMode = comboIndexToVideoMode(videoSourceCombo_->currentIndex());
-        preset.useColorbarSource = (videoSourceCombo_->currentIndex() != 1);
+        preset.useColorbarSource = (videoSourceCombo_->currentIndex() == 0 || videoSourceCombo_->currentIndex() == 2);
         preset.useNullAudio = nullAudioCheck_->isChecked();
+        preset.profileName = baseConfig_.profileName;
+        preset.enableVideo = enableVideoCheck_->isChecked();
+        preset.audioFile = baseConfig_.audioFile;
         loadConfig(preset);
     });
 
@@ -152,7 +167,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     // Account Form Grid
     auto* form = new QGridLayout();
     form->setHorizontalSpacing(14);
-    form->setVerticalSpacing(11);
+    form->setVerticalSpacing(9);
     form->setColumnStretch(1, 1);
 
     auto addLbl = [&](int r, const QString& txt) {
@@ -171,7 +186,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     passwordEdit_ = new QLineEdit(card);
     passwordEdit_->setEchoMode(QLineEdit::Password);
     passwordEdit_->setProperty("mono", true);
-    auto* showPassBtn = new QPushButton(QStringLiteral("显示"), card);
+    auto* showPassBtn = showPassBtn_ = new QPushButton(QStringLiteral("显示"), card);
     showPassBtn->setCheckable(true);
     showPassBtn->setProperty("btnRole", "ghost");
     showPassBtn->setFixedSize(58, 34);
@@ -181,6 +196,9 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     });
     passRow->addWidget(passwordEdit_, 1);
     passRow->addWidget(showPassBtn);
+    rememberCheck_ = new QCheckBox(QStringLiteral("记住密码"), card);
+    rememberCheck_->setToolTip(QStringLiteral("勾选后将 SIP 和 TURN 密码以明文保存在本机配置中。公共演示密码除外。"));
+    passRow->addWidget(rememberCheck_);
 
     auto* serverRow = new QHBoxLayout();
     serverRow->setSpacing(8);
@@ -199,14 +217,25 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     localPortSpin_ = new QSpinBox(card);
     localPortSpin_->setRange(0, 65535);
     localPortSpin_->setSpecialValueText(QStringLiteral("自动 (0)"));
-    localPortSpin_->setFixedWidth(118);
+    localPortSpin_->setFixedWidth(98);
 
     transportCombo_ = new QComboBox(card);
-    transportCombo_->addItems({QStringLiteral("UDP (推荐)"), QStringLiteral("TCP")});
+    transportCombo_->addItems({QStringLiteral("UDP"), QStringLiteral("TCP")});
+    localAddressCombo_ = new QComboBox(card);
+    localAddressCombo_->setEditable(true);
+    localAddressCombo_->setInsertPolicy(QComboBox::NoInsert);
+    localAddressCombo_->addItem(QString());
+    localAddressCombo_->lineEdit()->setPlaceholderText(QStringLiteral("自动选网卡"));
+    localAddressCombo_->setToolTip(QStringLiteral("留空自动选本机 IPv4。单机直连选 127.0.0.1，跨机选择双方可达网卡"));
+    for (const auto& ip : QNetworkInterface::allAddresses()) {
+        if (ip.protocol() == QAbstractSocket::IPv4Protocol) localAddressCombo_->addItem(ip.toString());
+    }
+    transportRow->addWidget(localAddressCombo_, 3);
     transportRow->addWidget(localPortSpin_);
-    transportRow->addWidget(transportCombo_, 1);
+    transportRow->addWidget(transportCombo_, 2);
 
     p2pModeCheck_ = new QCheckBox(QStringLiteral("无代理 P2P 直连模式（直接拨打 sip:IP:Port）"), card);
+    connect(transportCombo_, &QComboBox::currentIndexChanged, this, &SettingsPageWidget::updateP2pFieldStates);
     connect(p2pModeCheck_, &QCheckBox::toggled, this, &SettingsPageWidget::updateP2pFieldStates);
 
     addLbl(0, QStringLiteral("显示名称"));
@@ -217,7 +246,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     form->addLayout(passRow, 2, 1);
     addLbl(3, QStringLiteral("服务器 / 端口"));
     form->addLayout(serverRow, 3, 1);
-    addLbl(4, QStringLiteral("本机端口 / 协议"));
+    addLbl(4, QStringLiteral("本机 IP / 端口"));
     form->addLayout(transportRow, 4, 1);
     form->addWidget(p2pModeCheck_, 5, 1);
     layout->addLayout(form);
@@ -240,6 +269,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
         QStringLiteral("BUPT Studio Cam（内置测试画面）"),
         QStringLiteral("真实摄像头（AVFoundation / DirectShow）"),
         QStringLiteral("标准彩条信号（Colorbar）"),
+        QStringLiteral("自动选择（优先真实摄像头）"),
     });
     nullAudioCheck_ = new QCheckBox(QStringLiteral("音频测试模式（Null Audio · 多开防占用）"), card);
 
@@ -267,8 +297,6 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     applyBtn_->setMinimumWidth(132);
     connect(applyBtn_, &QPushButton::clicked, this, [this]() {
         emit configApplied(config());
-        savedToastLabel_->setVisible(true);
-        toastTimer_->start();
     });
 
     footRow->addWidget(savedToastLabel_);
@@ -284,15 +312,15 @@ QFrame* SettingsPageWidget::buildNatCard() {
     card->setProperty("card", true);
     auto* layout = new QVBoxLayout(card);
     layout->setContentsMargins(22, 20, 22, 20);
-    layout->setSpacing(14);
+    layout->setSpacing(11);
 
-    auto* title = new QLabel(QStringLiteral("内网穿透 (ICE / STUN / TURN) 与 NAT 探测"), card);
+    auto* title = new QLabel(QStringLiteral("内网穿透 (ICE / STUN / TURN) 与映射探测"), card);
     title->setProperty("role", "cardTitle");
     layout->addWidget(title);
 
     auto* form = new QGridLayout();
     form->setHorizontalSpacing(14);
-    form->setVerticalSpacing(11);
+    form->setVerticalSpacing(9);
     form->setColumnStretch(1, 1);
 
     auto addLbl = [&](int r, const QString& txt) {
@@ -308,7 +336,17 @@ QFrame* SettingsPageWidget::buildNatCard() {
     stunServerEdit_->setProperty("mono", true);
     stunServerEdit_->setPlaceholderText(QStringLiteral("127.0.0.1:3478"));
 
-    enableTurnCheck_ = new QCheckBox(QStringLiteral("启用 TURN 中继转发（对称型 NAT 兜底）"), card);
+    enableTurnCheck_ = new QCheckBox(QStringLiteral("启用 TURN"), card);
+    relayOnlyCheck_ = new QCheckBox(QStringLiteral("仅用中继（实验）"), card);
+    relayOnlyCheck_->setToolTip(QStringLiteral("移除本地与反射候选。中继不可用时呼叫可能失败。"));
+    connect(enableTurnCheck_, &QCheckBox::toggled, this, [this](bool on) {
+        if (on) enableIceCheck_->setChecked(true);
+        if (!on) relayOnlyCheck_->setChecked(false);
+        relayOnlyCheck_->setEnabled(on);
+    });
+    connect(enableIceCheck_, &QCheckBox::toggled, this, [this](bool on) {
+        if (!on) enableTurnCheck_->setChecked(false);
+    });
 
     turnServerEdit_ = new QLineEdit(card);
     turnServerEdit_->setProperty("mono", true);
@@ -320,6 +358,7 @@ QFrame* SettingsPageWidget::buildNatCard() {
     turnUserEdit_->setProperty("mono", true);
     turnUserEdit_->setPlaceholderText(QStringLiteral("TURN 账号"));
     turnPassEdit_ = new QLineEdit(card);
+    turnPassEdit_->setEchoMode(QLineEdit::Password);
     turnPassEdit_->setProperty("mono", true);
     turnPassEdit_->setPlaceholderText(QStringLiteral("TURN 密码"));
     turnCredRow->addWidget(turnUserEdit_, 1);
@@ -337,7 +376,11 @@ QFrame* SettingsPageWidget::buildNatCard() {
     form->addWidget(enableIceCheck_, 0, 1);
     addLbl(1, QStringLiteral("STUN 服务器"));
     form->addWidget(stunServerEdit_, 1, 1);
-    form->addWidget(enableTurnCheck_, 2, 1);
+    auto* relayOptions = new QHBoxLayout;
+    relayOptions->addWidget(enableTurnCheck_);
+    relayOptions->addWidget(relayOnlyCheck_);
+    relayOptions->addStretch(1);
+    form->addLayout(relayOptions, 2, 1);
     addLbl(3, QStringLiteral("TURN 服务器"));
     form->addWidget(turnServerEdit_, 3, 1);
     addLbl(4, QStringLiteral("TURN 账号密码"));
@@ -358,10 +401,10 @@ QFrame* SettingsPageWidget::buildNatCard() {
     natLayout->setSpacing(8);
 
     auto* natTopRow = new QHBoxLayout();
-    auto* natTitle = new QLabel(QStringLiteral("STUN NAT 类型探测诊断"), natResultCard_);
+    auto* natTitle = new QLabel(QStringLiteral("STUN 地址映射"), natResultCard_);
     natTitle->setProperty("role", "sectionTitle");
 
-    natProbeBtn_ = new QPushButton(QStringLiteral("一键探测 NAT 类型"), natResultCard_);
+    natProbeBtn_ = new QPushButton(QStringLiteral("探测映射"), natResultCard_);
     natProbeBtn_->setProperty("btnRole", "primary");
     natProbeBtn_->setFixedHeight(34);
     connect(natProbeBtn_, &QPushButton::clicked, this, &SettingsPageWidget::triggerNatProbe);
@@ -404,7 +447,17 @@ void SettingsPageWidget::loadConfig(const bupt::AccountConfig& cfg) {
     baseConfig_ = cfg;
     displayNameEdit_->setText(cfg.displayName);
     usernameEdit_->setText(cfg.username);
+    showPassBtn_->setChecked(false);
     passwordEdit_->setText(cfg.password);
+    rememberCheck_->setChecked(cfg.rememberPasswords);
+    localAddressCombo_->setCurrentText(cfg.localAddress);
+    natProbeBtn_->setEnabled(true);
+    natProbeBtn_->setText(QStringLiteral("探测映射"));
+    natTypeBadge_->setText(QStringLiteral("未探测"));
+    natTypeBadge_->setProperty("pill", "offline");
+    natMappedAddrLabel_->setText(QStringLiteral("映射地址  —"));
+    natDetailLabel_->setText(QStringLiteral("向编辑框中的 STUN 服务器发送 Binding 请求，无需先保存。"));
+    natRecommendLabel_->setText(QStringLiteral("仅反映本次 UDP 映射。实际媒体路径请在通话诊断页查看。"));
     registrarHostEdit_->setText(cfg.registrarHost);
     registrarPortSpin_->setValue(cfg.registrarPort > 0 ? cfg.registrarPort : 5060);
     localPortSpin_->setValue(cfg.localUdpPort);
@@ -417,6 +470,8 @@ void SettingsPageWidget::loadConfig(const bupt::AccountConfig& cfg) {
     enableIceCheck_->setChecked(cfg.enableIce);
     stunServerEdit_->setText(cfg.stunServer);
     enableTurnCheck_->setChecked(cfg.enableTurn);
+    relayOnlyCheck_->setChecked(cfg.forceRelay);
+    relayOnlyCheck_->setEnabled(cfg.enableTurn);
     turnServerEdit_->setText(cfg.turnServer);
     turnUserEdit_->setText(cfg.turnUser);
     turnPassEdit_->setText(cfg.turnPass);
@@ -431,7 +486,9 @@ bupt::AccountConfig SettingsPageWidget::config() const {
     AccountConfig cfg = baseConfig_;
     cfg.displayName = displayNameEdit_->text().trimmed();
     cfg.username = usernameEdit_->text().trimmed();
-    cfg.password = passwordEdit_->text();
+    cfg.rememberPasswords = rememberCheck_->isChecked();
+    cfg.password = p2pModeCheck_->isChecked() ? QString() : passwordEdit_->text();
+    cfg.localAddress = localAddressCombo_->currentText().trimmed();
     cfg.registrarHost = registrarHostEdit_->text().trimmed();
     cfg.registrarPort = registrarPortSpin_->value();
     cfg.localUdpPort = localPortSpin_->value();
@@ -439,12 +496,13 @@ bupt::AccountConfig SettingsPageWidget::config() const {
     cfg.p2pMode = p2pModeCheck_->isChecked();
     cfg.enableVideo = enableVideoCheck_->isChecked();
     cfg.videoSourceMode = comboIndexToVideoMode(videoSourceCombo_->currentIndex());
-    cfg.useColorbarSource = (videoSourceCombo_->currentIndex() != 1);
+    cfg.useColorbarSource = (videoSourceCombo_->currentIndex() == 0 || videoSourceCombo_->currentIndex() == 2);
     cfg.useNullAudio = nullAudioCheck_->isChecked();
 
     cfg.enableIce = enableIceCheck_->isChecked();
     cfg.stunServer = stunServerEdit_->text().trimmed();
     cfg.enableTurn = enableTurnCheck_->isChecked();
+    cfg.forceRelay = cfg.enableTurn && relayOnlyCheck_->isChecked();
     cfg.turnServer = turnServerEdit_->text().trimmed();
     cfg.turnUser = turnUserEdit_->text().trimmed();
     cfg.turnPass = turnPassEdit_->text();
@@ -463,21 +521,21 @@ void SettingsPageWidget::triggerNatProbe() {
     natTypeBadge_->style()->polish(natTypeBadge_);
     natDetailLabel_->setText(QStringLiteral("正在向 %1 发送 STUN Binding Request...")
                                  .arg(stunServerEdit_->text().trimmed().isEmpty()
-                                          ? QStringLiteral("默认 STUN")
+                                          ? QStringLiteral("未填写地址")
                                           : stunServerEdit_->text().trimmed()));
 
     emit natProbeRequested(config());
     if (engine_) {
-        engine_->runNatDetection();
+        engine_->runNatDetection(stunServerEdit_->text());
     }
 }
 
 void SettingsPageWidget::updateNatProbeResult(const bupt::NatProbeResult& result) {
     natProbeBtn_->setEnabled(true);
-    natProbeBtn_->setText(QStringLiteral("一键探测 NAT 类型"));
+    natProbeBtn_->setText(QStringLiteral("探测映射"));
 
     natTypeBadge_->setText(result.natType.isEmpty()
-                               ? (result.success ? QStringLiteral("Open / Cone") : QStringLiteral("探测失败"))
+                               ? (result.success ? QStringLiteral("Binding 成功") : QStringLiteral("探测失败"))
                                : result.natType);
     const QString pillType =
         !result.success ? QStringLiteral("danger")
@@ -495,8 +553,17 @@ void SettingsPageWidget::updateNatProbeResult(const bupt::NatProbeResult& result
     natDetailLabel_->setText(result.detail.isEmpty() ? QStringLiteral("STUN 探测完成。") : result.detail);
     natRecommendLabel_->setText(QStringLiteral("穿透建议: %1")
                                     .arg(result.recommendation.isEmpty()
-                                             ? QStringLiteral("ICE + STUN 链路正常，可直接建立媒体通道。")
+                                             ? QStringLiteral("请在通话中检查实际选定的候选对。")
                                              : result.recommendation));
+}
+
+void SettingsPageWidget::showApplyResult(bool success, const QString& text) {
+    savedToastLabel_->setText(text);
+    savedToastLabel_->setProperty("pill", success ? "online" : "danger");
+    savedToastLabel_->style()->unpolish(savedToastLabel_);
+    savedToastLabel_->style()->polish(savedToastLabel_);
+    savedToastLabel_->show();
+    toastTimer_->start();
 }
 
 void SettingsPageWidget::updateP2pFieldStates() {
@@ -504,6 +571,9 @@ void SettingsPageWidget::updateP2pFieldStates() {
     registrarHostEdit_->setEnabled(!p2p);
     registrarPortSpin_->setEnabled(!p2p);
     passwordEdit_->setEnabled(!p2p);
+    showPassBtn_->setEnabled(!p2p);
+    if (contactRewriteCheck_) contactRewriteCheck_->setEnabled(!p2p);
+    if (keepAliveSpin_) keepAliveSpin_->setEnabled(!p2p && transportCombo_->currentIndex() == 0);
 }
 
 // Lightweight standalone dialog wrapper

@@ -26,28 +26,28 @@ public:
     Q_INVOKABLE void unregister();
 
     Q_INVOKABLE int makeCall(const QString& dstUri, bool withVideo);
-    Q_INVOKABLE void answerCall(int callId, bool withVideo);
+    Q_INVOKABLE bool answerCall(int callId, bool withVideo);
     Q_INVOKABLE void hangupCall(int callId);
     Q_INVOKABLE void hangupAll();
 
-    Q_INVOKABLE void setCallHold(int callId, bool hold);
+    Q_INVOKABLE bool setCallHold(int callId, bool hold);
     Q_INVOKABLE void setMicMuted(bool muted);
     Q_INVOKABLE void setSpeakerVolume(float gain);  // 0.0 to 2.0
     Q_INVOKABLE void setMicVolume(float gain);      // 0.0 to 2.0
 
-    Q_INVOKABLE void setVideoSending(int callId, bool enabled);
+    Q_INVOKABLE bool setVideoSending(int callId, bool enabled);
     Q_INVOKABLE void togglePreview(bool enabled);
     Q_INVOKABLE void setUseColorbarVideo(bool useColorbar);
-    Q_INVOKABLE void setVideoSourceMode(const QString& mode);  // "auto" | "studio" | "camera" | "colorbar"
+    Q_INVOKABLE bool setVideoSourceMode(const QString& mode);  // "auto" | "studio" | "camera" | "colorbar"
     Q_INVOKABLE void setUseNullAudio(bool useNullAudio);
 
     Q_INVOKABLE bool sendDtmf(int callId, const QString& digits);
-    Q_INVOKABLE bool sendInstantMessage(const QString& dstUri, const QString& text);
+    Q_INVOKABLE bool sendInstantMessage(const QString& dstUri, const QString& text, quintptr pendingId);
 
     Q_INVOKABLE bool startCallRecording(int callId, const QString& wavPath);
     Q_INVOKABLE void stopCallRecording();
 
-    Q_INVOKABLE void runNatDetection();
+    Q_INVOKABLE void runNatDetection(const QString& server);
 
     Q_INVOKABLE QStringList listAudioDevices() const;
     Q_INVOKABLE QStringList listVideoDevices() const;
@@ -55,12 +55,14 @@ public:
 
     Q_INVOKABLE QString localSipUri() const;
     Q_INVOKABLE int currentCallId() const;
-    Q_INVOKABLE int boundUdpPort() const;
+    Q_INVOKABLE int boundSipPort() const;
 
     Q_INVOKABLE bool isInitialized() const;
     Q_INVOKABLE bool isRegistered() const;
     Q_INVOKABLE bool isMicMuted() const;
     Q_INVOKABLE bool isRecording() const;
+    Q_INVOKABLE bool isVideoSending() const;
+    Q_INVOKABLE QString videoSourceName() const;
     Q_INVOKABLE bool isPreviewActive() const;
     Q_INVOKABLE bupt::AccountConfig activeConfig() const;
 
@@ -74,9 +76,11 @@ signals:
                           const QString& remoteUri,
                           bool active,
                           bool disconnected);
-    void callMediaStateChanged(int callId, bool audioActive, bool videoActive, bool onHold);
+    void callMediaStateChanged(int callId, bool audioActive, bool videoActive, bool localHold, bool remoteHold);
+    void videoOffered();
+    void dtmfReceived(int callId, const QString& digit, const QString& transport);
     void instantMessageReceived(const QString& fromUri, const QString& text, const QString& timestamp);
-    void instantMessageStatus(const QString& toUri, bool ok, const QString& reason);
+    void instantMessageStatus(quintptr pendingId, const QString& toUri, bool ok, const QString& reason);
     void sipPacketCaptured(const bupt::SipPacketRecord& record);
     void qosUpdated(const bupt::QosSnapshot& stats);
     void audioLevelUpdated(float txLevel, float rxLevel);

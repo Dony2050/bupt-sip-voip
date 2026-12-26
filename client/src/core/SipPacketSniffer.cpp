@@ -1,4 +1,6 @@
 #include "SipPacketSniffer.h"
+#include "SipTrace.h"
+#include <chrono>
 
 #include <QDateTime>
 
@@ -47,19 +49,6 @@ QString formatProtocol(pjsip_transport* tp) {
     return QStringLiteral("UDP");
 }
 
-bool messageHasSdp(const pjsip_msg* msg, const QString& raw) {
-    if (msg && msg->body) {
-        const QString type = pjStrToQString(msg->body->content_type.type).toLower();
-        const QString sub = pjStrToQString(msg->body->content_type.subtype).toLower();
-        if (type == QStringLiteral("application") && sub == QStringLiteral("sdp")) {
-            return true;
-        }
-    }
-    return raw.contains(QStringLiteral("application/sdp"), Qt::CaseInsensitive) ||
-           raw.contains(QStringLiteral("\r\nv=0\r\n")) ||
-           raw.contains(QStringLiteral("\nv=0\n"));
-}
-
 QString extractCSeqMethod(const pjsip_msg* msg) {
     if (!msg) {
         return {};
@@ -89,7 +78,9 @@ void fillCommonFields(SipPacketRecord& rec, const pjsip_msg* msg, bool outgoing)
     rec.id = g_packetCounter.fetch_add(1, std::memory_order_relaxed) + 1;
     rec.timestamp = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz"));
     rec.outgoing = outgoing;
-    rec.hasSdp = messageHasSdp(msg, rec.rawMessage);
+    rec.monotonicMs = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now().time_since_epoch()).count();
+    describeSignal(rec);
 
     if (!msg) {
         const QString firstLine = rec.rawMessage.section(QStringLiteral("\r\n"), 0, 0).trimmed();

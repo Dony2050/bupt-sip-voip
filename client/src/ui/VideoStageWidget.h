@@ -4,6 +4,7 @@
 #include <QRect>
 #include <QString>
 #include <QTimer>
+#include <QElapsedTimer>
 #include <QWidget>
 
 namespace bupt {
@@ -36,7 +37,7 @@ public:
     void startCallTimer();
     void stopCallTimer();
     void resetCallTimer();
-    int callDurationSeconds() const { return durationSec_; }
+    int callDurationSeconds() const { return durationClock_.isValid() ? int(durationClock_.elapsed() / 1000) : durationSec_; }
 
     void setAudioLevels(float txLevel, float rxLevel);
     void setRecording(bool recording);
@@ -81,6 +82,8 @@ private:
 
     QTimer* durationTimer_ = nullptr;
     QTimer* animTimer_ = nullptr;
+    QElapsedTimer durationClock_;
+    QElapsedTimer recordingClock_;
     int durationSec_ = 0;
     int recSec_ = 0;
     int animTick_ = 0;

@@ -17,9 +17,9 @@ VideoStageWidget::VideoStageWidget(QWidget* parent) : QWidget(parent) {
     durationTimer_ = new QTimer(this);
     durationTimer_->setInterval(1000);
     connect(durationTimer_, &QTimer::timeout, this, [this]() {
-        ++durationSec_;
+        durationSec_ = callDurationSeconds();
         if (recording_) {
-            ++recSec_;
+            recSec_ = int(recordingClock_.elapsed() / 1000);
         }
         update();
     });
@@ -117,18 +117,22 @@ void VideoStageWidget::setLocalEndpointHint(const QString& localUri) {
 
 void VideoStageWidget::startCallTimer() {
     if (!durationTimer_->isActive()) {
+        durationClock_.start();
         durationTimer_->start();
     }
     update();
 }
 
 void VideoStageWidget::stopCallTimer() {
+    durationSec_ = callDurationSeconds();
+    durationClock_.invalidate();
     durationTimer_->stop();
     update();
 }
 
 void VideoStageWidget::resetCallTimer() {
     durationTimer_->stop();
+    durationClock_.invalidate();
     durationSec_ = 0;
     recSec_ = 0;
     update();
@@ -143,6 +147,7 @@ void VideoStageWidget::setRecording(bool recording) {
     if (recording_ != recording) {
         recording_ = recording;
         if (recording_) {
+            recordingClock_.start();
             recSec_ = 0;
         }
     }

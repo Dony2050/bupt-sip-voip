@@ -18,6 +18,10 @@
 #include <QSplitter>
 #include <QStyle>
 #include <QTimer>
+#include <QSignalBlocker>
+#include <QUuid>
+#include <QClipboard>
+#include <QMessageBox>
 #include <QVBoxLayout>
 #include <algorithm>
 
@@ -455,7 +459,7 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
     refreshVideoSourceLabels();
     updateCallControlStates();
 
-    dialPad_->setServerContext(config_.registrarHost, config_.registrarPort);
+    syncDialTargets();
 
     QTimer::singleShot(40, this, [this]() {
         const bool ok = engine_->initialize(config_);
@@ -466,8 +470,12 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
         refreshHeaderBadges();
         if (ok && config_.enableVideo) {
             engine_->togglePreview(true);
-            videoStage_->setPreviewActive(true);
-            idlePreviewWidget_->setPreviewEnabled(true);
+        }
+        syncVideoControls();
+        updateCallControlStates();
+        if (ok && !config_.p2pMode && config_.password.isEmpty()) {
+            selectPage(4);
+            showNotice(QStringLiteral("请填写本次登录密码，再点击保存并应用"));
         }
     });
 
@@ -486,9 +494,9 @@ MainWindow::~MainWindow() {
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {
-    if (storage_) {
-        storage_->setAccountConfig(config_);
-        storage_->save();
+    if (storage_ && engineInitialized_) {
+        storage_->expirePendingMessages();
+        saveStorage();
     }
     if (engine_) {
         engine_->shutdown();
@@ -661,6 +669,7 @@ QWidget* MainWindow::buildCallPage() {
     setPillStyle(incomingTypeLabel_, "ringing");
 
     incomingCallerLabel_ = new QLabel(QStringLiteral("sip:3001@127.0.0.1"), incomingBanner_);
+    incomingCallerLabel_->setTextFormat(Qt::PlainText);
     incomingCallerLabel_->setProperty("mono", true);
     QFont icf = incomingCallerLabel_->font();
     icf.setBold(true);
@@ -672,7 +681,7 @@ QWidget* MainWindow::buildCallPage() {
     ansVoiceBtn->setFixedHeight(34);
     connect(ansVoiceBtn, &QPushButton::clicked, this, [this]() { onAnswerIncoming(false); });
 
-    auto* ansVideoBtn = new QPushButton(QStringLiteral("视频接听"), incomingBanner_);
+    auto* ansVideoBtn = answerVideoBtn_ = new QPushButton(QStringLiteral("视频接听"), incomingBanner_);
     ansVideoBtn->setProperty("btnRole", "video");
     ansVideoBtn->setFixedHeight(34);
     connect(ansVideoBtn, &QPushButton::clicked, this, [this]() { onAnswerIncoming(true); });
@@ -719,6 +728,15 @@ QWidget* MainWindow::buildCallPage() {
     cardTop->addWidget(ccTitle);
     cardTop->addStretch(1);
     cardTop->addWidget(idleLocalUriLabel_);
+    auto* copyUri = new QPushButton(QStringLiteral("复制"), callCard);
+    copyUri->setProperty("btnRole", "ghost");
+    copyUri->setToolTip(QStringLiteral("复制本机实际监听的 SIP URI，供直连对端粘贴"));
+    connect(copyUri, &QPushButton::clicked, this, [this] {
+        if (!engine_->isInitialized()) return;
+        QApplication::clipboard()->setText(engine_->localSipUri());
+        showNotice(QStringLiteral("本机 SIP 地址已复制"));
+    });
+    cardTop->addWidget(copyUri);
     ccLayout->addLayout(cardTop);
 
     idleUriEdit_ = new QLineEdit(callCard);
@@ -727,37 +745,30 @@ QWidget* MainWindow::buildCallPage() {
     idleUriEdit_->setFixedHeight(40);
     idleUriEdit_->setClearButtonEnabled(true);
     idleUriEdit_->setPlaceholderText(QStringLiteral("输入分机号或目标 SIP URI，例如 sip:3002@127.0.0.1:5060"));
-    idleUriEdit_->setText(QStringLiteral("sip:3002@%1:%2")
-                              .arg(config_.registrarHost)
-                              .arg(config_.registrarPort));
     connect(idleUriEdit_, &QLineEdit::returnPressed, this, [this]() {
-        onStartCall(idleUriEdit_->text(), true);
+        onStartCall(idleUriEdit_->text(), config_.enableVideo);
     });
     ccLayout->addWidget(idleUriEdit_);
 
     // 3 Quick-Call Chips
     auto* chipRow = new QHBoxLayout();
     chipRow->setSpacing(8);
-    auto* c3002 = new QPushButton(QStringLiteral("分机 3002"), callCard);
+    auto* c3002 = quickExtension_ = new QPushButton(QStringLiteral("分机 3002"), callCard);
     c3002->setProperty("btnRole", "chip");
-    connect(c3002, &QPushButton::clicked, this, [this]() {
-        idleUriEdit_->setText(QStringLiteral("sip:3002@%1:%2")
-                                  .arg(config_.registrarHost)
-                                  .arg(config_.registrarPort));
+    connect(c3002, &QPushButton::clicked, this, [this, c3002]() {
+        idleUriEdit_->setText(c3002->toolTip());
     });
 
-    auto* cIvr = new QPushButton(QStringLiteral("测试 IVR 12345"), callCard);
+    auto* cIvr = quickIvr_ = new QPushButton(QStringLiteral("测试 IVR 12345"), callCard);
     cIvr->setProperty("btnRole", "chip");
-    connect(cIvr, &QPushButton::clicked, this, [this]() {
-        idleUriEdit_->setText(QStringLiteral("sip:12345@%1:%2")
-                                  .arg(config_.registrarHost)
-                                  .arg(config_.registrarPort));
+    connect(cIvr, &QPushButton::clicked, this, [this, cIvr]() {
+        idleUriEdit_->setText(cIvr->toolTip());
     });
 
-    auto* cP2p = new QPushButton(QStringLiteral("P2P 5064"), callCard);
+    auto* cP2p = quickDirect_ = new QPushButton(QStringLiteral("P2P 5064"), callCard);
     cP2p->setProperty("btnRole", "chip");
-    connect(cP2p, &QPushButton::clicked, this, [this]() {
-        idleUriEdit_->setText(QStringLiteral("sip:3002@127.0.0.1:5064"));
+    connect(cP2p, &QPushButton::clicked, this, [this, cP2p]() {
+        idleUriEdit_->setText(cP2p->toolTip());
     });
 
     chipRow->addWidget(c3002);
@@ -768,14 +779,14 @@ QWidget* MainWindow::buildCallPage() {
 
     auto* btnRow = new QHBoxLayout();
     btnRow->setSpacing(12);
-    auto* idleVoiceBtn = new QPushButton(QStringLiteral("语音呼叫"), callCard);
+    auto* idleVoiceBtn = idleVoiceBtn_ = new QPushButton(QStringLiteral("语音呼叫"), callCard);
     idleVoiceBtn->setProperty("btnRole", "voice");
     idleVoiceBtn->setFixedHeight(42);
     connect(idleVoiceBtn, &QPushButton::clicked, this, [this]() {
         onStartCall(idleUriEdit_->text(), false);
     });
 
-    auto* idleVideoBtn = new QPushButton(QStringLiteral("视频呼叫"), callCard);
+    auto* idleVideoBtn = idleVideoBtn_ = new QPushButton(QStringLiteral("视频呼叫"), callCard);
     idleVideoBtn->setProperty("btnRole", "video");
     idleVideoBtn->setFixedHeight(42);
     connect(idleVideoBtn, &QPushButton::clicked, this, [this]() {
@@ -816,15 +827,11 @@ QWidget* MainWindow::buildCallPage() {
     idlePreviewToggleBtn_->setCheckable(true);
     idlePreviewToggleBtn_->setChecked(true);
     connect(idlePreviewToggleBtn_, &QPushButton::toggled, this, [this](bool on) {
-        idlePreviewToggleBtn_->setText(on ? QStringLiteral("关闭预览") : QStringLiteral("开启预览"));
-        idlePreviewWidget_->setPreviewEnabled(on);
-        videoStage_->setPreviewActive(on);
-        if (engine_) {
-            engine_->togglePreview(on);
-        }
+        if (engine_) engine_->togglePreview(on);
+        syncVideoControls();
     });
 
-    auto* switchSrcBtn = new QPushButton(QStringLiteral("切换视频源"), previewCard);
+    auto* switchSrcBtn = idleSourceBtn_ = new QPushButton(QStringLiteral("切换视频源"), previewCard);
     switchSrcBtn->setProperty("btnRole", "ghost");
     connect(switchSrcBtn, &QPushButton::clicked, this, &MainWindow::onCycleVideoSource);
 
@@ -859,7 +866,7 @@ QWidget* MainWindow::buildCallPage() {
     auto* dtmfRow = new QHBoxLayout(dtmfDrawer_);
     dtmfRow->setContentsMargins(14, 8, 14, 8);
     dtmfRow->setSpacing(6);
-    dtmfDrawerLabel_ = new QLabel(QStringLiteral("RFC 2833 DTMF:"), dtmfDrawer_);
+    dtmfDrawerLabel_ = new QLabel(QStringLiteral("DTMF"), dtmfDrawer_);
     dtmfDrawerLabel_->setProperty("role", "caption");
     dtmfDrawerLabel_->setProperty("mono", true);
     dtmfRow->addWidget(dtmfDrawerLabel_);
@@ -1112,7 +1119,7 @@ QWidget* MainWindow::buildContactsDialPage() {
     connect(clearHistBtn_, &QPushButton::clicked, this, [this]() {
         if (storage_) {
             storage_->clearCallHistory();
-            storage_->save();
+            saveStorage();
         }
         refreshHistoryList();
     });
@@ -1175,7 +1182,7 @@ QWidget* MainWindow::buildMessagesPage() {
             if (!activeKey.isEmpty()) {
                 storage_->clearChatMessagesForPeer(currentOwnerKey(), activeKey,
                                                    config_.registrarHost, config_.registrarPort);
-                storage_->save();
+                saveStorage();
                 markPeerRead(activeKey);
             }
         }
@@ -1252,6 +1259,14 @@ QWidget* MainWindow::buildMessagesPage() {
     auto* composeRow = new QHBoxLayout();
     composeRow->setSpacing(10);
     imInputEdit_ = new QLineEdit(rightCard);
+    connect(imTargetEdit_, &QLineEdit::textChanged, this, [this](const QString& target) {
+        const auto peer = extractPeerKey(target);
+        if (peer == draftPeer_) return;
+        if (!draftPeer_.isEmpty() && !imInputEdit_->text().isEmpty()) drafts_.insert(draftPeer_, imInputEdit_->text());
+        else drafts_.remove(draftPeer_);
+        draftPeer_ = peer;
+        imInputEdit_->setText(drafts_.take(peer));
+    });
     imInputEdit_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
     imInputEdit_->setFixedHeight(38);
     imInputEdit_->setPlaceholderText(QStringLiteral("输入 SIP MESSAGE 消息内容，按 Enter 发送..."));
@@ -1303,8 +1318,31 @@ void MainWindow::connectEngineSignals() {
     connect(engine_, &SipEngine::qosUpdated, this, &MainWindow::onQosUpdated);
     connect(engine_, &SipEngine::audioLevelUpdated, this, &MainWindow::onAudioLevelUpdated);
     connect(engine_, &SipEngine::natProbeFinished, this, &MainWindow::onNatProbeFinished);
-    connect(engine_, &SipEngine::remoteVideoFrame, videoStage_, &VideoStageWidget::setRemoteFrame);
+    connect(engine_, &SipEngine::logMessage, this, [this](const QString& level, const QString& message) {
+        if (level == QStringLiteral("WARN") || level == QStringLiteral("ERROR")) {
+            lastError_ = message;
+            showNotice(message);
+        }
+    });
+    connect(engine_, &SipEngine::videoOffered, this, [this] {
+        showNotice(QStringLiteral("对方开启视频，本机仅接收。点击底部视频按钮可向对方发送画面"));
+    });
+    connect(engine_, &SipEngine::dtmfReceived, this, [this](int cid, const QString& digit, const QString& transport) {
+        if (cid != activeCallId_) return;
+        receivedDtmf_ = (receivedDtmf_ + digit).right(32);
+        dtmfTransport_ = transport;
+        dtmfDrawerLabel_->setText(QStringLiteral("收到 %1").arg(digit));
+        showNotice(QStringLiteral("收到按键 %1 · %2").arg(digit, transport));
+    });
+    connect(engine_, &SipEngine::remoteVideoFrame, this, [this](const QImage& frame) {
+        if (!frame.isNull()) {
+            ++remoteFrames_;
+            remoteSize_ = frame.size();
+        }
+        videoStage_->setRemoteFrame(frame);
+    });
     connect(engine_, &SipEngine::localVideoFrame, this, [this](const QImage& frame) {
+        if (!frame.isNull()) ++localFrames_;
         if (videoStage_) {
             videoStage_->setLocalFrame(frame);
         }
@@ -1344,7 +1382,7 @@ void MainWindow::selectPage(int index) {
         "实时双向语音与 H.264 / VP8 视频通信",
         "通讯录管理、历史记录与 RFC 2833 拨号盘",
         "基于 RFC 3428 SIP MESSAGE 的点对点消息",
-        "实时 RTCP 质量曲线与 SIP / SDP 报文抓包",
+        "RTCP 质量采样与 SIP / SDP 应用层记录",
         "服务器预设、视频采集源与 ICE / STUN / TURN 配置",
     };
     if (pageTitleLabel_) {
@@ -1390,6 +1428,8 @@ void MainWindow::applyTheme(bool dark) {
 void MainWindow::onEngineReady(bool ok, const QString& message) {
     engineInitialized_ = ok;
     if (!ok) {
+        lastError_ = message;
+        showNotice(message);
         regStatusPill_->setText(QStringLiteral("● 引擎异常"));
         setPillStyle(regStatusPill_, "danger");
         videoStage_->setCallState(QStringLiteral("PJSIP 初始化异常: %1").arg(message),
@@ -1407,6 +1447,8 @@ void MainWindow::onRegistrationStateChanged(bool registered, int statusCode, con
 }
 
 void MainWindow::onIncomingCall(int callId, const QString& remoteUri, bool hasVideo) {
+    resetCallStats();
+    answerVideoBtn_->setVisible(hasVideo && config_.enableVideo);
     incomingCallId_ = callId;
     activeCallId_ = callId;
     activePeerUri_ = remoteUri;
@@ -1425,8 +1467,8 @@ void MainWindow::onIncomingCall(int callId, const QString& remoteUri, bool hasVi
 
     if (autoAnswer_) {
         const bool answerWithVideo = hasVideo && config_.enableVideo;
-        QTimer::singleShot(350, this, [this, callId, answerWithVideo]() {
-            if (incomingCallId_ == callId) {
+        QTimer::singleShot(350, this, [this, callId, generation = callGeneration_, answerWithVideo]() {
+            if (incomingCallId_ == callId && generation == callGeneration_) {
                 onAnswerIncoming(answerWithVideo);
             }
         });
@@ -1439,6 +1481,8 @@ void MainWindow::onCallStateChanged(int callId,
                                     const QString& remoteUri,
                                     bool active,
                                     bool disconnected) {
+    if (activeCallId_ >= 0 && callId != activeCallId_) return;
+    lastCallStatus_ = sipStatusCode;
     callStateText_ = stateText;
     if (!remoteUri.isEmpty()) {
         activePeerUri_ = remoteUri;
@@ -1456,10 +1500,9 @@ void MainWindow::onCallStateChanged(int callId,
                                                                    : activeCallDirection_);
             item.isVideo = activeCallIsVideo_;
             item.durationSec = dur;
-            item.status = stateText.isEmpty() ? QStringLiteral("已挂断 (%1)").arg(sipStatusCode)
-                                              : stateText;
+            item.status = sipStatusCode > 0 ? QStringLiteral("%1 (%2)").arg(stateText).arg(sipStatusCode) : stateText;
             storage_->addCallHistory(item);
-            storage_->save();
+            saveStorage();
             refreshHistoryList();
         }
 
@@ -1469,6 +1512,11 @@ void MainWindow::onCallStateChanged(int callId,
         if (callId == incomingCallId_) {
             incomingCallId_ = -1;
         }
+        if (!activeCallConnected_ && sipStatusCode >= 300) {
+            showNotice(QStringLiteral("呼叫未接通 · SIP %1").arg(sipStatusCode));
+        }
+        activeCallConnected_ = false;
+        localHold_ = remoteHold_ = false;
         inCall_ = false;
         callAudioActive_ = false;
         callVideoActive_ = false;
@@ -1483,7 +1531,7 @@ void MainWindow::onCallStateChanged(int callId,
         videoStage_->resetCallTimer();
         videoStage_->clearRemoteFrame();
         videoStage_->setRecording(false);
-        videoStage_->setHudInfo(QStringLiteral("H.264 / VP8 · 就绪"));
+        videoStage_->setHudInfo(QStringLiteral("等待媒体"));
         dialPad_->setInCall(false);
 
         holdBtn_->blockSignals(true);
@@ -1517,23 +1565,26 @@ void MainWindow::onCallStateChanged(int callId,
     updateCallControlStates();
 }
 
-void MainWindow::onCallMediaStateChanged(int callId, bool audioActive, bool videoActive, bool onHold) {
+void MainWindow::onCallMediaStateChanged(int callId, bool audioActive, bool videoActive, bool localHold, bool remoteHold) {
     if (activeCallId_ >= 0 && callId != activeCallId_) {
         return;
     }
     callAudioActive_ = audioActive;
     callVideoActive_ = videoActive;
+    localHold_ = localHold;
+    remoteHold_ = remoteHold;
+    const bool onHold = localHold || remoteHold;
     callOnHold_ = onHold;
     if (videoActive) {
         activeCallIsVideo_ = true;
     }
 
     holdBtn_->blockSignals(true);
-    holdBtn_->setChecked(onHold);
+    holdBtn_->setChecked(localHold);
     holdBtn_->blockSignals(false);
 
     if (inCall_) {
-        const QString st = onHold ? QStringLiteral("通话已保持 (Hold)")
+        const QString st = onHold ? (localHold ? QStringLiteral("本机已保持") : QStringLiteral("对方已保持"))
                                   : (videoActive ? QStringLiteral("视频通话中")
                                                  : QStringLiteral("语音通话中"));
         videoStage_->setCallState(st, activePeerUri_, true, videoActive, onHold);
@@ -1569,7 +1620,7 @@ void MainWindow::onInstantMessageReceived(const QString& fromUri,
 
     if (storage_) {
         storage_->addChatMessage(msg);
-        storage_->save();
+        saveStorage();
     }
 
     QString activeKey = extractPeerKey(imTargetEdit_ ? imTargetEdit_->text() : QString());
@@ -1589,15 +1640,12 @@ void MainWindow::onInstantMessageReceived(const QString& fromUri,
     refreshChatView();
 }
 
-void MainWindow::onInstantMessageStatus(const QString& toUri, bool ok, const QString& reason) {
-    if (storage_) {
-        const QString peerKey = extractPeerKey(toUri);
-        if (storage_->updateLatestOutgoingMessageStatus(currentOwnerKey(), peerKey, ok, reason,
-                                                        config_.registrarHost, config_.registrarPort)) {
-            storage_->save();
-        }
+void MainWindow::onInstantMessageStatus(quintptr pendingId, const QString&, bool ok, const QString& reason) {
+    if (storage_ && storage_->updateOutgoingMessageStatus(currentOwnerKey(), pendingId, ok, reason)) {
+        saveStorage();
+        refreshChatView();
+        refreshConversationsList();
     }
-    refreshChatView();
 }
 
 void MainWindow::onSipPacketCaptured(const bupt::SipPacketRecord& record) {
@@ -1607,22 +1655,21 @@ void MainWindow::onSipPacketCaptured(const bupt::SipPacketRecord& record) {
 }
 
 void MainWindow::onQosUpdated(const bupt::QosSnapshot& stats) {
+    lastStats_ = stats;
+    syncVideoControls();
     if (qosChart_) {
         qosChart_->pushSnapshot(stats);
     }
     if (videoStage_) {
         QStringList parts;
         if (!stats.videoCodec.isEmpty()) {
-            const QString res = stats.videoResolution.isEmpty() ? QStringLiteral("640×480")
-                                                                : stats.videoResolution;
-            parts << QStringLiteral("%1 %2").arg(stats.videoCodec, res);
-            if (stats.videoFps > 0.1) {
-                parts << QStringLiteral("%1fps").arg(stats.videoFps, 0, 'f', 0);
-            }
+            parts << stats.videoCodec;
+            if (!remoteSize_.isEmpty()) parts << QStringLiteral("%1×%2").arg(remoteSize_.width()).arg(remoteSize_.height());
+            if (remoteFrames_) parts << QStringLiteral("已解码 %1 帧").arg(remoteFrames_);
         } else if (!stats.audioCodec.isEmpty()) {
             parts << stats.audioCodec;
         }
-        parts << QStringLiteral("RTT %1ms").arg(stats.rttMs, 0, 'f', 1);
+        if (stats.hasRtt) parts << QStringLiteral("RTT %1ms").arg(stats.rttMs, 0, 'f', 1);
         if (stats.iceActive) {
             parts << QStringLiteral("ICE");
         } else if (config_.p2pMode) {
@@ -1656,12 +1703,12 @@ void MainWindow::onHeaderPresetActivated(int comboIdx) {
     const QString key = presetCombo_->itemData(comboIdx).toString();
     AccountConfig nextCfg;
     const QString user = config_.username.isEmpty() ? QStringLiteral("3001") : config_.username;
-    const QString pass = config_.password.isEmpty() ? QStringLiteral("bupt3001") : config_.password;
+    const QString pass = AccountConfig::demoPassword(user);
 
     if (key == QStringLiteral("p2p")) {
         nextCfg = AccountConfig::p2pDirectPreset(user, config_.localUdpPort > 0 ? config_.localUdpPort : 5062);
     } else if (key == QStringLiteral("bupt")) {
-        nextCfg = AccountConfig::buptCampusPreset(user, pass);
+        nextCfg = AccountConfig::buptCampusPreset(user);
     } else {
         nextCfg = AccountConfig::localServerPreset(user, pass, config_.localUdpPort);
     }
@@ -1669,26 +1716,36 @@ void MainWindow::onHeaderPresetActivated(int comboIdx) {
     nextCfg.videoSourceMode = config_.videoSourceMode;
     nextCfg.useColorbarSource = config_.useColorbarSource;
     nextCfg.useNullAudio = config_.useNullAudio;
+    nextCfg.audioFile = config_.audioFile;
+    nextCfg.enableVideo = config_.enableVideo;
+    if (key == QStringLiteral("bupt") || (!nextCfg.p2pMode && pass.isEmpty())) {
+        updatePresetComboFromConfig();
+        settingsPage_->loadConfig(nextCfg);
+        selectPage(4);
+        showNotice(QStringLiteral("请填写该服务器的分机和密码，保存后才会切换"));
+        return;
+    }
     applyNewConfig(nextCfg);
 }
 
 void MainWindow::onStartCall(const QString& rawUri, bool withVideo) {
-    if (!engine_) {
+    if (!engine_ || activeCallId_ >= 0 || engine_->currentCallId() >= 0) {
+        showNotice(QStringLiteral("请先结束当前通话"));
         return;
     }
     const QString uri = normalizeSipUri(rawUri);
-    if (uri.isEmpty()) {
+    if (uri.isEmpty() || isSelfPeerUri(uri)) {
+        showNotice(QStringLiteral("请填写对方 SIP 地址。直连请包含 IP 和端口"));
         return;
     }
-    activePeerUri_ = uri;
-    activeCallDirection_ = QStringLiteral("呼出");
-    activeCallIsVideo_ = withVideo;
-    activeCallConnected_ = false;
-    selectChatPeer(uri, false);
-    qosChart_->clear();
-
     const int cid = engine_->makeCall(uri, withVideo);
     if (cid >= 0) {
+        resetCallStats();
+        activePeerUri_ = uri;
+        activeCallDirection_ = QStringLiteral("呼出");
+        activeCallIsVideo_ = withVideo;
+        activeCallConnected_ = false;
+        selectChatPeer(uri, false);
         activeCallId_ = cid;
         inCall_ = true;
         selectPage(0);
@@ -1704,10 +1761,11 @@ void MainWindow::onAnswerIncoming(bool withVideo) {
     if (!engine_ || incomingCallId_ < 0) {
         return;
     }
+    withVideo = withVideo && activeCallIsVideo_ && config_.enableVideo;
+    if (!engine_->answerCall(incomingCallId_, withVideo)) return;
     activeCallIsVideo_ = withVideo;
     incomingBanner_->setVisible(false);
     callStageStack_->setCurrentIndex(1);
-    engine_->answerCall(incomingCallId_, withVideo);
     incomingCallId_ = -1;
 }
 
@@ -1740,6 +1798,8 @@ void MainWindow::onHoldToggled(bool checked) {
         return;
     }
     engine_->setCallHold(activeCallId_, checked);
+    const QSignalBlocker block(holdBtn_);
+    holdBtn_->setChecked(localHold_);
 }
 
 void MainWindow::onMicMuteToggled(bool checked) {
@@ -1750,16 +1810,10 @@ void MainWindow::onMicMuteToggled(bool checked) {
 }
 
 void MainWindow::onVideoToggleClicked(bool checked) {
-    localVideoSending_ = checked;
-    videoToggleBtn_->setText(checked ? QStringLiteral("视频开") : QStringLiteral("视频关"));
-    if (engine_) {
-        if (activeCallId_ >= 0) {
-            engine_->setVideoSending(activeCallId_, checked);
-        }
+    if (engine_ && activeCallConnected_ && engine_->setVideoSending(activeCallId_, checked)) {
         engine_->togglePreview(checked);
     }
-    videoStage_->setPreviewActive(checked);
-    idlePreviewWidget_->setPreviewEnabled(checked);
+    syncVideoControls();
 }
 
 void MainWindow::onCycleVideoSource() {
@@ -1772,18 +1826,16 @@ void MainWindow::onCycleVideoSource() {
     } else {
         next = QStringLiteral("studio");
     }
+    if (!engine_ || !engine_->setVideoSourceMode(next)) return;
     config_.videoSourceMode = next;
     config_.useColorbarSource = (next != QStringLiteral("camera"));
-    refreshVideoSourceLabels();
-    if (engine_) {
-        engine_->setVideoSourceMode(next);
-    }
+    syncVideoControls();
     if (settingsPage_) {
         settingsPage_->loadConfig(config_);
     }
     if (storage_) {
         storage_->setAccountConfig(config_);
-        storage_->save();
+        saveStorage();
     }
 }
 
@@ -1841,8 +1893,14 @@ bool MainWindow::sendInstantMessageTo(const QString& rawUri, const QString& rawT
     if (text.isEmpty() || target.isEmpty() || !engine_) {
         return false;
     }
-    const bool ok = engine_->sendInstantMessage(target, text);
+    if (text.toUtf8().size() > 3072) {
+        showNotice(QStringLiteral("单条消息最多 3072 个 UTF-8 字节，请拆分发送"));
+        return false;
+    }
+    const quintptr token = nextMessageId_++;
+    const bool ok = engine_->sendInstantMessage(target, text, token);
     ChatMessageItem item;
+    item.pendingId = ok ? token : 0;
     item.timestamp = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
     item.ownerKey = currentOwnerKey();
     item.peerUri = target;
@@ -1853,7 +1911,7 @@ bool MainWindow::sendInstantMessageTo(const QString& rawUri, const QString& rawT
     item.statusReason = ok ? QString() : QStringLiteral("发送失败");
     if (storage_) {
         storage_->addChatMessage(item);
-        storage_->save();
+        saveStorage();
     }
     if (imTargetEdit_) {
         imTargetEdit_->setText(target);
@@ -1913,7 +1971,7 @@ void MainWindow::onAddContactClicked() {
             c.group = groupEdit->text().trimmed();
             c.note = noteEdit->text().trimmed();
             storage_->addContact(c);
-            storage_->save();
+            saveStorage();
             refreshContactsList();
             refreshConversationsList();
         }
@@ -1927,7 +1985,7 @@ void MainWindow::onDeleteContactClicked() {
     }
     const int storageIdx = item->data(Qt::UserRole + 2).toInt();
     if (storage_->removeContactAt(storageIdx)) {
-        storage_->save();
+        saveStorage();
         refreshContactsList();
         refreshConversationsList();
     }
@@ -2002,8 +2060,7 @@ void MainWindow::refreshHistoryList() {
     const QString query = contactSearchEdit_ ? contactSearchEdit_->text().trimmed() : QString();
     const auto list = storage_->callHistory();
 
-    for (int i = list.size() - 1; i >= 0; --i) {
-        const auto& h = list[i];
+    for (const auto& h : list) {
         if (!query.isEmpty() && !h.peerUri.contains(query, Qt::CaseInsensitive)) {
             continue;
         }
@@ -2208,7 +2265,9 @@ void MainWindow::refreshChatView() {
             if (m.outgoing) {
                 QString statusHtml;
                 if (m.deliveryState == 1) {
-                    statusHtml = QStringLiteral("已送达");
+                    statusHtml = QStringLiteral("已确认 (2xx)");
+                } else if (m.deliveryState == 3) {
+                    statusHtml = QStringLiteral("结果未知");
                 } else if (m.deliveryState == 2) {
                     const QString reasonEsc = m.statusReason.trimmed().isEmpty()
                                                   ? QStringLiteral("发送失败")
@@ -2250,9 +2309,12 @@ void MainWindow::refreshChatView() {
 
 void MainWindow::refreshHeaderBadges() {
     const QString localUri = engine_ ? engine_->localSipUri() : QString();
-    const int port = engine_ ? engine_->boundUdpPort() : config_.localUdpPort;
+    const int port = engine_ ? engine_->boundSipPort() : config_.localUdpPort;
 
-    if (config_.p2pMode) {
+    if (!engineInitialized_ && !lastError_.isEmpty()) {
+        regStatusPill_->setText(QStringLiteral("● 引擎异常"));
+        setPillStyle(regStatusPill_, "danger");
+    } else if (config_.p2pMode && engineInitialized_) {
         regStatusPill_->setText(QStringLiteral("● P2P 直连 · %1:%2").arg(config_.username).arg(port));
         setPillStyle(regStatusPill_, "p2p");
     } else if (registered_) {
@@ -2269,10 +2331,8 @@ void MainWindow::refreshHeaderBadges() {
         setPillStyle(regStatusPill_, "ringing");
     }
 
-    const QString uriText = localUri.isEmpty()
-                                ? QStringLiteral("sip:%1@127.0.0.1:%2").arg(config_.username).arg(port)
-                                : localUri;
-    regStatusPill_->setToolTip(QStringLiteral("本机 SIP URI: %1").arg(uriText));
+    const QString uriText = localUri.isEmpty() ? QStringLiteral("尚未监听") : localUri;
+    regStatusPill_->setToolTip(QStringLiteral("本机 SIP URI  %1\n%2").arg(uriText, lastRegReason_));
     if (idleLocalUriLabel_) {
         idleLocalUriLabel_->setText(QStringLiteral("本机: %1").arg(uriText));
     }
@@ -2285,6 +2345,12 @@ void MainWindow::refreshHeaderBadges() {
 }
 
 QString MainWindow::currentSourceDisplayName() const {
+    if (!config_.enableVideo) return QStringLiteral("视频未启用");
+    if (engine_ && engine_->isInitialized()) {
+        if (!engine_->isPreviewActive()) return QStringLiteral("预览已关闭");
+        const auto realName = engine_->videoSourceName();
+        if (!realName.isEmpty()) return realName;
+    }
     const QString m = config_.videoSourceMode.trimmed().toLower();
     if (m == QStringLiteral("studio") || (m == QStringLiteral("auto") && config_.useColorbarSource)) {
         return QStringLiteral("BUPT Studio Cam");
@@ -2304,19 +2370,108 @@ void MainWindow::refreshVideoSourceLabels() {
         idleSourceLabel_->setText(QStringLiteral("当前视频源: %1").arg(name));
     }
     if (sourceToggleBtn_) {
-        const QString shortTag = (name.startsWith(QStringLiteral("BUPT")))
+        const QString shortTag = (name.contains(QStringLiteral("Studio")))
                                      ? QStringLiteral("Studio")
-                                     : (name.startsWith(QStringLiteral("Colorbar"))
+                                     : (name.contains(QStringLiteral("彩条"))
                                             ? QStringLiteral("彩条")
                                             : QStringLiteral("摄像头"));
         sourceToggleBtn_->setText(QStringLiteral("源: %1").arg(shortTag));
     }
 }
 
+void MainWindow::showNotice(const QString& message) {
+    if (!notice_) {
+        notice_ = new QLabel(this);
+        notice_->setTextFormat(Qt::PlainText);
+        notice_->setAttribute(Qt::WA_TransparentForMouseEvents);
+        notice_->setStyleSheet(QStringLiteral("background:#253650;color:white;border-radius:7px;padding:9px 16px;"));
+        noticeTimer_ = new QTimer(this);
+        noticeTimer_->setSingleShot(true);
+        connect(noticeTimer_, &QTimer::timeout, notice_, &QWidget::hide);
+    }
+    notice_->setText(notice_->fontMetrics().elidedText(message.simplified(), Qt::ElideRight, width() - 150));
+    notice_->adjustSize();
+    notice_->move((width() - notice_->width()) / 2, 56);
+    notice_->raise();
+    notice_->show();
+    noticeTimer_->start(3600);
+}
+
+bool MainWindow::saveStorage() {
+    if (!storage_ || !engineInitialized_) return false;
+    if (storage_->save()) return true;
+    showNotice(QStringLiteral("无法保存本机配置或记录，请检查文件权限和磁盘空间"));
+    return false;
+}
+
+void MainWindow::resetCallStats() {
+    ++callGeneration_;
+    if (notice_) notice_->hide();
+    lastStats_ = {};
+    remoteFrames_ = 0;
+    remoteSize_ = {};
+    lastCallStatus_ = 0;
+    receivedDtmf_.clear();
+    dtmfTransport_.clear();
+    dtmfDrawerLabel_->setText(QStringLiteral("DTMF"));
+    qosChart_->clear();
+}
+
+void MainWindow::syncDialTargets() {
+    const bool isB = config_.username == QStringLiteral("3002");
+    const QString peer = isB ? QStringLiteral("3001") : QStringLiteral("3002");
+    const bool demo = !config_.p2pMode && config_.registrarHost != QStringLiteral("10.105.240.15");
+    const QString ext = demo ? dialUri(peer, config_) : QString();
+    const QString ivr = config_.p2pMode ? QString() : dialUri(QStringLiteral("12345"), config_);
+    const bool loopback = config_.p2pMode && config_.localAddress == QStringLiteral("127.0.0.1");
+    const QString direct = loopback ? (isB ? QStringLiteral("sip:3001@127.0.0.1:5062") :
+                                            QStringLiteral("sip:3002@127.0.0.1:5064")) : QString();
+    quickExtension_->setText(QStringLiteral("分机 ") + peer);
+    quickExtension_->setVisible(demo);
+    quickExtension_->setToolTip(ext);
+    quickIvr_->setVisible(!ivr.isEmpty());
+    quickIvr_->setToolTip(ivr);
+    quickDirect_->setText(QStringLiteral("单机直连 ") + direct.section(':', -1));
+    quickDirect_->setVisible(loopback);
+    quickDirect_->setToolTip(direct);
+    idleUriEdit_->setPlaceholderText(config_.p2pMode ? QStringLiteral("粘贴对方的本机 SIP 地址，如 sip:3002@192.168.1.8:5064")
+                                                    : QStringLiteral("请输入分机号或完整 SIP URI"));
+    const QString target = config_.p2pMode ? direct : (demo ? ext : ivr);
+    idleUriEdit_->setText(target);
+    dialPad_->setServerContext(ext, ivr, direct);
+    dialPad_->setTargetUri(target);
+}
+
+void MainWindow::syncVideoControls() {
+    const bool preview = engine_ && engine_->isPreviewActive();
+    const QSignalBlocker previewBlock(idlePreviewToggleBtn_);
+    idlePreviewToggleBtn_->setChecked(preview);
+    idlePreviewToggleBtn_->setText(preview ? QStringLiteral("关闭预览") : QStringLiteral("开启预览"));
+    videoStage_->setPreviewActive(preview);
+    idlePreviewWidget_->setPreviewEnabled(preview);
+    localVideoSending_ = activeCallConnected_ && engine_ && engine_->isVideoSending();
+    const QSignalBlocker sendingBlock(videoToggleBtn_);
+    videoToggleBtn_->setChecked(localVideoSending_);
+    videoToggleBtn_->setText(localVideoSending_ ? QStringLiteral("视频开") : QStringLiteral("视频关"));
+    refreshVideoSourceLabels();
+}
+
 void MainWindow::updateCallControlStates() {
-    holdBtn_->setEnabled(inCall_ && activeCallId_ >= 0);
-    recordBtn_->setEnabled(inCall_ && activeCallId_ >= 0);
-    hangupBtn_->setEnabled(inCall_ || incomingCallId_ >= 0);
+    const bool idle = activeCallId_ < 0 && incomingCallId_ < 0;
+    const bool confirmed = !idle && activeCallConnected_;
+    holdBtn_->setEnabled(confirmed && (!remoteHold_ || localHold_));
+    recordBtn_->setEnabled(confirmed && (callAudioActive_ || engine_->isRecording()));
+    hangupBtn_->setEnabled(!idle);
+    dtmfDrawerBtn_->setEnabled(confirmed && callAudioActive_ && !callOnHold_);
+    videoToggleBtn_->setEnabled(confirmed && !callOnHold_ && config_.enableVideo);
+    sourceToggleBtn_->setEnabled(confirmed && config_.enableVideo && !callOnHold_);
+    idlePreviewToggleBtn_->setEnabled(engineInitialized_ && config_.enableVideo);
+    idleSourceBtn_->setEnabled(engineInitialized_ && config_.enableVideo);
+    idleVoiceBtn_->setEnabled(idle && engineInitialized_);
+    idleVideoBtn_->setEnabled(idle && engineInitialized_ && config_.enableVideo);
+    presetCombo_->setEnabled(idle);
+    dialPad_->setCallAvailability(idle && engineInitialized_, config_.enableVideo);
+    syncVideoControls();
 }
 
 void MainWindow::updatePresetComboFromConfig() {
@@ -2347,10 +2502,6 @@ bool MainWindow::isSelfPeerUri(const QString& uri) const {
         const int regPort = config_.registrarPort > 0 ? config_.registrarPort : 5060;
         const QString selfUri = QStringLiteral("sip:%1@%2:%3").arg(config_.username, regHost).arg(regPort);
         if (key == extractPeerKey(selfUri)) {
-            return true;
-        }
-        const QString selfDefaultPortUri = QStringLiteral("sip:%1@%2:5060").arg(config_.username, regHost);
-        if (key == extractPeerKey(selfDefaultPortUri)) {
             return true;
         }
     }
@@ -2391,7 +2542,7 @@ void MainWindow::ensureDefaultChatTarget() {
             }
         }
     }
-    if (chosenUri.isEmpty()) {
+    if (chosenUri.isEmpty() && !config_.p2pMode && config_.registrarHost != QStringLiteral("10.105.240.15")) {
         const QString fallbackUser = (config_.username.trimmed() == QStringLiteral("3002"))
                                          ? QStringLiteral("3001")
                                          : QStringLiteral("3002");
@@ -2445,25 +2596,11 @@ void MainWindow::updateMessagesNavBadge() {
 }
 
 QString MainWindow::normalizeSipUri(const QString& raw) const {
-    QString s = cleanSipUri(raw);
-    if (s.isEmpty()) {
-        return s;
-    }
-    if (s.startsWith(QStringLiteral("sip:"), Qt::CaseInsensitive) ||
-        s.startsWith(QStringLiteral("sips:"), Qt::CaseInsensitive)) {
-        return s;
-    }
-    if (s.contains(QLatin1Char('@'))) {
-        return QStringLiteral("sip:") + s;
-    }
-    const QString host = config_.registrarHost.isEmpty() ? QStringLiteral("127.0.0.1")
-                                                         : config_.registrarHost;
-    const int port = config_.registrarPort > 0 ? config_.registrarPort : 5060;
-    return QStringLiteral("sip:%1@%2:%3").arg(s, host).arg(port);
+    return dialUri(raw, config_);
 }
 
 QString MainWindow::extractPeerKey(const QString& uri) const {
-    return canonicalPeerKey(uri, config_.registrarHost, config_.registrarPort);
+    return canonicalPeerKey(uri, config_.p2pMode ? QString() : config_.registrarHost, config_.registrarPort);
 }
 
 QString MainWindow::peerDisplayName(const QString& uri) const {
@@ -2488,39 +2625,76 @@ QString MainWindow::defaultRecordingPath() const {
                                      : (QDir::homePath() + QStringLiteral("/.bupt_sipphone"));
     QDir recDir(baseDir + QStringLiteral("/recordings"));
     recDir.mkpath(QStringLiteral("."));
-    return recDir.filePath(QStringLiteral("call_%1.wav")
-                               .arg(QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss"))));
+    QString user = config_.username;
+    user.replace(QRegularExpression(QStringLiteral("[^A-Za-z0-9_-]")), QStringLiteral("_"));
+    return recDir.filePath(QStringLiteral("call_%1_%2_%3.wav")
+        .arg(user, QDateTime::currentDateTime().toString(QStringLiteral("yyyyMMdd_HHmmss_zzz")),
+             QUuid::createUuid().toString(QUuid::Id128).left(8)));
 }
 
 bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
-    config_ = cfg;
-    if (storage_) {
+    if (!engine_ || activeCallId_ >= 0 || incomingCallId_ >= 0 || engine_->currentCallId() >= 0) {
+        updatePresetComboFromConfig();
+        settingsPage_->showApplyResult(false, QStringLiteral("请先结束当前通话"));
+        showNotice(QStringLiteral("通话期间不能更换账号或重启引擎"));
+        return false;
+    }
+    const auto old = config_;
+    auto next = cfg;
+    next.profileName = storage_->profileName();
+    if (!next.p2pMode && next.password.isEmpty()) {
+        settingsPage_->showApplyResult(false, QStringLiteral("请填写登录密码"));
+        updatePresetComboFromConfig();
+        return false;
+    }
+    lastError_.clear();
+    const bool ok = engine_->applyAccountConfig(next);
+    engineInitialized_ = engine_->isInitialized();
+    registered_ = engine_->isRegistered();
+    lastRegStatusCode_ = 0;
+    lastRegReason_.clear();
+    bool saved = false;
+    if (ok) {
+        config_ = next;
+        storage_->expirePendingMessages();
         storage_->setAccountConfig(config_);
-        storage_->save();
+        saved = saveStorage();
+        if (!saved) {
+            config_ = old;
+            storage_->setAccountConfig(old);
+            engine_->applyAccountConfig(old);
+            engineInitialized_ = engine_->isInitialized();
+        }
     }
-    if (settingsPage_) {
+    if (ok && saved) {
         settingsPage_->loadConfig(config_);
+        sipInspector_->clear();
+        lastNatResult_ = {};
+        resetCallStats();
+        activePeerUri_.clear();
+        if (canonicalAccountKey(config_) != canonicalAccountKey(old)) {
+            unreadByPeer_.clear();
+            updateMessagesNavBadge();
+            drafts_.clear();
+            draftPeer_.clear();
+            imInputEdit_->clear();
+            imTargetEdit_->clear();
+            contactSearchEdit_->clear();
+        }
+        syncDialTargets();
+        refreshContactsList();
+        refreshHistoryList();
+        ensureDefaultChatTarget();
+        refreshConversationsList();
+        refreshChatView();
     }
+    settingsPage_->showApplyResult(ok && saved, ok && saved ? QStringLiteral("已保存，注册结果见顶栏") :
+                                   QStringLiteral("应用失败，请检查配置"));
     updatePresetComboFromConfig();
-    dialPad_->setServerContext(config_.registrarHost, config_.registrarPort);
-    refreshVideoSourceLabels();
-
-    const bool ok = engine_ ? engine_->applyAccountConfig(config_) : false;
-    unreadByPeer_.clear();
-    updateMessagesNavBadge();
-    if (imTargetEdit_) {
-        imTargetEdit_->clear();
-    }
-    ensureDefaultChatTarget();
-    refreshConversationsList();
-    refreshChatView();
+    if (engineInitialized_ && config_.enableVideo) engine_->togglePreview(true);
     refreshHeaderBadges();
-    if (ok && config_.enableVideo) {
-        engine_->togglePreview(true);
-        videoStage_->setPreviewActive(true);
-        idlePreviewWidget_->setPreviewEnabled(true);
-    }
-    return ok;
+    updateCallControlStates();
+    return ok && saved;
 }
 
 // ============================================================================
@@ -2529,7 +2703,10 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
 void MainWindow::startControlServer(int port) {
     controlServer_ = new QTcpServer(this);
     connect(controlServer_, &QTcpServer::newConnection, this, &MainWindow::onControlNewConnection);
-    controlServer_->listen(QHostAddress::LocalHost, static_cast<quint16>(port));
+    if (!controlServer_->listen(QHostAddress::LocalHost, static_cast<quint16>(port))) {
+        qCritical("Loopback control port %d unavailable", port);
+        QTimer::singleShot(0, this, [] { QCoreApplication::exit(3); });
+    }
 }
 
 void MainWindow::onControlNewConnection() {
@@ -2551,6 +2728,10 @@ void MainWindow::onControlSocketReadyRead() {
     }
     auto& buf = socketBuffers_[sock];
     buf.append(sock->readAll());
+    if (buf.size() > 65536) {
+        sock->disconnectFromHost();
+        return;
+    }
 
     while (true) {
         const int nl = buf.indexOf('\n');
@@ -2590,7 +2771,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("regReason")] = lastRegReason_;
         res[QStringLiteral("p2pMode")] = config_.p2pMode;
         res[QStringLiteral("localUri")] = engine_ ? engine_->localSipUri() : QString();
-        res[QStringLiteral("boundPort")] = engine_ ? engine_->boundUdpPort() : 0;
+        res[QStringLiteral("boundPort")] = engine_ ? engine_->boundSipPort() : 0;
         res[QStringLiteral("currentPage")] = currentPage_;
         res[QStringLiteral("currentCallId")] = engine_ ? engine_->currentCallId() : activeCallId_;
         res[QStringLiteral("incomingCallId")] = incomingCallId_;
@@ -2599,6 +2780,44 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("audioActive")] = callAudioActive_;
         res[QStringLiteral("videoActive")] = callVideoActive_;
         res[QStringLiteral("onHold")] = callOnHold_;
+        res["confirmed"] = activeCallConnected_;
+        res["localHold"] = localHold_;
+        res["remoteHold"] = remoteHold_;
+        res["lastCallCode"] = lastCallStatus_;
+        res["lastError"] = lastError_;
+        res["remoteFrames"] = remoteFrames_;
+        res["remoteWidth"] = remoteSize_.width();
+        res["remoteHeight"] = remoteSize_.height();
+        res["localFrames"] = localFrames_;
+        res["audioTx"] = qint64(lastStats_.audioTxPackets);
+        res["audioRx"] = qint64(lastStats_.audioRxPackets);
+        res["videoTx"] = qint64(lastStats_.videoTxPackets);
+        res["videoRx"] = qint64(lastStats_.videoRxPackets);
+        res["audioCodec"] = lastStats_.audioCodec;
+        res["videoCodec"] = lastStats_.videoCodec;
+        res["iceAudio"] = lastStats_.audioIcePair;
+        res["iceVideo"] = lastStats_.videoIcePair;
+        res["iceActive"] = lastStats_.iceActive;
+        res["videoSending"] = engine_->isVideoSending();
+        res["preview"] = engine_->isPreviewActive();
+        res["source"] = engine_->videoSourceName();
+        res["dtmf"] = receivedDtmf_;
+        res["dtmfMethod"] = dtmfTransport_;
+        res["owner"] = currentOwnerKey();
+        res["peer"] = activePeerUri_;
+        res["dialTarget"] = idleUriEdit_->text();
+        res["historyCount"] = int(storage_->callHistory().size());
+        res["natOk"] = lastNatResult_.success;
+        res["natDetail"] = lastNatResult_.detail;
+        int delivered = 0, received = 0, failed = 0;
+        for (const auto& msg : storage_->chatMessages()) {
+            if (!msg.outgoing) ++received;
+            else if (msg.deliveryState == 1) ++delivered;
+            else if (msg.deliveryState == 2) ++failed;
+        }
+        res["delivered"] = delivered;
+        res["received"] = received;
+        res["failed"] = failed;
         res[QStringLiteral("micMuted")] = engine_ ? engine_->isMicMuted() : false;
         res[QStringLiteral("recording")] = engine_ ? engine_->isRecording() : false;
         res[QStringLiteral("packetCount")] = sipInspector_ ? sipInspector_->packetCount() : 0;
@@ -2671,7 +2890,8 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
     if (cmd == QStringLiteral("apply_preset")) {
         const QString preset = obj.value(QStringLiteral("preset")).toString(QStringLiteral("local"));
         const QString user = obj.value(QStringLiteral("user")).toString(config_.username);
-        const QString pass = obj.value(QStringLiteral("password")).toString(config_.password);
+        const QString pass = obj.value(QStringLiteral("password")).toString(
+            preset == QStringLiteral("local") ? AccountConfig::demoPassword(user) : QString());
         const int port = obj.value(QStringLiteral("port")).toInt(config_.localUdpPort);
         AccountConfig nextCfg;
         if (preset == QStringLiteral("p2p")) {
@@ -2681,6 +2901,11 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         } else {
             nextCfg = AccountConfig::localServerPreset(user, pass, port);
         }
+        nextCfg.localAddress = obj.value("localIp").toString();
+        nextCfg.registrarPort = obj.value("serverPort").toInt(nextCfg.registrarPort);
+        nextCfg.enableVideo = obj.value("enableVideo").toBool(config_.enableVideo);
+        nextCfg.useTcp = obj.value("tcp").toBool(config_.useTcp);
+        nextCfg.audioFile = config_.audioFile;
         nextCfg.profileName = config_.profileName;
         nextCfg.videoSourceMode = config_.videoSourceMode;
         nextCfg.useColorbarSource = config_.useColorbarSource;
@@ -2692,6 +2917,11 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
     if (cmd == QStringLiteral("call")) {
         const QString uri = obj.value(QStringLiteral("uri")).toString();
         const bool video = obj.value(QStringLiteral("video")).toBool(true);
+        if (activeCallId_ >= 0 || engine_->currentCallId() >= 0) {
+            res["ok"] = false;
+            res["error"] = "busy";
+            return res;
+        }
         dialPad_->setTargetUri(uri);
         idleUriEdit_->setText(uri);
         onStartCall(uri, video);
@@ -2704,11 +2934,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         const bool video = obj.value(QStringLiteral("video")).toBool(true);
         if (incomingCallId_ >= 0) {
             onAnswerIncoming(video);
-            res[QStringLiteral("ok")] = true;
-        } else if (engine_ && engine_->currentCallId() >= 0) {
-            engine_->answerCall(engine_->currentCallId(), video);
-            callStageStack_->setCurrentIndex(1);
-            res[QStringLiteral("ok")] = true;
+            res[QStringLiteral("ok")] = incomingCallId_ < 0;
         } else {
             res[QStringLiteral("ok")] = false;
             res[QStringLiteral("error")] = QStringLiteral("no_incoming_call");
@@ -2716,29 +2942,56 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         return res;
     }
 
+    if (cmd == QStringLiteral("reject")) {
+        res["ok"] = incomingCallId_ >= 0;
+        onRejectIncoming();
+        return res;
+    }
+
     if (cmd == QStringLiteral("hold")) {
-        const bool on = obj.value(QStringLiteral("on")).toBool(true);
-        const int cid = (activeCallId_ >= 0) ? activeCallId_ : (engine_ ? engine_->currentCallId() : -1);
-        if (engine_ && cid >= 0) {
-            engine_->setCallHold(cid, on);
-            res[QStringLiteral("ok")] = true;
-        } else {
-            res[QStringLiteral("ok")] = false;
-            res[QStringLiteral("error")] = QStringLiteral("no_active_call");
+        const bool on = obj.value("on").toBool(true);
+        res["ok"] = activeCallConnected_ && (on == localHold_ || engine_->setCallHold(activeCallId_, on));
+        return res;
+    }
+
+    if (cmd == QStringLiteral("mute")) {
+        const bool on = obj.value("on").toBool(true);
+        micMuteBtn_->setChecked(on);
+        res["ok"] = engine_->isMicMuted() == on;
+        return res;
+    }
+
+    if (cmd == QStringLiteral("video")) {
+        const bool on = obj.value("on").toBool(true);
+        const bool accepted = videoToggleBtn_->isEnabled() && engine_->setVideoSending(activeCallId_, on);
+        if (accepted) engine_->togglePreview(on);
+        syncVideoControls();
+        res["ok"] = accepted;
+        return res;
+    }
+
+    if (cmd == QStringLiteral("source")) {
+        const bool ok = engine_->setVideoSourceMode(obj.value("mode").toString());
+        if (ok) {
+            config_ = engine_->activeConfig();
+            storage_->setAccountConfig(config_);
+            settingsPage_->loadConfig(config_);
         }
+        syncVideoControls();
+        res["ok"] = ok;
         return res;
     }
 
     if (cmd == QStringLiteral("hangup")) {
+        res["ok"] = activeCallId_ >= 0;
         onHangupClicked();
-        res[QStringLiteral("ok")] = true;
         return res;
     }
 
     if (cmd == QStringLiteral("dtmf")) {
         const QString digits = obj.value(QStringLiteral("digits")).toString();
         const int cid = (activeCallId_ >= 0) ? activeCallId_ : (engine_ ? engine_->currentCallId() : -1);
-        const bool ok = (engine_ && cid >= 0 && !digits.isEmpty()) ? engine_->sendDtmf(cid, digits) : false;
+        const bool ok = (engine_ && activeCallConnected_ && callAudioActive_ && cid >= 0 && !digits.isEmpty()) ? engine_->sendDtmf(cid, digits) : false;
         if (ok && dialPad_) {
             dialPad_->showDtmfFeedback(digits);
         }
@@ -2773,7 +3026,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         if (on && engine_) {
             const int cid = (activeCallId_ >= 0) ? activeCallId_ : engine_->currentCallId();
             const QString targetPath = path.isEmpty() ? defaultRecordingPath() : path;
-            const bool ok = (cid >= 0) && engine_->startCallRecording(cid, targetPath);
+            const bool ok = activeCallConnected_ && callAudioActive_ && !QFileInfo::exists(targetPath) && engine_->startCallRecording(cid, targetPath);
             videoStage_->setRecording(ok);
             recordBtn_->blockSignals(true);
             recordBtn_->setChecked(ok);
@@ -2794,10 +3047,13 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
     }
 
     if (cmd == QStringLiteral("nat_probe")) {
-        if (settingsPage_) {
+        lastNatResult_ = {};
+        if (obj.contains("server")) {
+            engine_->runNatDetection(obj.value("server").toString());
+        } else if (settingsPage_) {
             settingsPage_->triggerNatProbe();
         } else if (engine_) {
-            engine_->runNatDetection();
+            engine_->runNatDetection(config_.stunServer);
         }
         res[QStringLiteral("ok")] = true;
         return res;
@@ -2824,7 +3080,6 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         QFileInfo fi(path);
         QDir().mkpath(fi.absolutePath());
         repaint();
-        QApplication::processEvents();
         const QPixmap pm = grab();
         const bool saved = pm.save(path, "PNG");
         res[QStringLiteral("ok")] = saved;
@@ -2836,7 +3091,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
 
     if (cmd == QStringLiteral("quit")) {
         res[QStringLiteral("ok")] = true;
-        QTimer::singleShot(80, qApp, &QApplication::quit);
+        QTimer::singleShot(80, this, &QWidget::close);
         return res;
     }
 

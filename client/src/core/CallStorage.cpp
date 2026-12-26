@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSaveFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -19,10 +20,15 @@ QJsonObject accountConfigToJson(const AccountConfig& cfg) {
     obj.insert(QStringLiteral("profileName"), cfg.profileName);
     obj.insert(QStringLiteral("displayName"), cfg.displayName);
     obj.insert(QStringLiteral("username"), cfg.username);
-    obj.insert(QStringLiteral("password"), cfg.password);
+    const bool demo = cfg.registrarHost == QStringLiteral("127.0.0.1") &&
+                      cfg.password == AccountConfig::demoPassword(cfg.username);
+    obj.insert(QStringLiteral("rememberPasswords"), cfg.rememberPasswords);
+    obj.insert(QStringLiteral("password"), cfg.rememberPasswords || demo ? cfg.password : QString());
     obj.insert(QStringLiteral("registrarHost"), cfg.registrarHost);
     obj.insert(QStringLiteral("registrarPort"), cfg.registrarPort);
     obj.insert(QStringLiteral("localUdpPort"), cfg.localUdpPort);
+    obj.insert(QStringLiteral("localAddress"), cfg.localAddress);
+    obj.insert(QStringLiteral("forceRelay"), cfg.forceRelay);
     obj.insert(QStringLiteral("useTcp"), cfg.useTcp);
     obj.insert(QStringLiteral("p2pMode"), cfg.p2pMode);
     obj.insert(QStringLiteral("enableIce"), cfg.enableIce);
@@ -30,7 +36,9 @@ QJsonObject accountConfigToJson(const AccountConfig& cfg) {
     obj.insert(QStringLiteral("enableTurn"), cfg.enableTurn);
     obj.insert(QStringLiteral("turnServer"), cfg.turnServer);
     obj.insert(QStringLiteral("turnUser"), cfg.turnUser);
-    obj.insert(QStringLiteral("turnPass"), cfg.turnPass);
+    const bool demoTurn = cfg.turnServer.startsWith(QStringLiteral("127.0.0.1:")) &&
+                          cfg.turnUser == QStringLiteral("bupt") && cfg.turnPass == QStringLiteral("bupt2026");
+    obj.insert(QStringLiteral("turnPass"), cfg.rememberPasswords || demoTurn ? cfg.turnPass : QString());
     obj.insert(QStringLiteral("enableRport"), cfg.enableRport);
     obj.insert(QStringLiteral("allowContactRewrite"), cfg.allowContactRewrite);
     obj.insert(QStringLiteral("keepAliveSec"), cfg.keepAliveSec);
@@ -46,10 +54,13 @@ AccountConfig accountConfigFromJson(const QJsonObject& obj, const QString& fallb
     cfg.profileName = obj.value(QStringLiteral("profileName")).toString(fallbackProfile);
     cfg.displayName = obj.value(QStringLiteral("displayName")).toString(cfg.displayName);
     cfg.username = obj.value(QStringLiteral("username")).toString(cfg.username);
-    cfg.password = obj.value(QStringLiteral("password")).toString(cfg.password);
+    cfg.rememberPasswords = obj.value(QStringLiteral("rememberPasswords")).toBool();
+    cfg.password = obj.value(QStringLiteral("password")).toString();
     cfg.registrarHost = obj.value(QStringLiteral("registrarHost")).toString(cfg.registrarHost);
     cfg.registrarPort = obj.value(QStringLiteral("registrarPort")).toInt(cfg.registrarPort);
     cfg.localUdpPort = obj.value(QStringLiteral("localUdpPort")).toInt(cfg.localUdpPort);
+    cfg.localAddress = obj.value(QStringLiteral("localAddress")).toString();
+    cfg.forceRelay = obj.value(QStringLiteral("forceRelay")).toBool();
     cfg.useTcp = obj.value(QStringLiteral("useTcp")).toBool(cfg.useTcp);
     cfg.p2pMode = obj.value(QStringLiteral("p2pMode")).toBool(cfg.p2pMode);
     cfg.enableIce = obj.value(QStringLiteral("enableIce")).toBool(cfg.enableIce);
@@ -57,7 +68,7 @@ AccountConfig accountConfigFromJson(const QJsonObject& obj, const QString& fallb
     cfg.enableTurn = obj.value(QStringLiteral("enableTurn")).toBool(cfg.enableTurn);
     cfg.turnServer = obj.value(QStringLiteral("turnServer")).toString(cfg.turnServer);
     cfg.turnUser = obj.value(QStringLiteral("turnUser")).toString(cfg.turnUser);
-    cfg.turnPass = obj.value(QStringLiteral("turnPass")).toString(cfg.turnPass);
+    cfg.turnPass = obj.value(QStringLiteral("turnPass")).toString();
     cfg.enableRport = obj.value(QStringLiteral("enableRport")).toBool(cfg.enableRport);
     cfg.allowContactRewrite = obj.value(QStringLiteral("allowContactRewrite")).toBool(cfg.allowContactRewrite);
     cfg.keepAliveSec = obj.value(QStringLiteral("keepAliveSec")).toInt(cfg.keepAliveSec);
@@ -81,6 +92,10 @@ void CallStorage::setProfile(const QString& profileName, const QString& dataDir)
     } else {
         m_dataDir = QDir::homePath() + QStringLiteral("/.bupt_sipphone");
     }
+    m_writable = !QFile::exists(storageFilePath());
+    m_contacts.clear();
+    m_callHistory.clear();
+    m_chatMessages.clear();
     m_accountConfig = AccountConfig::localServerPreset();
     m_accountConfig.profileName = m_profileName;
     ensureDefaultContacts();
@@ -108,9 +123,21 @@ QString CallStorage::storageFilePath() const {
 }
 
 void CallStorage::ensureDefaultContacts() {
-    if (m_contacts.isEmpty()) {
-        m_contacts = defaultContacts(m_accountConfig.registrarHost, m_accountConfig.registrarPort);
+    const QString key = canonicalAccountKey(m_accountConfig);
+    if (m_contacts.contains(key)) return;
+    QList<ContactItem> entries;
+    if (m_accountConfig.p2pMode) {
+        if (m_accountConfig.localAddress == QStringLiteral("127.0.0.1")) {
+            const bool isB = m_accountConfig.username == QStringLiteral("3002");
+            entries.append({QStringLiteral("回环直连示例"), isB ? QStringLiteral("sip:3001@127.0.0.1:5062")
+                                                                   : QStringLiteral("sip:3002@127.0.0.1:5064"),
+                            QStringLiteral("P2P 直连"), QStringLiteral("按对方窗口显示的地址修改")});
+        }
+    } else {
+        entries = defaultContacts(m_accountConfig.registrarHost, m_accountConfig.registrarPort);
+        entries.removeIf([&](const ContactItem& c) { return canonicalPeerKey(c.sipUri) == key; });
     }
+    m_contacts.insert(key, entries);
 }
 
 QList<ContactItem> CallStorage::defaultContacts(const QString& registrarHost, int registrarPort) {
@@ -119,24 +146,28 @@ QList<ContactItem> CallStorage::defaultContacts(const QString& registrarHost, in
     const QString hostPort = (port == 5060) ? QStringLiteral("%1:5060").arg(host)
                                             : QStringLiteral("%1:%2").arg(host).arg(port);
 
+    if (host == QStringLiteral("10.105.240.15")) {
+        return {{QStringLiteral("北邮校内 IVR"), QStringLiteral("sip:12345@%1").arg(hostPort),
+                 QStringLiteral("北邮实验网"), QStringLiteral("需校内可达，按课程安排确认服务")}};
+    }
     QList<ContactItem> items;
     items.append(ContactItem{
         QStringLiteral("分机 3001"),
         QStringLiteral("sip:3001@%1").arg(hostPort),
         QStringLiteral("本地呼叫中心"),
-        QStringLiteral("测试终端 A (默认密码 bupt3001)")
+        QStringLiteral("测试终端 A")
     });
     items.append(ContactItem{
         QStringLiteral("分机 3002"),
         QStringLiteral("sip:3002@%1").arg(hostPort),
         QStringLiteral("本地呼叫中心"),
-        QStringLiteral("测试终端 B (默认密码 bupt3002)")
+        QStringLiteral("测试终端 B")
     });
     items.append(ContactItem{
         QStringLiteral("分机 3003"),
         QStringLiteral("sip:3003@%1").arg(hostPort),
         QStringLiteral("本地呼叫中心"),
-        QStringLiteral("扩展测试终端 (默认密码 bupt3003)")
+        QStringLiteral("扩展测试终端")
     });
     items.append(ContactItem{
         QStringLiteral("测试 IVR 12345"),
@@ -144,24 +175,13 @@ QList<ContactItem> CallStorage::defaultContacts(const QString& registrarHost, in
         QStringLiteral("语音测试服务"),
         QStringLiteral("本地 SIP 服务器内置欢迎音与回声测试")
     });
-    items.append(ContactItem{
-        QStringLiteral("北邮校内 IVR"),
-        QStringLiteral("sip:12345@10.105.240.15:5060"),
-        QStringLiteral("北邮实验网"),
-        QStringLiteral("北邮通信实验平台 Freeiris2 测试号")
-    });
-    items.append(ContactItem{
-        QStringLiteral("P2P 直连对端 (5064)"),
-        QStringLiteral("sip:3002@127.0.0.1:5064"),
-        QStringLiteral("P2P 直连"),
-        QStringLiteral("无 SIP 代理端到端音视频直连示例")
-    });
     return items;
 }
 
 bool CallStorage::load() {
     QFile file(storageFilePath());
-    if (!file.exists()) {
+    m_writable = !file.exists();
+    if (m_writable) {
         ensureDefaultContacts();
         return false;
     }
@@ -181,26 +201,43 @@ bool CallStorage::load() {
     }
 
     const QJsonObject root = doc.object();
-    if (root.contains(QStringLiteral("accountConfig")) && root.value(QStringLiteral("accountConfig")).isObject()) {
-        m_accountConfig = accountConfigFromJson(root.value(QStringLiteral("accountConfig")).toObject(), m_profileName);
+    const int version = root.value(QStringLiteral("schemaVersion")).toInt(1);
+    if ((version != 1 && version != 2) || !root.value(QStringLiteral("accountConfig")).isObject()) return false;
+    const auto account = root.value(QStringLiteral("accountConfig")).toObject();
+    const auto model = accountConfigToJson(AccountConfig{});
+    if (!account.contains(QStringLiteral("username"))) return false;
+    for (auto it = account.constBegin(); it != account.constEnd(); ++it) {
+        if (model.contains(it.key()) && model.value(it.key()).type() != it.value().type()) return false;
     }
-
-    m_contacts.clear();
-    const QJsonArray contactsArr = root.value(QStringLiteral("contacts")).toArray();
-    for (const QJsonValue& val : contactsArr) {
-        if (!val.isObject()) {
-            continue;
-        }
-        const QJsonObject obj = val.toObject();
-        ContactItem item;
-        item.name = obj.value(QStringLiteral("name")).toString();
-        item.sipUri = obj.value(QStringLiteral("sipUri")).toString();
-        item.group = obj.value(QStringLiteral("group")).toString();
-        item.note = obj.value(QStringLiteral("note")).toString();
-        if (!item.sipUri.isEmpty()) {
-            m_contacts.append(item);
+    for (const auto& k : {QStringLiteral("callHistory"), QStringLiteral("chatMessages"), QStringLiteral("contacts")}) {
+        if (root.contains(k) && !root.value(k).isArray()) return false;
+        for (const auto& entry : root.value(k).toArray()) if (!entry.isObject()) return false;
+    }
+    const AccountConfig cfg = accountConfigFromJson(account, m_profileName);
+    if (cfg.username.trimmed().isEmpty() || cfg.registrarPort < 1 || cfg.registrarPort > 65535 ||
+        cfg.localUdpPort < 0 || cfg.localUdpPort > 65535) return false;
+    const QString fallbackOwner = canonicalAccountKey(cfg);
+    QJsonObject books;
+    if (version == 2) {
+        if (!root.value(QStringLiteral("contactBooks")).isObject()) return false;
+        books = root.value(QStringLiteral("contactBooks")).toObject();
+    } else if (root.contains(QStringLiteral("contacts"))) {
+        books.insert(fallbackOwner, root.value(QStringLiteral("contacts")));
+    }
+    QMap<QString, QList<ContactItem>> contacts;
+    for (auto it = books.constBegin(); it != books.constEnd(); ++it) {
+        if (!it.value().isArray()) return false;
+        auto& entries = contacts[it.key()];
+        for (const auto& val : it.value().toArray()) {
+            const auto obj = val.toObject();
+            ContactItem item{obj.value(QStringLiteral("name")).toString(), obj.value(QStringLiteral("sipUri")).toString(),
+                             obj.value(QStringLiteral("group")).toString(), obj.value(QStringLiteral("note")).toString()};
+            if (item.sipUri.isEmpty()) return false;
+            entries.append(item);
         }
     }
+    m_accountConfig = cfg;
+    m_contacts = contacts;
     ensureDefaultContacts();
 
     m_callHistory.clear();
@@ -211,6 +248,7 @@ bool CallStorage::load() {
         }
         const QJsonObject obj = val.toObject();
         CallHistoryItem item;
+        item.ownerKey = obj.value(QStringLiteral("ownerKey")).toString(fallbackOwner);
         item.timestamp = obj.value(QStringLiteral("timestamp")).toString();
         item.peerUri = obj.value(QStringLiteral("peerUri")).toString();
         item.direction = obj.value(QStringLiteral("direction")).toString();
@@ -221,7 +259,6 @@ bool CallStorage::load() {
     }
 
     m_chatMessages.clear();
-    const QString fallbackOwner = canonicalAccountKey(m_accountConfig);
     const QJsonArray chatArr = root.value(QStringLiteral("chatMessages")).toArray();
     for (const QJsonValue& val : chatArr) {
         if (!val.isObject()) {
@@ -247,35 +284,41 @@ bool CallStorage::load() {
         m_chatMessages.append(item);
     }
 
+    expirePendingMessages();
+    m_writable = true;
     return true;
 }
 
 bool CallStorage::save() const {
+    if (!m_writable) return false;
     QDir dir(m_dataDir);
     if (!dir.exists() && !dir.mkpath(QStringLiteral("."))) {
         return false;
     }
 
     QJsonObject root;
-    root.insert(QStringLiteral("schemaVersion"), 1);
+    root.insert(QStringLiteral("schemaVersion"), 2);
     root.insert(QStringLiteral("accountConfig"), accountConfigToJson(m_accountConfig));
 
-    QJsonArray contactsArr;
-    for (const ContactItem& item : m_contacts) {
-        QJsonObject obj;
-        obj.insert(QStringLiteral("name"), item.name);
-        obj.insert(QStringLiteral("sipUri"), item.sipUri);
-        obj.insert(QStringLiteral("group"), item.group);
-        obj.insert(QStringLiteral("note"), item.note);
-        contactsArr.append(obj);
+    QJsonObject books;
+    for (auto it = m_contacts.constBegin(); it != m_contacts.constEnd(); ++it) {
+        QJsonArray entries;
+        for (const auto& item : it.value()) {
+            entries.append(QJsonObject{{QStringLiteral("name"), item.name},
+                                       {QStringLiteral("sipUri"), item.sipUri},
+                                       {QStringLiteral("group"), item.group},
+                                       {QStringLiteral("note"), item.note}});
+        }
+        books.insert(it.key(), entries);
     }
-    root.insert(QStringLiteral("contacts"), contactsArr);
+    root.insert(QStringLiteral("contactBooks"), books);
 
     QJsonArray historyArr;
     for (const CallHistoryItem& item : m_callHistory) {
         QJsonObject obj;
         obj.insert(QStringLiteral("timestamp"), item.timestamp);
         obj.insert(QStringLiteral("peerUri"), item.peerUri);
+        obj.insert(QStringLiteral("ownerKey"), item.ownerKey);
         obj.insert(QStringLiteral("direction"), item.direction);
         obj.insert(QStringLiteral("isVideo"), item.isVideo);
         obj.insert(QStringLiteral("durationSec"), item.durationSec);
@@ -301,14 +344,13 @@ bool CallStorage::save() const {
     }
     root.insert(QStringLiteral("chatMessages"), chatArr);
 
-    QFile file(storageFilePath());
-    if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
-        return false;
-    }
-    const QJsonDocument doc(root);
-    const qint64 written = file.write(doc.toJson(QJsonDocument::Indented));
-    file.close();
-    return written >= 0;
+    QSaveFile file(storageFilePath());
+    if (!file.open(QIODevice::WriteOnly)) return false;
+#ifndef Q_OS_WIN
+    if (!file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner)) return false;
+#endif
+    const QByteArray raw = QJsonDocument(root).toJson(QJsonDocument::Indented);
+    return file.write(raw) == raw.size() && file.commit();
 }
 
 AccountConfig CallStorage::accountConfig() const {
@@ -317,58 +359,60 @@ AccountConfig CallStorage::accountConfig() const {
 
 void CallStorage::setAccountConfig(const AccountConfig& cfg) {
     m_accountConfig = cfg;
+    ensureDefaultContacts();
     if (m_accountConfig.profileName.isEmpty()) {
         m_accountConfig.profileName = m_profileName;
     }
 }
 
 QList<ContactItem> CallStorage::contacts() const {
-    return m_contacts;
+    return m_contacts.value(canonicalAccountKey(m_accountConfig));
 }
 
 void CallStorage::setContacts(const QList<ContactItem>& contacts) {
-    m_contacts = contacts;
+    m_contacts[canonicalAccountKey(m_accountConfig)] = contacts;
 }
 
 void CallStorage::addContact(const ContactItem& contact) {
-    m_contacts.append(contact);
+    m_contacts[canonicalAccountKey(m_accountConfig)].append(contact);
 }
 
 bool CallStorage::removeContactAt(int index) {
-    if (index < 0 || index >= m_contacts.size()) {
-        return false;
-    }
-    m_contacts.removeAt(index);
+    auto& entries = m_contacts[canonicalAccountKey(m_accountConfig)];
+    if (index < 0 || index >= entries.size()) return false;
+    entries.removeAt(index);
     return true;
 }
 
 QList<CallHistoryItem> CallStorage::callHistory() const {
-    return m_callHistory;
+    QList<CallHistoryItem> filtered;
+    const auto key = canonicalAccountKey(m_accountConfig);
+    for (const auto& row : m_callHistory) if (row.ownerKey == key) filtered.append(row);
+    return filtered;
 }
 
 void CallStorage::addCallHistory(const CallHistoryItem& item) {
-    m_callHistory.prepend(item);
-    while (m_callHistory.size() > kMaxCallHistoryItems) {
-        m_callHistory.removeLast();
-    }
+    auto row = item;
+    row.ownerKey = canonicalAccountKey(m_accountConfig);
+    m_callHistory.prepend(row);
+    int count = 0;
+    m_callHistory.removeIf([&](const auto& h) { return h.ownerKey == row.ownerKey && ++count > kMaxCallHistoryItems; });
 }
 
 void CallStorage::clearCallHistory() {
-    m_callHistory.clear();
+    const auto key = canonicalAccountKey(m_accountConfig);
+    m_callHistory.removeIf([&](const auto& h) { return h.ownerKey == key; });
 }
 
 QList<ChatMessageItem> CallStorage::chatMessages() const {
-    return m_chatMessages;
+    return chatMessagesForAccount(canonicalAccountKey(m_accountConfig));
 }
 
 QList<ChatMessageItem> CallStorage::chatMessagesForAccount(const QString& ownerKey) const {
-    const QString normOwner = ownerKey.trimmed().toLower();
-    if (normOwner.isEmpty()) {
-        return m_chatMessages;
-    }
+    const QString normOwner = ownerKey.trimmed().isEmpty() ? canonicalAccountKey(m_accountConfig) : ownerKey.trimmed();
     QList<ChatMessageItem> filtered;
     for (const auto& item : m_chatMessages) {
-        if (item.ownerKey.trimmed().toLower() == normOwner) {
+        if (item.ownerKey.trimmed() == normOwner) {
             filtered.append(item);
         }
     }
@@ -379,14 +423,14 @@ QList<ChatMessageItem> CallStorage::chatMessagesForPeer(const QString& ownerKey,
                                                         const QString& peerKey,
                                                         const QString& defaultHost,
                                                         int defaultPort) const {
-    const QString normOwner = ownerKey.trimmed().toLower();
+    const QString normOwner = ownerKey.trimmed().isEmpty() ? canonicalAccountKey(m_accountConfig) : ownerKey.trimmed();
     const QString normPeer = canonicalPeerKey(peerKey, defaultHost, defaultPort);
     if (normPeer.isEmpty()) {
         return {};
     }
     QList<ChatMessageItem> filtered;
     for (const auto& item : m_chatMessages) {
-        if (!normOwner.isEmpty() && item.ownerKey.trimmed().toLower() != normOwner) {
+        if (!normOwner.isEmpty() && item.ownerKey.trimmed() != normOwner) {
             continue;
         }
         if (canonicalPeerKey(item.peerUri, defaultHost, defaultPort) == normPeer) {
@@ -403,52 +447,48 @@ void CallStorage::addChatMessage(const ChatMessageItem& item) {
     }
     stored.peerUri = cleanSipUri(stored.peerUri);
     m_chatMessages.append(stored);
-    while (m_chatMessages.size() > kMaxChatMessageItems) {
-        m_chatMessages.removeFirst();
+    int excess = chatMessagesForAccount(stored.ownerKey).size() - kMaxChatMessageItems;
+    if (excess > 0) {
+        m_chatMessages.removeIf([&](const auto& m) { return m.ownerKey == stored.ownerKey && excess-- > 0; });
     }
 }
 
-bool CallStorage::updateLatestOutgoingMessageStatus(const QString& ownerKey,
-                                                    const QString& peerKey,
-                                                    bool delivered,
-                                                    const QString& reason,
-                                                    const QString& defaultHost,
-                                                    int defaultPort) {
-    const QString normOwner = ownerKey.trimmed().toLower();
-    const QString normPeer = canonicalPeerKey(peerKey, defaultHost, defaultPort);
-    if (normPeer.isEmpty()) {
-        return false;
-    }
-    for (int i = m_chatMessages.size() - 1; i >= 0; --i) {
-        auto& m = m_chatMessages[i];
-        if (!m.outgoing) {
-            continue;
-        }
-        if (!normOwner.isEmpty() && m.ownerKey.trimmed().toLower() != normOwner) {
-            continue;
-        }
-        if (canonicalPeerKey(m.peerUri, defaultHost, defaultPort) != normPeer) {
-            continue;
-        }
-        if (m.deliveryState == 0) {
+bool CallStorage::updateOutgoingMessageStatus(const QString& ownerKey, quintptr pendingId,
+                                              bool delivered, const QString& reason) {
+    if (!pendingId) return false;
+    for (auto& m : m_chatMessages) {
+        if (m.outgoing && m.ownerKey == ownerKey && m.pendingId == pendingId && m.deliveryState == 0) {
             m.delivered = delivered;
             m.deliveryState = delivered ? 1 : 2;
             m.statusReason = delivered ? QString() : reason.trimmed();
+            m.pendingId = 0;
             return true;
         }
     }
     return false;
 }
 
+void CallStorage::expirePendingMessages() {
+    for (auto& m : m_chatMessages) {
+        if (m.outgoing && m.deliveryState == 0) {
+            m.deliveryState = 3;
+            m.delivered = false;
+            m.pendingId = 0;
+            m.statusReason = QStringLiteral("会话已结束，未收到最终响应");
+        }
+    }
+}
+
 void CallStorage::clearChatMessages() {
-    m_chatMessages.clear();
+    const auto key = canonicalAccountKey(m_accountConfig);
+    m_chatMessages.removeIf([&](const auto& m) { return m.ownerKey == key; });
 }
 
 void CallStorage::clearChatMessagesForPeer(const QString& ownerKey,
                                            const QString& peerKey,
                                            const QString& defaultHost,
                                            int defaultPort) {
-    const QString normOwner = ownerKey.trimmed().toLower();
+    const QString normOwner = ownerKey.trimmed().isEmpty() ? canonicalAccountKey(m_accountConfig) : ownerKey.trimmed();
     const QString normPeer = canonicalPeerKey(peerKey, defaultHost, defaultPort);
     if (normPeer.isEmpty()) {
         return;
@@ -456,7 +496,7 @@ void CallStorage::clearChatMessagesForPeer(const QString& ownerKey,
     QList<ChatMessageItem> kept;
     kept.reserve(m_chatMessages.size());
     for (const auto& item : m_chatMessages) {
-        const bool sameOwner = normOwner.isEmpty() || (item.ownerKey.trimmed().toLower() == normOwner);
+        const bool sameOwner = normOwner.isEmpty() || (item.ownerKey.trimmed() == normOwner);
         const bool samePeer = (canonicalPeerKey(item.peerUri, defaultHost, defaultPort) == normPeer);
         if (sameOwner && samePeer) {
             continue;

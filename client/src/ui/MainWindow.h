@@ -59,9 +59,9 @@ private slots:
                             const QString& remoteUri,
                             bool active,
                             bool disconnected);
-    void onCallMediaStateChanged(int callId, bool audioActive, bool videoActive, bool onHold);
+    void onCallMediaStateChanged(int callId, bool audioActive, bool videoActive, bool localHold, bool remoteHold);
     void onInstantMessageReceived(const QString& fromUri, const QString& text, const QString& timestamp);
-    void onInstantMessageStatus(const QString& toUri, bool ok, const QString& reason);
+    void onInstantMessageStatus(quintptr pendingId, const QString& toUri, bool ok, const QString& reason);
     void onSipPacketCaptured(const bupt::SipPacketRecord& record);
     void onQosUpdated(const bupt::QosSnapshot& stats);
     void onAudioLevelUpdated(float txLevel, float rxLevel);
@@ -119,6 +119,11 @@ private:
     QString currentSourceDisplayName() const;
 
     bool sendInstantMessageTo(const QString& rawUri, const QString& text);
+    void syncDialTargets();
+    void syncVideoControls();
+    void showNotice(const QString& message);
+    void resetCallStats();
+    bool saveStorage();
     bool applyNewConfig(const bupt::AccountConfig& cfg);
 
     void startControlServer(int port);
@@ -145,7 +150,30 @@ private:
     bool callAudioActive_ = false;
     bool callVideoActive_ = false;
     bool callOnHold_ = false;
-    bool localVideoSending_ = true;
+    bool localVideoSending_ = false;
+    bool localHold_ = false;
+    bool remoteHold_ = false;
+    int lastCallStatus_ = 0;
+    int remoteFrames_ = 0;
+    QSize remoteSize_;
+    int localFrames_ = 0;
+    quintptr nextMessageId_ = 1;
+    quint64 callGeneration_ = 0;
+    QString receivedDtmf_;
+    QString dtmfTransport_;
+    QosSnapshot lastStats_;
+    QHash<QString, QString> drafts_;
+    QString draftPeer_;
+    QString lastError_;
+    QLabel* notice_ = nullptr;
+    QTimer* noticeTimer_ = nullptr;
+    QPushButton* answerVideoBtn_ = nullptr;
+    QPushButton* idleVideoBtn_ = nullptr;
+    QPushButton* idleVoiceBtn_ = nullptr;
+    QPushButton* idleSourceBtn_ = nullptr;
+    QPushButton* quickExtension_ = nullptr;
+    QPushButton* quickIvr_ = nullptr;
+    QPushButton* quickDirect_ = nullptr;
     QString callStateText_ = QStringLiteral("待机中");
     QString activePeerUri_;
     QString activeCallDirection_;

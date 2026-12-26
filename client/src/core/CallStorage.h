@@ -3,6 +3,7 @@
 #include "SipTypes.h"
 
 #include <QList>
+#include <QMap>
 #include <QString>
 
 namespace bupt {
@@ -40,12 +41,9 @@ public:
                                                const QString& defaultHost = QString(),
                                                int defaultPort = 5060) const;
     void addChatMessage(const ChatMessageItem& item);
-    bool updateLatestOutgoingMessageStatus(const QString& ownerKey,
-                                           const QString& peerKey,
-                                           bool delivered,
-                                           const QString& reason,
-                                           const QString& defaultHost = QString(),
-                                           int defaultPort = 5060);
+    bool updateOutgoingMessageStatus(const QString& ownerKey, quintptr pendingId,
+                                     bool delivered, const QString& reason);
+    void expirePendingMessages();
     void clearChatMessages();
     void clearChatMessagesForPeer(const QString& ownerKey,
                                   const QString& peerKey,
@@ -62,7 +60,8 @@ private:
     QString m_profileName;
     QString m_dataDir;
     AccountConfig m_accountConfig;
-    QList<ContactItem> m_contacts;
+    QMap<QString, QList<ContactItem>> m_contacts;
+    bool m_writable = true;
     QList<CallHistoryItem> m_callHistory;
     QList<ChatMessageItem> m_chatMessages;
 };

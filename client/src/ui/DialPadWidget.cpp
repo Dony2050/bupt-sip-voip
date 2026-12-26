@@ -86,7 +86,7 @@ DialPadWidget::DialPadWidget(QWidget* parent) : QWidget(parent) {
     outer->addLayout(chipRow);
 
     // Mode hint + DTMF feedback
-    modeHintLabel_ = new QLabel(QStringLiteral("点击按键编辑号码，通话中按键发送 RFC 2833 DTMF"), this);
+    modeHintLabel_ = new QLabel(QStringLiteral("点击按键编辑号码，通话中按键发送 DTMF"), this);
     modeHintLabel_->setProperty("role", "caption");
     outer->addWidget(modeHintLabel_);
 
@@ -189,10 +189,10 @@ void DialPadWidget::setTargetUri(const QString& uri) {
 void DialPadWidget::setInCall(bool inCall) {
     inCall_ = inCall;
     if (inCall_) {
-        modeHintLabel_->setText(QStringLiteral("通话中 · 按键将实时发送 RFC 2833 DTMF 信号"));
+        modeHintLabel_->setText(QStringLiteral("通话中 · 按键将实时发送 DTMF 信号"));
         modeHintLabel_->setProperty("pill", "online");
     } else {
-        modeHintLabel_->setText(QStringLiteral("点击按键编辑号码，通话中按键发送 RFC 2833 DTMF"));
+        modeHintLabel_->setText(QStringLiteral("点击按键编辑号码，通话中按键发送 DTMF"));
         modeHintLabel_->setProperty("pill", QVariant());
         recentDtmf_.clear();
         dtmfFeedbackLabel_->setVisible(false);
@@ -206,21 +206,25 @@ void DialPadWidget::showDtmfFeedback(const QString& digits) {
     if (recentDtmf_.size() > 16) {
         recentDtmf_ = recentDtmf_.right(16);
     }
-    dtmfFeedbackLabel_->setText(QStringLiteral("已发送 RFC 2833 DTMF: %1").arg(recentDtmf_));
+    dtmfFeedbackLabel_->setText(QStringLiteral("已发送 DTMF: %1").arg(recentDtmf_));
     dtmfFeedbackLabel_->setVisible(true);
     dtmfClearTimer_->start();
 }
 
-void DialPadWidget::setServerContext(const QString& serverHost,
-                                     int serverPort,
-                                     const QString& p2pTargetUri) {
-    const QString host = serverHost.isEmpty() ? QStringLiteral("127.0.0.1") : serverHost;
-    const int port = serverPort > 0 ? serverPort : 5060;
-    ext3002Uri_ = QStringLiteral("sip:3002@%1:%2").arg(host).arg(port);
-    ivrUri_ = QStringLiteral("sip:12345@%1:%2").arg(host).arg(port);
-    if (!p2pTargetUri.isEmpty()) {
-        p2pUri_ = p2pTargetUri;
-    }
+void DialPadWidget::setCallAvailability(bool idle, bool video) {
+    voiceCallBtn_->setEnabled(idle);
+    videoCallBtn_->setEnabled(idle && video);
+}
+
+void DialPadWidget::setServerContext(const QString& extensionUri, const QString& ivrUri, const QString& directUri) {
+    ext3002Uri_ = extensionUri;
+    ivrUri_ = ivrUri;
+    p2pUri_ = directUri;
+    chipExt3002_->setVisible(!extensionUri.isEmpty());
+    chipIvr_->setVisible(!ivrUri.isEmpty());
+    chipP2p_->setVisible(!directUri.isEmpty());
+    chipExt3002_->setText(QStringLiteral("分机 ") + extensionUri.section('@', 0, 0).mid(4));
+    chipP2p_->setText(QStringLiteral("单机直连 ") + directUri.section(':', -1));
     chipExt3002_->setToolTip(ext3002Uri_);
     chipIvr_->setToolTip(ivrUri_);
     chipP2p_->setToolTip(p2pUri_);
@@ -228,7 +232,6 @@ void DialPadWidget::setServerContext(const QString& serverHost,
 
 void DialPadWidget::handleKeyPressed(const QString& digit) {
     if (inCall_) {
-        showDtmfFeedback(digit);
         emit dtmfRequested(digit);
     } else {
         appendDigitToTarget(digit);

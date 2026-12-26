@@ -17,9 +17,8 @@ public:
     void setTargetUri(const QString& uri);
     void setInCall(bool inCall);
     void showDtmfFeedback(const QString& digits);
-    void setServerContext(const QString& serverHost,
-                          int serverPort,
-                          const QString& p2pTargetUri = QString());
+    void setServerContext(const QString& extensionUri, const QString& ivrUri, const QString& directUri);
+    void setCallAvailability(bool idle, bool video);
 
 signals:
     void voiceCallRequested(const QString& targetUri);

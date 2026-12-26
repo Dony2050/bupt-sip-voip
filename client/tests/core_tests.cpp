@@ -1,0 +1,121 @@
+#include "CallStorage.h"
+#include "SipTrace.h"
+
+#include <QCoreApplication>
+#include <QDebug>
+#include <QFile>
+#include <QTemporaryDir>
+
+using namespace bupt;
+
+#define CHECK(expr) do { if (!(expr)) { qCritical() << __LINE__ << #expr; return 1; } } while (0)
+
+int main(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
+    const auto a = QStringLiteral("Alice@proxy:5070");
+    CHECK(canonicalPeerKey("Alice", "Proxy", 5070) == a);
+    CHECK(canonicalPeerKey("\"Example\" <sip:Alice@Proxy:5070;transport=tcp>;tag=3") == a);
+    CHECK(canonicalPeerKey("sip:Alice@Proxy:5060", "proxy", 5070) != a);
+    CHECK(canonicalPeerKey("sip:alice@Proxy:5070") != a);
+    CHECK(canonicalPeerKey("sip:10.0.0.1:5060", "proxy", 5070) == "sip:10.0.0.1");
+    CHECK(canonicalPeerKey("sips:Alice@proxy:5061") != canonicalPeerKey("sip:Alice@proxy"));
+    auto cfg = AccountConfig::localServerPreset();
+    cfg.registrarPort = 5070;
+    CHECK(dialUri("3002", cfg) == "sip:3002@127.0.0.1:5070");
+    CHECK(dialUri("sips:alice@proxy", cfg).isEmpty());
+    CHECK(dialUri("127.0.0.1:65536", cfg).isEmpty());
+    CHECK(dialUri("3002", AccountConfig::p2pDirectPreset()).isEmpty());
+    CHECK(dialUri("10.10.10.2:5077", AccountConfig::p2pDirectPreset()) == "sip:10.10.10.2:5077");
+
+    SipPacketRecord signal;
+    signal.rawMessage = "INVITE sip:x@host SIP/2.0\r\nCall-ID: abc\r\nCSeq: 3 INVITE\r\n"
+                        "Via: SIP/2.0/UDP host;branch=z9hG4bK.one\r\n"
+                        "Authorization: Digest opaque=test-secret\r\n\tcontinued-secret\r\n"
+                        "Content-Type: application/sdp\r\n\r\nv=0\r\nm=audio 4000 RTP/AVP 8\r\n"
+                        "m=video 0 RTP/AVP 96\r\na=ice-pwd:secret\r\na=candidate:1\r\n";
+    signal.outgoing = true;
+    signal.monotonicMs = 200;
+    signal.id = 1;
+    describeSignal(signal);
+    CHECK(signal.hasSdp && signal.callId == "abc" && signal.branch == "z9hG4bK.one");
+    CHECK(signal.candidateCount == 1 && !signal.rawMessage.contains("secret"));
+    SipPacketRecord reply;
+    reply.rawMessage = "SIP/2.0 200 OK\r\ni: abc\r\nCSeq: 3 INVITE\r\nv: SIP/2.0/UDP host;branch=z9hG4bK.one\r\n"
+                       "Accept: application/sdp\r\nContent-Length: 0\r\n\r\n";
+    reply.monotonicMs = 235;
+    describeSignal(reply);
+    CHECK(reply.response && !reply.hasSdp && requestTiming({signal, reply}, 1).contains("35 ms"));
+    reply.cseq = "3 CANCEL";
+    CHECK(requestTiming({signal, reply}, 1).isEmpty());
+    reply.cseq = "3 INVITE";
+    reply.branch += ".other";
+    CHECK(requestTiming({signal, reply}, 1).isEmpty());
+    SipPacketRecord message;
+    message.rawMessage = "MESSAGE sip:a@b SIP/2.0\nContent-Type: text/plain\n\nsecret";
+    describeSignal(message);
+    CHECK(!message.hasSdp && !message.rawMessage.contains("secret"));
+
+    QTemporaryDir dir;
+    CHECK(dir.isValid());
+    CallStorage store("tests", dir.path());
+    CHECK(!store.load());
+    store.setAccountConfig(cfg);
+    const auto owner = canonicalAccountKey(cfg);
+    store.setContacts({});
+    CallHistoryItem call;
+    call.peerUri = a;
+    store.addCallHistory(call);
+    ChatMessageItem out;
+    out.peerUri = "sip:" + a;
+    out.outgoing = true;
+    out.deliveryState = 0;
+    out.delivered = false;
+    for (int id : {12, 13, 14}) {
+        out.pendingId = id;
+        out.text = QString::number(id);
+        store.addChatMessage(out);
+    }
+    CHECK(!store.updateOutgoingMessageStatus("other", 12, false, "fail"));
+    CHECK(store.updateOutgoingMessageStatus(owner, 13, true, "OK"));
+    CHECK(store.updateOutgoingMessageStatus(owner, 12, false, "fail"));
+    CHECK(!store.updateOutgoingMessageStatus(owner, 12, true, "duplicate"));
+    CHECK(store.chatMessages().at(0).deliveryState == 2);
+    CHECK(store.chatMessages().at(1).deliveryState == 1);
+    CHECK(store.chatMessages().at(2).deliveryState == 0);
+    CHECK(store.chatMessagesForPeer(owner, "Alice@proxy", "proxy", 5070).isEmpty());
+
+    auto other = cfg;
+    other.registrarPort = 5060;
+    store.setAccountConfig(other);
+    CHECK(store.chatMessages().isEmpty() && store.callHistory().isEmpty());
+    CHECK(!store.contacts().isEmpty());
+    store.addCallHistory(call);
+    store.clearCallHistory();
+    store.clearChatMessages();
+    CHECK(store.save());
+    CallStorage reloaded("tests", dir.path());
+    CHECK(reloaded.load());
+    reloaded.setAccountConfig(cfg);
+    CHECK(reloaded.callHistory().size() == 1 && reloaded.contacts().isEmpty());
+    CHECK(reloaded.chatMessages().size() == 3 && reloaded.chatMessages().at(2).deliveryState == 3);
+    reloaded.clearChatMessagesForPeer(owner, a);
+    CHECK(reloaded.chatMessages().isEmpty());
+    reloaded.setProfile("different", dir.path());
+    CHECK(reloaded.callHistory().isEmpty() && reloaded.chatMessages().isEmpty());
+
+    QFile file(store.storageFilePath());
+    CHECK(file.open(QIODevice::WriteOnly));
+    file.write(R"({"schemaVersion":1,"accountConfig":{"username":"x"},"callHistory":[{"direction":"out"}],"contacts":[]})");
+    file.close();
+    CHECK(store.load() && store.contacts().isEmpty() && store.callHistory().size() == 1);
+    CHECK(store.save() && store.load() && store.callHistory().size() == 1);
+    for (const QByteArray broken : {QByteArray("{"), QByteArray("{}"), QByteArray(R"({"schemaVersion":7,"accountConfig":{"username":"x"}})")}) {
+        CHECK(file.open(QIODevice::WriteOnly));
+        CHECK(file.write(broken) == broken.size());
+        file.close();
+        CHECK(!store.load() && !store.save());
+        CHECK(file.open(QIODevice::ReadOnly) && file.readAll() == broken);
+        file.close();
+    }
+    return 0;
+}

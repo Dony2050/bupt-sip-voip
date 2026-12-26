@@ -187,15 +187,23 @@ private:
         };
 
         QPainterPath linePath;
-        linePath.moveTo(pointAt(0));
-        for (int i = 1; i < n; ++i) {
+        bool gap = false;
+        for (int i = 0; i < n; ++i) {
+            if (values[i] < 0.0) {
+                gap = true;
+                continue;
+            }
+            if (i == 0 || values[i - 1] < 0.0) {
+                linePath.moveTo(pointAt(i));
+                continue;
+            }
             const QPointF prev = pointAt(i - 1);
             const QPointF curr = pointAt(i);
             const qreal midX = (prev.x() + curr.x()) * 0.5;
             linePath.cubicTo(QPointF(midX, prev.y()), QPointF(midX, curr.y()), curr);
         }
 
-        if (fillArea && n >= 2) {
+        if (fillArea && !gap && n >= 2) {
             QPainterPath areaPath = linePath;
             areaPath.lineTo(pointAt(n - 1).x(), plotArea.bottom());
             areaPath.lineTo(pointAt(0).x(), plotArea.bottom());
@@ -215,7 +223,7 @@ private:
 
         p.setPen(Qt::NoPen);
         p.setBrush(color);
-        p.drawEllipse(pointAt(n - 1), 3.0, 3.0);
+        if (values.back() >= 0.0) p.drawEllipse(pointAt(n - 1), 3.0, 3.0);
     }
 
     void drawEmptyHint(QPainter& p, const QRectF& plotArea, const QString& text) {
@@ -248,9 +256,9 @@ private:
             jitterVals.reserve(data_->size());
             lossVals.reserve(data_->size());
             for (const auto& s : *data_) {
-                rttVals.push_back(std::max(0.0, s.rttMs));
-                jitterVals.push_back(std::max(0.0, s.jitterMs));
-                lossVals.push_back(std::max(0.0, s.lossPercent));
+                rttVals.push_back(s.hasRtt ? s.rttMs : -1.0);
+                jitterVals.push_back(s.hasJitter ? s.jitterMs : -1.0);
+                lossVals.push_back((s.rxPackets || s.rxLost) ? s.lossPercent : -1.0);
                 maxMs = std::max({maxMs, s.rttMs * 1.25, s.jitterMs * 1.25});
                 maxLoss = std::max(maxLoss, s.lossPercent * 1.25);
             }
@@ -368,6 +376,8 @@ void QosChartWidget::clear() {
     lossSubLabel_->setText(QStringLiteral("TX 0 / RX 0"));
     codecValueLabel_->setText(QStringLiteral("--"));
     iceSubLabel_->setText(QStringLiteral("等待媒体协商"));
+    iceSubLabel_->setToolTip({});
+    codecValueLabel_->setToolTip({});
     canvas_->update();
 }
 
@@ -382,24 +392,18 @@ void QosChartWidget::setDarkTheme(bool dark) {
 void QosChartWidget::refreshSummary(const bupt::QosSnapshot& s) {
     const QString primaryCol = darkTheme_ ? QStringLiteral("#60A5FA") : QStringLiteral("#1B4B9C");
 
-    rttValueLabel_->setText(QStringLiteral("%1 ms").arg(s.rttMs, 0, 'f', 1));
+    rttValueLabel_->setText(s.hasRtt ? QStringLiteral("%1 ms").arg(s.rttMs, 0, 'f', 1) : QStringLiteral("—"));
     rttValueLabel_->setStyleSheet(QStringLiteral("color: %1;")
                                       .arg(s.rttMs > 200.0 ? QStringLiteral("#DC2626")
                                                            : (s.rttMs > 80.0 ? QStringLiteral("#D97706")
                                                                              : primaryCol)));
-    rttSubLabel_->setText(s.rttMs < 50.0 ? QStringLiteral("链路状态: 优")
-                                         : (s.rttMs < 150.0 ? QStringLiteral("链路状态: 良")
-                                                            : QStringLiteral("链路延迟偏高")));
-
-    jitterValueLabel_->setText(QStringLiteral("%1 ms").arg(s.jitterMs, 0, 'f', 1));
+    rttSubLabel_->setText(s.hasRtt ? QStringLiteral("最近一次 RTCP 样本") : QStringLiteral("等待 RTCP 回报"));
+    jitterValueLabel_->setText(s.hasJitter ? QStringLiteral("%1 ms").arg(s.jitterMs, 0, 'f', 1) : QStringLiteral("—"));
     jitterValueLabel_->setStyleSheet(QStringLiteral("color: %1;")
                                          .arg(s.jitterMs > 30.0 ? QStringLiteral("#D97706")
                                                                 : QStringLiteral("#059669")));
-    jitterSubLabel_->setText(QStringLiteral("视频 %1k · 音频 %2k")
-                                 .arg(std::max(s.videoTxKbps, s.videoRxKbps), 0, 'f', 0)
-                                 .arg(std::max(s.audioTxKbps, s.audioRxKbps), 0, 'f', 0));
-
-    lossValueLabel_->setText(QStringLiteral("%1%").arg(s.lossPercent, 0, 'f', 2));
+    jitterSubLabel_->setText(s.hasJitter ? QStringLiteral("接收端 · 优先音频") : QStringLiteral("等待 RTP 样本"));
+    lossValueLabel_->setText((s.rxPackets || s.rxLost) ? QStringLiteral("%1%").arg(s.lossPercent, 0, 'f', 2) : QStringLiteral("—"));
     lossValueLabel_->setStyleSheet(QStringLiteral("color: %1;")
                                        .arg(s.lossPercent > 2.0 ? QStringLiteral("#DC2626")
                                                                 : (s.lossPercent > 0.2 ? QStringLiteral("#D97706")
@@ -412,24 +416,23 @@ void QosChartWidget::refreshSummary(const bupt::QosSnapshot& s) {
     codecValueLabel_->setText(codecMain);
     codecValueLabel_->setStyleSheet(QStringLiteral("color: %1;").arg(primaryCol));
 
-    QString iceShort = s.iceActive ? QStringLiteral("ICE") : QStringLiteral("UDP");
-    if (s.iceActive && !s.icePairInfo.isEmpty()) {
-        if (s.icePairInfo.contains(QStringLiteral("relay"), Qt::CaseInsensitive)) {
-            iceShort = QStringLiteral("ICE TURN");
-        } else if (s.icePairInfo.contains(QStringLiteral("srflx"), Qt::CaseInsensitive)) {
-            iceShort = QStringLiteral("ICE srflx");
-        } else if (s.icePairInfo.contains(QStringLiteral("host"), Qt::CaseInsensitive)) {
-            iceShort = QStringLiteral("ICE P2P");
-        }
-    }
-    const QString mediaMeta = !s.videoResolution.isEmpty()
-                                  ? QStringLiteral("%1 · %2").arg(s.videoResolution, iceShort)
-                                  : iceShort;
-    iceSubLabel_->setText(mediaMeta);
-    iceSubLabel_->setToolTip(QStringLiteral("音频: %1\n视频: %2 %3 @ %4fps\n传输: %5")
-                                 .arg(s.audioCodec, s.videoCodec, s.videoResolution)
-                                 .arg(s.videoFps, 0, 'f', 1)
-                                 .arg(s.icePairInfo));
+    const auto summary = [](const QString& path) {
+        if (path.contains(QStringLiteral("relay"), Qt::CaseInsensitive)) return QStringLiteral("中继");
+        if (path.contains(QStringLiteral("srflx"), Qt::CaseInsensitive)) return QStringLiteral("反射");
+        if (path.contains(QStringLiteral("prflx"), Qt::CaseInsensitive)) return QStringLiteral("对端反射");
+        if (path.contains(QStringLiteral("host"), Qt::CaseInsensitive)) return QStringLiteral("主机");
+        if (path.startsWith(QStringLiteral("RTP"))) return QStringLiteral("RTP");
+        return QStringLiteral("协商中");
+    };
+    QStringList paths;
+    if (!s.audioIcePair.isEmpty()) paths << QStringLiteral("音·") + summary(s.audioIcePair);
+    if (!s.videoIcePair.isEmpty()) paths << QStringLiteral("视·") + summary(s.videoIcePair);
+    iceSubLabel_->setText(paths.isEmpty() ? QStringLiteral("等待媒体协商") : paths.join(QStringLiteral("  ")));
+    const auto detail = QStringLiteral("音频 %1  TX %2 / RX %3\n视频 %4  TX %5 / RX %6\n%7")
+        .arg(s.audioCodec).arg(s.audioTxPackets).arg(s.audioRxPackets)
+        .arg(s.videoCodec).arg(s.videoTxPackets).arg(s.videoRxPackets).arg(s.icePairInfo);
+    iceSubLabel_->setToolTip(detail);
+    codecValueLabel_->setToolTip(detail);
 }
 
 }  // namespace bupt

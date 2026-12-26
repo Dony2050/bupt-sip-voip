@@ -3,15 +3,16 @@
 #include "MediaStatsCollector.h"
 #include "SipPacketSniffer.h"
 #include "StudioTestCam.h"
+#include "StunProbe.h"
 #include "VideoFrameSink.h"
 
 #include <QByteArray>
 #include <QDateTime>
 #include <QHostAddress>
-#include <QHostInfo>
+#include <QPointer>
+#include <QFileInfo>
 #include <QMetaObject>
 #include <QNetworkInterface>
-#include <QRandomGenerator>
 #include <QRegularExpression>
 #include <QTimer>
 #include <QUdpSocket>
@@ -80,37 +81,9 @@ QString callStateToChinese(pjsip_inv_state state, pjsip_role_e role = PJSIP_ROLE
     }
 }
 
-QString natTypeToRecommendation(const QString& natType, bool probeOk) {
-    if (!probeOk) {
-        return QStringLiteral("未能连通 STUN 服务器，请确认 coturn 服务已启动或检查 UDP 3478 防火墙；若处于内网/对称 NAT 环境，建议开启 ICE + TURN 中继。");
-    }
-    const QString lower = natType.toLower();
-    if (lower.contains(QStringLiteral("open")) || lower.contains(QStringLiteral("loopback"))) {
-        return QStringLiteral("网络为开放/直连环境，支持直连 RTP 或标准 ICE/STUN 穿透，无需 TURN 中继即可获得最低时延。");
-    }
-    if (lower.contains(QStringLiteral("full cone")) || lower.contains(QStringLiteral("restricted"))) {
-        return QStringLiteral("当前为锥型 NAT，开启 ICE + STUN 即可完成 P2P UDP 打洞直连，配合 rport 与 Contact 重写可稳定保持信令通道。");
-    }
-    if (lower.contains(QStringLiteral("symmetric"))) {
-        return QStringLiteral("检测到对称型 NAT 或严格防火墙，单纯 STUN 打洞可能失败，强烈建议开启 ICE + TURN 中继服务器确保音视频 100% 互通。");
-    }
-    return QStringLiteral("建议保持 ICE + STUN 开启，并启用 RFC 3581 rport 与 Contact 自动重写；若跨公网对称 NAT 无法互通，请勾选 TURN 中继。");
-}
-
-QString extractBareSipUri(const QString& rawUri) {
-    QString trimmed = rawUri.trimmed();
-    const int lt = trimmed.indexOf(QLatin1Char('<'));
-    const int gt = trimmed.indexOf(QLatin1Char('>'), lt + 1);
-    if (lt >= 0 && gt > lt) {
-        trimmed = trimmed.mid(lt + 1, gt - lt - 1).trimmed();
-    }
-    return trimmed;
-}
-
 bool isLoopbackHost(const QString& host) {
     const QString h = host.trimmed();
-    return h.isEmpty() ||
-           h == QStringLiteral("127.0.0.1") ||
+    return QHostAddress(h).isLoopback() ||
            h.compare(QStringLiteral("localhost"), Qt::CaseInsensitive) == 0;
 }
 
@@ -144,6 +117,16 @@ QString resolveLocalIpv4(const QString& targetHost) {
         return QStringLiteral("127.0.0.1");
     }
 
+    const QHostAddress target(targetHost);
+    if (target.protocol() == QAbstractSocket::IPv4Protocol) {
+        // Ask the OS which local route it would use, without sending a UDP datagram.
+        QUdpSocket route;
+        route.connectToHost(target, 5060);
+        const auto address = route.localAddress();
+        if (address.toIPv4Address() && !address.isLoopback() && !isVirtualOrTunnelIpv4({}, address)) {
+            return address.toString();
+        }
+    }
     QString fallbackIp;
     const QList<QNetworkInterface> interfaces = QNetworkInterface::allInterfaces();
     for (const QNetworkInterface& iface : interfaces) {
@@ -173,162 +156,38 @@ QString resolveLocalIpv4(const QString& targetHost) {
     return fallbackIp.isEmpty() ? QStringLiteral("127.0.0.1") : fallbackIp;
 }
 
-// Perform a lightweight RFC 5389 STUN Binding Request to retrieve the exact XOR-MAPPED-ADDRESS / MAPPED-ADDRESS.
-bool queryStunMappedAddress(const QString& stunServerSpec,
-                            QString* outMappedAddr,
-                            QString* outDetail) {
-    QString host = stunServerSpec.trimmed();
-    quint16 port = 3478;
-    if (host.isEmpty()) {
-        if (outDetail) {
-            *outDetail = QStringLiteral("未配置 STUN 服务器地址");
-        }
-        return false;
+QString configError(const AccountConfig& cfg) {
+    if (!QRegularExpression(QStringLiteral(R"(^[A-Za-z0-9_.+*%~!'-]{1,128}$)")).match(cfg.username).hasMatch() ||
+        cfg.displayName.contains(QRegularExpression(QStringLiteral(R"([\x00-\x1f])")))) {
+        return QStringLiteral("请检查分机号和显示名，不能包含换行符");
     }
-
-    const int colonIdx = host.lastIndexOf(QLatin1Char(':'));
-    if (colonIdx > 0) {
-        bool ok = false;
-        const int parsedPort = host.mid(colonIdx + 1).toInt(&ok);
-        if (ok && parsedPort > 0 && parsedPort <= 65535) {
-            port = static_cast<quint16>(parsedPort);
-            host = host.left(colonIdx);
+    if (cfg.localUdpPort < 0 || cfg.localUdpPort > 65535 || cfg.registrarPort <= 0 || cfg.registrarPort > 65535) {
+        return QStringLiteral("SIP 端口超出范围");
+    }
+    if (!cfg.p2pMode && !QRegularExpression(QStringLiteral("^[A-Za-z0-9_.-]+$")).match(cfg.registrarHost).hasMatch()) {
+        return QStringLiteral("请输入注册服务器 IPv4 地址或域名，端口单独填写");
+    }
+    if (!cfg.localAddress.isEmpty()) {
+        const QHostAddress ip(cfg.localAddress);
+        if (ip.protocol() != QAbstractSocket::IPv4Protocol || !QNetworkInterface::allAddresses().contains(ip)) {
+            return QStringLiteral("本机没有此 IPv4 地址，请留空自动选择或重新选择网卡");
         }
     }
-
-    QHostAddress serverAddr;
-    if (!serverAddr.setAddress(host)) {
-        const QHostInfo info = QHostInfo::fromName(host);
-        for (const QHostAddress& candidate : info.addresses()) {
-            if (candidate.protocol() == QAbstractSocket::IPv4Protocol) {
-                serverAddr = candidate;
-                break;
-            }
-        }
-        if (serverAddr.isNull() && !info.addresses().isEmpty()) {
-            serverAddr = info.addresses().first();
+    if (cfg.enableTurn && (!cfg.enableIce || cfg.turnServer.trimmed().isEmpty() || cfg.turnUser.trimmed().isEmpty() ||
+                           cfg.turnPass.isEmpty())) return QStringLiteral("TURN 需要 ICE、服务器地址和登录凭据");
+    if (cfg.forceRelay && !cfg.enableTurn) return QStringLiteral("强制中继需要启用 TURN");
+    for (const auto& server : {cfg.stunServer, cfg.enableTurn ? cfg.turnServer : QString()}) {
+        if (server.isEmpty()) continue;
+        const auto match = QRegularExpression(QStringLiteral(R"(^[a-zA-Z0-9_.-]+(?::([0-9]{1,5}))?$)")).match(server);
+        if (!match.hasMatch() || (!match.captured(1).isEmpty() &&
+            (match.captured(1).toInt() <= 0 || match.captured(1).toInt() > 65535))) {
+            return QStringLiteral("STUN 和 TURN 地址应为主机名或 IPv4，可附有效端口");
         }
     }
-    if (serverAddr.isNull()) {
-        if (outDetail) {
-            *outDetail = QStringLiteral("无法解析 STUN 服务器域名: %1").arg(host);
-        }
-        return false;
+    if (!cfg.audioFile.isEmpty() && (!cfg.useNullAudio || !QFileInfo(cfg.audioFile).isFile())) {
+        return QStringLiteral("WAV 测试音源需要有效文件和 --null-audio");
     }
-
-    QUdpSocket sock;
-    if (!sock.bind(QHostAddress::AnyIPv4, 0)) {
-        if (outDetail) {
-            *outDetail = QStringLiteral("无法绑定本地 UDP 套接字");
-        }
-        return false;
-    }
-
-    // Build RFC 5389 STUN Binding Request (20 bytes)
-    QByteArray req(20, '\0');
-    auto* r = reinterpret_cast<uint8_t*>(req.data());
-    r[0] = 0x00;
-    r[1] = 0x01;  // Binding Request
-    r[2] = 0x00;
-    r[3] = 0x00;  // Length = 0
-    // Magic cookie 0x2112A442
-    r[4] = 0x21;
-    r[5] = 0x12;
-    r[6] = 0xA4;
-    r[7] = 0x42;
-    for (int i = 8; i < 20; ++i) {
-        r[i] = static_cast<uint8_t>(QRandomGenerator::global()->bounded(256));
-    }
-
-    if (sock.writeDatagram(req, serverAddr, port) != req.size()) {
-        if (outDetail) {
-            *outDetail = QStringLiteral("发送 STUN Binding 请求失败");
-        }
-        return false;
-    }
-
-    if (!sock.waitForReadyRead(1800)) {
-        if (outDetail) {
-            *outDetail = QStringLiteral("STUN 服务器 %1:%2 响应超时").arg(serverAddr.toString()).arg(port);
-        }
-        return false;
-    }
-
-    QByteArray resp;
-    resp.resize(static_cast<int>(sock.pendingDatagramSize()));
-    sock.readDatagram(resp.data(), resp.size());
-
-    if (resp.size() < 20) {
-        if (outDetail) {
-            *outDetail = QStringLiteral("收到无效 STUN 响应 (长度不足)");
-        }
-        return false;
-    }
-
-    const auto* b = reinterpret_cast<const uint8_t*>(resp.constData());
-    const uint16_t msgType = static_cast<uint16_t>((b[0] << 8) | b[1]);
-    if (msgType != 0x0101) {  // Binding Success Response
-        if (outDetail) {
-            *outDetail = QStringLiteral("STUN 返回非成功响应类型 0x%1").arg(msgType, 4, 16, QLatin1Char('0'));
-        }
-        return false;
-    }
-
-    // Verify transaction ID matches
-    if (std::memcmp(b + 8, r + 8, 12) != 0) {
-        if (outDetail) {
-            *outDetail = QStringLiteral("STUN Transaction ID 不匹配");
-        }
-        return false;
-    }
-
-    const int msgLen = static_cast<int>((b[2] << 8) | b[3]);
-    const int endPos = std::min(static_cast<int>(resp.size()), 20 + msgLen);
-    int pos = 20;
-    while (pos + 4 <= endPos) {
-        const uint16_t attrType = static_cast<uint16_t>((b[pos] << 8) | b[pos + 1]);
-        const uint16_t attrLen = static_cast<uint16_t>((b[pos + 2] << 8) | b[pos + 3]);
-        const int valPos = pos + 4;
-        if (valPos + attrLen > endPos) {
-            break;
-        }
-
-        if ((attrType == 0x0020 || attrType == 0x0001) && attrLen >= 8) {
-            const uint8_t family = b[valPos + 1];
-            uint16_t mappedPort = static_cast<uint16_t>((b[valPos + 2] << 8) | b[valPos + 3]);
-            if (family == 0x01) {  // IPv4
-                uint32_t ipRaw = (static_cast<uint32_t>(b[valPos + 4]) << 24) |
-                                 (static_cast<uint32_t>(b[valPos + 5]) << 16) |
-                                 (static_cast<uint32_t>(b[valPos + 6]) << 8) |
-                                 static_cast<uint32_t>(b[valPos + 7]);
-                if (attrType == 0x0020) {  // XOR-MAPPED-ADDRESS
-                    mappedPort ^= 0x2112;
-                    ipRaw ^= 0x2112A442u;
-                }
-                const QHostAddress mappedIp(ipRaw);
-                if (outMappedAddr) {
-                    *outMappedAddr = QStringLiteral("%1:%2").arg(mappedIp.toString()).arg(mappedPort);
-                }
-                if (outDetail) {
-                    *outDetail = QStringLiteral("本地套接字 %1:%2 -> STUN(%3:%4) 反射地址 %5:%6")
-                                     .arg(sock.localAddress().toString())
-                                     .arg(sock.localPort())
-                                     .arg(serverAddr.toString())
-                                     .arg(port)
-                                     .arg(mappedIp.toString())
-                                     .arg(mappedPort);
-                }
-                return true;
-            }
-        }
-        const int paddedLen = (attrLen + 3) & ~3;
-        pos = valPos + paddedLen;
-    }
-
-    if (outDetail) {
-        *outDetail = QStringLiteral("STUN 响应中未找到 XOR-MAPPED-ADDRESS / MAPPED-ADDRESS 属性");
-    }
-    return false;
+    return {};
 }
 
 }  // namespace
@@ -336,7 +195,15 @@ bool queryStunMappedAddress(const QString& stunServerSpec,
 struct SipEngine::Impl {
     SipEngine* owner = nullptr;
     AccountConfig config;
+    bool created = false;
     bool initialized = false;
+    // PJSUA worker callbacks only enqueue against this instance. After destroy
+    // joins the workers, deleting the receiver also discards late events.
+    QObject* dispatch = nullptr;
+    pjsua_player_id playerId = PJSUA_INVALID_ID;
+    pjsua_conf_port_id micSlot = 0;
+    std::shared_ptr<std::atomic_bool> localFramePending;
+    std::shared_ptr<std::atomic_bool> remoteFramePending;
     bool registered = false;
     bool forceNullAudio = false;
     bool micMuted = false;
@@ -346,9 +213,11 @@ struct SipEngine::Impl {
     pjsua_acc_id accId = PJSUA_INVALID_ID;
     pjsua_transport_id udpTpId = PJSUA_INVALID_ID;
     pjsua_transport_id tcpTpId = PJSUA_INVALID_ID;
-    int boundUdpPort = 0;
+    int boundSipPort = 0;
     QString localIp = QStringLiteral("127.0.0.1");
 
+    std::atomic_bool videoAllowed{false};
+    std::atomic_bool cameraConsent{false};
     std::atomic<int> currentCallId{PJSUA_INVALID_ID};
     pjmedia_vid_dev_index qtRenderDevId = PJMEDIA_VID_INVALID_DEV;
     pjmedia_vid_dev_index previewCapDev = PJMEDIA_VID_INVALID_DEV;
@@ -358,11 +227,7 @@ struct SipEngine::Impl {
     pjsua_conf_port_id recorderSlot = PJSUA_INVALID_ID;
     int recorderCallId = PJSUA_INVALID_ID;
 
-    // Pending NAT probe correlation
-    bool natProbePending = false;
-    QString natProbeMappedAddr;
-    QString natProbeStunDetail;
-    bool natProbeStunOk = false;
+    QPointer<StunProbe> probe;
 
     SipPacketSniffer sniffer;
     VideoFrameSink remoteVideoSink;
@@ -399,8 +264,9 @@ struct SipEngine::Impl {
             std::fwrite(data, 1, static_cast<size_t>(len), stderr);
             std::fflush(stderr);
         }
+        if (level > 1) return; // Do not turn routine stack warnings into UI notifications.
         QMetaObject::invokeMethod(
-            eng,
+            eng->m_impl->dispatch,
             [eng, lvlStr, msg]() { emit eng->logMessage(lvlStr, msg); },
             Qt::QueuedConnection);
     }
@@ -415,18 +281,23 @@ struct SipEngine::Impl {
         int statusCode = 0;
         QString reason;
         bool isReg = false;
-        if (pjsua_acc_get_info(accId, &ai) == PJ_SUCCESS) {
+        if (info && info->cbparam) {
+            const auto& response = *info->cbparam;
+            statusCode = response.code;
+            reason = response.status == PJ_SUCCESS ? pjStrToQString(response.reason) : pjStatusToString(response.status);
+            // A successful removal also returns 200. ai.expires can be the
+            // unsigned "not specified" sentinel after the binding disappears.
+            isReg = info->renew && !response.is_unreg && response.status == PJ_SUCCESS &&
+                    statusCode >= 200 && statusCode < 300 && response.expiration > 0;
+        } else if (pjsua_acc_get_info(accId, &ai) == PJ_SUCCESS) {
             statusCode = static_cast<int>(ai.status);
             reason = pjStrToQString(ai.status_text);
-            isReg = (ai.status >= 200 && ai.status < 300 && ai.expires > 0);
-        } else if (info && info->cbparam) {
-            statusCode = info->cbparam->code;
-            reason = pjStrToQString(info->cbparam->reason);
-            isReg = (statusCode >= 200 && statusCode < 300 && info->cbparam->expiration > 0);
+            isReg = ai.status >= 200 && ai.status < 300 && ai.expires > 0 &&
+                    ai.expires != PJSIP_REGC_EXPIRATION_NOT_SPECIFIED;
         }
 
         QMetaObject::invokeMethod(
-            eng,
+            eng->m_impl->dispatch,
             [eng, isReg, statusCode, reason]() {
                 if (eng->m_impl) {
                     eng->m_impl->registered = isReg;
@@ -451,18 +322,19 @@ struct SipEngine::Impl {
             hasVideo = (ci.rem_offerer && ci.rem_vid_cnt > 0);
         }
 
-        // Send 180 Ringing immediately
-        pjsua_call_answer(callId, 180, nullptr, nullptr);
-
+        int idle = PJSUA_INVALID_ID;
+        if (!eng->m_impl->currentCallId.compare_exchange_strong(idle, callId)) {
+            pjsua_call_answer(callId, 486, nullptr, nullptr);
+            return;
+        }
         QMetaObject::invokeMethod(
-            eng,
+            eng->m_impl->dispatch,
             [eng, callId, remoteUri, hasVideo]() {
-                if (eng->m_impl && eng->m_impl->currentCallId.load() == PJSUA_INVALID_ID) {
-                    eng->m_impl->currentCallId.store(callId);
-                }
-                emit eng->incomingCall(callId, remoteUri, hasVideo);
+                if (eng->m_impl->currentCallId.load() == callId && pjsua_call_is_active(callId))
+                    emit eng->incomingCall(callId, remoteUri, hasVideo);
             },
             Qt::QueuedConnection);
+        pjsua_call_answer(callId, 180, nullptr, nullptr);
     }
 
     static void onCallState(pjsua_call_id callId, pjsip_event* /*e*/) {
@@ -483,28 +355,53 @@ struct SipEngine::Impl {
         const bool active = (ci.state == PJSIP_INV_STATE_CONFIRMED);
         const bool disconnected = (ci.state == PJSIP_INV_STATE_DISCONNECTED);
 
-        if (disconnected && eng->m_impl) {
-            eng->m_impl->remoteVideoSink.detach();
-            if (eng->m_impl->currentCallId.load() == callId) {
-                eng->m_impl->currentCallId.store(PJSUA_INVALID_ID);
-            }
-        }
-
         QMetaObject::invokeMethod(
-            eng,
+            eng->m_impl->dispatch,
             [eng, callId, stateText, sipStatus, remoteUri, active, disconnected]() {
-                if (disconnected && eng->m_impl) {
+                auto& impl = *eng->m_impl;
+                if (impl.currentCallId.load() != callId) return;
+                if (disconnected) {
+                    impl.remoteFramePending.reset();
+                    impl.remoteVideoSink.detach();
+                    impl.cameraConsent.store(false);
+                    impl.currentCallId.store(PJSUA_INVALID_ID);
                     if (eng->m_impl->recorderCallId == callId) {
                         eng->stopCallRecording();
                     }
                     eng->m_impl->statsCollector.reset();
                     emit eng->audioLevelUpdated(0.0f, 0.0f);
-                } else if (eng->m_impl && eng->m_impl->currentCallId.load() == PJSUA_INVALID_ID) {
-                    eng->m_impl->currentCallId.store(callId);
                 }
                 emit eng->callStateChanged(callId, stateText, sipStatus, remoteUri, active, disconnected);
             },
             Qt::QueuedConnection);
+    }
+
+    static void onRxOffer(pjsua_call_id callId, const pjmedia_sdp_session* offer, void*,
+                          pjsip_status_code*, pjsua_call_setting* opt) {
+        auto* eng = activeEngine();
+        if (!eng || !offer || !opt || eng->m_impl->currentCallId.load() != callId) return;
+        auto& impl = *eng->m_impl;
+        if (!impl.videoAllowed) {
+            opt->vid_cnt = 0;
+            return;
+        }
+        for (unsigned i = 0; i < offer->media_count && i < PJMEDIA_MAX_SDP_MEDIA; ++i) {
+            const auto& desc = offer->media[i]->desc;
+            if (desc.port == 0 || pj_stricmp2(&desc.media, "video")) continue;
+            // A peer can offer video, but cannot turn on this endpoint's
+            // camera after a voice answer or a manual stop.
+            const bool send = impl.cameraConsent.load();
+            const bool upgrade = !send && !opt->vid_cnt;
+            opt->vid_cnt = 1;
+            opt->flag |= PJSUA_CALL_SET_MEDIA_DIR;
+            opt->media_dir[i] = send ? PJMEDIA_DIR_ENCODING_DECODING : PJMEDIA_DIR_DECODING;
+            if (upgrade) {
+                QMetaObject::invokeMethod(impl.dispatch, [eng, callId] {
+                    if (eng->currentCallId() == callId) emit eng->videoOffered();
+                }, Qt::QueuedConnection);
+            }
+            break;
+        }
     }
 
     static void onCallMediaState(pjsua_call_id callId) {
@@ -513,77 +410,47 @@ struct SipEngine::Impl {
             return;
         }
 
-        pjsua_call_info ci;
-        pj_bzero(&ci, sizeof(ci));
-        if (pjsua_call_get_info(callId, &ci) != PJ_SUCCESS) {
-            return;
-        }
+        QMetaObject::invokeMethod(eng->m_impl->dispatch, [eng, callId]() {
+            auto& impl = *eng->m_impl;
+            if (!impl.initialized || impl.currentCallId.load() != callId || !pjsua_call_is_active(callId)) return;
+            pjsua_call_info ci{};
+            if (pjsua_call_get_info(callId, &ci) != PJ_SUCCESS) return;
 
-        bool audioActive = false;
-        bool videoActive = false;
-        bool onHold = false;
-        pjsua_conf_port_id remoteDecSlot = PJSUA_INVALID_ID;
-        pjmedia_vid_dev_index callCapDev = PJMEDIA_VID_INVALID_DEV;
-        pjsua_conf_port_id activeAudSlot = PJSUA_INVALID_ID;
-
-        for (unsigned i = 0; i < ci.media_cnt; ++i) {
-            const auto& med = ci.media[i];
-            if (med.status == PJSUA_CALL_MEDIA_LOCAL_HOLD || med.status == PJSUA_CALL_MEDIA_REMOTE_HOLD) {
-                onHold = true;
-            }
-            if (med.type == PJMEDIA_TYPE_AUDIO && med.status == PJSUA_CALL_MEDIA_ACTIVE) {
-                if (med.stream.aud.conf_slot != PJSUA_INVALID_ID) {
-                    pjsua_conf_connect(med.stream.aud.conf_slot, 0);
-                    pjsua_conf_connect(0, med.stream.aud.conf_slot);
-                    activeAudSlot = med.stream.aud.conf_slot;
-                    audioActive = true;
-                }
-            } else if (med.type == PJMEDIA_TYPE_VIDEO && med.status == PJSUA_CALL_MEDIA_ACTIVE) {
-                videoActive = true;
-                if (med.stream.vid.dec_slot != PJSUA_INVALID_ID) {
-                    remoteDecSlot = med.stream.vid.dec_slot;
-                }
-                if (med.stream.vid.cap_dev != PJMEDIA_VID_INVALID_DEV) {
-                    callCapDev = med.stream.vid.cap_dev;
+            bool audio = false, video = false, localHold = false, remoteHold = false;
+            pjsua_conf_port_id decoder = PJSUA_INVALID_ID;
+            for (unsigned i = 0; i < ci.media_cnt; ++i) {
+                const auto& media = ci.media[i];
+                if (media.type == PJMEDIA_TYPE_AUDIO) {
+                    localHold |= media.status == PJSUA_CALL_MEDIA_LOCAL_HOLD;
+                    remoteHold |= media.status == PJSUA_CALL_MEDIA_REMOTE_HOLD;
+                    const auto slot = media.stream.aud.conf_slot;
+                    if (media.status != PJSUA_CALL_MEDIA_ACTIVE || slot == PJSUA_INVALID_ID) continue;
+                    impl.applyAudioLevels();
+                    const auto rx = pjsua_conf_connect(slot, 0);
+                    const auto tx = pjsua_conf_connect(impl.micSlot, slot);
+                    audio = rx == PJ_SUCCESS && tx == PJ_SUCCESS;
+                    if (!audio) emit eng->logMessage(QStringLiteral("WARN"), QStringLiteral("音频桥连接失败，请检查设备或启用空音频"));
+                    if (impl.recorderSlot != PJSUA_INVALID_ID) {
+                        pjsua_conf_connect(slot, impl.recorderSlot);
+                        pjsua_conf_connect(impl.micSlot, impl.recorderSlot);
+                    }
+                } else if (media.type == PJMEDIA_TYPE_VIDEO && media.dir != PJMEDIA_DIR_NONE &&
+                           (media.status == PJSUA_CALL_MEDIA_ACTIVE || media.status == PJSUA_CALL_MEDIA_REMOTE_HOLD)) {
+                    // PJSUA reports a negotiated recvonly stream as REMOTE_HOLD.
+                    // The audio stream is authoritative for whole-call hold.
+                    video = true;
+                    if (media.dir & PJMEDIA_DIR_DECODING) decoder = media.stream.vid.dec_slot;
                 }
             }
-        }
-
-        // Re-apply mic mute & gains and attach video sinks on the main thread
-        QMetaObject::invokeMethod(
-            eng,
-            [eng, callId, audioActive, videoActive, onHold, remoteDecSlot, callCapDev, activeAudSlot]() {
-                if (!eng->m_impl || !eng->m_impl->initialized) {
-                    return;
-                }
-                auto& impl = *eng->m_impl;
-
-                if (audioActive && activeAudSlot != PJSUA_INVALID_ID) {
-                    impl.applyAudioLevelsToSlot(activeAudSlot);
-                    if (impl.recorderId != PJSUA_INVALID_ID && impl.recorderSlot != PJSUA_INVALID_ID) {
-                        pjsua_conf_connect(activeAudSlot, impl.recorderSlot);
-                        pjsua_conf_connect(0, impl.recorderSlot);
-                    }
-                }
-
-                if (videoActive && remoteDecSlot != PJSUA_INVALID_ID) {
-                    impl.attachRemoteVideoSlot(remoteDecSlot);
-                } else if (!videoActive) {
-                    impl.remoteVideoSink.detach();
-                }
-
-                if (videoActive && !impl.localVideoSink.isAttached()) {
-                    const pjmedia_vid_dev_index capDev =
-                        (callCapDev != PJMEDIA_VID_INVALID_DEV) ? callCapDev : impl.selectCaptureDevice(impl.config.useColorbarSource);
-                    const pjsua_conf_port_id previewPort = pjsua_vid_preview_get_vid_conf_port(capDev);
-                    if (previewPort != PJSUA_INVALID_ID) {
-                        impl.attachLocalVideoSlot(previewPort);
-                    }
-                }
-
-                emit eng->callMediaStateChanged(callId, audioActive, videoActive, onHold);
-            },
-            Qt::QueuedConnection);
+            if (decoder != PJSUA_INVALID_ID) {
+                impl.attachRemoteVideoSlot(decoder);
+            } else {
+                impl.remoteFramePending.reset();
+                impl.remoteVideoSink.detach();
+                emit eng->remoteVideoFrame({});
+            }
+            emit eng->callMediaStateChanged(callId, audio, video, localHold, remoteHold);
+        }, Qt::QueuedConnection);
     }
 
     static void onCallMediaEvent(pjsua_call_id callId, unsigned medIdx, pjmedia_event* event) {
@@ -593,9 +460,9 @@ struct SipEngine::Impl {
         }
         if (event->type == PJMEDIA_EVENT_FMT_CHANGED) {
             QMetaObject::invokeMethod(
-                eng,
+                eng->m_impl->dispatch,
                 [eng, callId, medIdx]() {
-                    if (!eng->m_impl || !eng->m_impl->initialized || !pjsua_call_is_active(callId)) {
+                    if (eng->m_impl->currentCallId.load() != callId || !eng->m_impl->initialized || !pjsua_call_is_active(callId)) {
                         return;
                     }
                     pjsua_call_info ci;
@@ -632,7 +499,7 @@ struct SipEngine::Impl {
         const QString text = body ? pjStrToQString(*body) : QString();
         const QString ts = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss"));
         QMetaObject::invokeMethod(
-            eng,
+            eng->m_impl->dispatch,
             [eng, fromUri, text, ts]() { emit eng->instantMessageReceived(fromUri, text, ts); },
             Qt::QueuedConnection);
     }
@@ -640,7 +507,7 @@ struct SipEngine::Impl {
     static void onPagerStatus2(pjsua_call_id /*callId*/,
                                const pj_str_t* to,
                                const pj_str_t* /*body*/,
-                               void* /*userData*/,
+                               void* userData,
                                pjsip_status_code status,
                                const pj_str_t* reason,
                                pjsip_tx_data* /*tdata*/,
@@ -650,64 +517,26 @@ struct SipEngine::Impl {
         if (!eng) {
             return;
         }
+        if (status < 200) return;
+        const auto token = reinterpret_cast<quintptr>(userData);
         const QString toUri = to ? pjStrToQString(*to) : QString();
         const bool ok = (status >= 200 && status < 300);
         const QString reasonStr = reason ? pjStrToQString(*reason) : QString::number(static_cast<int>(status));
         QMetaObject::invokeMethod(
-            eng,
-            [eng, toUri, ok, reasonStr]() { emit eng->instantMessageStatus(toUri, ok, reasonStr); },
+            eng->m_impl->dispatch,
+            [eng, token, toUri, ok, reasonStr]() { emit eng->instantMessageStatus(token, toUri, ok, reasonStr); },
             Qt::QueuedConnection);
     }
 
-    static void onNatDetect(const pj_stun_nat_detect_result* res) {
-        SipEngine* eng = activeEngine();
-        if (!eng || !res) {
-            return;
-        }
-        const bool pjOk = (res->status == PJ_SUCCESS);
-        const QString pjNatType = (res->nat_type_name && res->nat_type_name[0] != '\0')
-                                      ? QString::fromUtf8(res->nat_type_name)
-                                      : QStringLiteral("Unknown");
-        const QString pjStatusTxt = (res->status_text && res->status_text[0] != '\0')
-                                        ? QString::fromUtf8(res->status_text)
-                                        : pjStatusToString(res->status);
-
-        QMetaObject::invokeMethod(
-            eng,
-            [eng, pjOk, pjNatType, pjStatusTxt]() {
-                if (!eng->m_impl) {
-                    return;
-                }
-                auto& impl = *eng->m_impl;
-                impl.natProbePending = false;
-
-                NatProbeResult out;
-                out.success = pjOk || impl.natProbeStunOk;
-                out.mappedAddress = impl.natProbeMappedAddr.isEmpty() ? QStringLiteral("未知") : impl.natProbeMappedAddr;
-
-                if (pjOk && pjNatType != QStringLiteral("Unknown")) {
-                    out.natType = pjNatType;
-                } else if (impl.natProbeStunOk) {
-                    if (impl.natProbeMappedAddr.startsWith(QStringLiteral("127."))) {
-                        out.natType = QStringLiteral("Open / Loopback (STUN 反射成功)");
-                    } else {
-                        out.natType = QStringLiteral("STUN 可达 (单 IP 服务器仅完成 Binding 反射)");
-                    }
-                } else {
-                    out.natType = QStringLiteral("探测失败");
-                }
-
-                QStringList details;
-                if (!impl.natProbeStunDetail.isEmpty()) {
-                    details.append(impl.natProbeStunDetail);
-                }
-                details.append(QStringLiteral("PJSIP RFC3489 检测: %1 (%2)").arg(pjNatType, pjStatusTxt));
-                out.detail = details.join(QStringLiteral(" | "));
-                out.recommendation = natTypeToRecommendation(out.natType, out.success);
-
-                emit eng->natProbeFinished(out);
-            },
-            Qt::QueuedConnection);
+    static void onDtmf(pjsua_call_id callId, const pjsua_dtmf_info* info) {
+        auto* eng = activeEngine();
+        if (!eng || !info) return;
+        const QString digit(QChar::fromLatin1(static_cast<char>(info->digit)));
+        const QString method = info->method == PJSUA_DTMF_METHOD_SIP_INFO ? QStringLiteral("SIP INFO")
+                                                                          : QStringLiteral("RTP telephone-event");
+        QMetaObject::invokeMethod(eng->m_impl->dispatch, [eng, callId, digit, method] {
+            if (eng->m_impl->currentCallId.load() == callId) emit eng->dtmfReceived(callId, digit, method);
+        }, Qt::QueuedConnection);
     }
 
     static void onVidConfOpCompleted(const pjmedia_vid_conf_op_info* info) {
@@ -725,7 +554,7 @@ struct SipEngine::Impl {
             return;
         }
         QMetaObject::invokeMethod(
-            owner,
+            dispatch,
             [eng = owner, level, msg]() { emit eng->logMessage(level, msg); },
             Qt::QueuedConnection);
     }
@@ -849,76 +678,50 @@ struct SipEngine::Impl {
         }
     }
 
-    void attachRemoteVideoSlot(pjsua_conf_port_id decSlot) {
-        if (decSlot == PJSUA_INVALID_ID) {
-            return;
-        }
-        SipEngine* eng = owner;
-        remoteVideoSink.attachToConfSlot(decSlot, QStringLiteral("qt-remote-video"), [eng](const QImage& frame) {
-            if (!eng) {
-                return;
-            }
-            QMetaObject::invokeMethod(
-                eng,
-                [eng, frame]() { emit eng->remoteVideoFrame(frame); },
-                Qt::QueuedConnection);
-        });
+    void attachVideoSlot(pjsua_conf_port_id slot, bool remote) {
+        if (slot == PJSUA_INVALID_ID) return;
+        auto& sink = remote ? remoteVideoSink : localVideoSink;
+        auto& pending = remote ? remoteFramePending : localFramePending;
+        pending = std::make_shared<std::atomic_bool>(false);
+        const QString name = remote ? QStringLiteral("qt-remote-video") : QStringLiteral("qt-local-video");
+        if (!sink.attachToConfSlot(slot, name, [this, token = pending, remote](const QImage& frame) {
+            if (token->exchange(true)) return; // At most one frame waiting for the UI per stream.
+            QMetaObject::invokeMethod(dispatch, [this, token, frame, remote] {
+                token->store(false);
+                if (token != (remote ? remoteFramePending : localFramePending)) return;
+                if (remote) emit owner->remoteVideoFrame(frame);
+                else emit owner->localVideoFrame(frame);
+            }, Qt::QueuedConnection);
+        })) emitLog(QStringLiteral("WARN"), QStringLiteral("无法连接视频帧接收端"));
     }
 
-    void attachLocalVideoSlot(pjsua_conf_port_id previewSlot) {
-        if (previewSlot == PJSUA_INVALID_ID) {
-            return;
-        }
-        SipEngine* eng = owner;
-        localVideoSink.attachToConfSlot(previewSlot, QStringLiteral("qt-local-video"), [eng](const QImage& frame) {
-            if (!eng) {
-                return;
-            }
-            QMetaObject::invokeMethod(
-                eng,
-                [eng, frame]() { emit eng->localVideoFrame(frame); },
-                Qt::QueuedConnection);
-        });
-    }
+    void attachRemoteVideoSlot(pjsua_conf_port_id slot) { attachVideoSlot(slot, true); }
+    void attachLocalVideoSlot(pjsua_conf_port_id slot) { attachVideoSlot(slot, false); }
 
-    void applyAudioLevelsToSlot(pjsua_conf_port_id callAudSlot) {
-        const float effectiveMic = micMuted ? 0.0f : std::clamp(micGain, 0.0f, 2.0f);
-        const float effectiveSpk = std::clamp(speakerGain, 0.0f, 2.0f);
-        pjsua_conf_adjust_rx_level(0, effectiveMic);
-        pjsua_conf_adjust_tx_level(0, effectiveSpk);
-        if (callAudSlot != PJSUA_INVALID_ID) {
-            pjsua_conf_adjust_tx_level(callAudSlot, effectiveMic);
-            pjsua_conf_adjust_rx_level(callAudSlot, effectiveSpk);
-        }
+    void applyAudioLevels() {
+        // RX is input to the bridge, TX is output from it. Apply each gain once.
+        pjsua_conf_adjust_rx_level(micSlot, micMuted ? 0.0f : micGain);
+        pjsua_conf_adjust_tx_level(0, speakerGain);
     }
 
     QString normalizeSipUri(const QString& input) const {
-        QString uri = extractBareSipUri(input);
-        if (uri.isEmpty()) {
-            return {};
-        }
-        if (uri.startsWith(QStringLiteral("sip:"), Qt::CaseInsensitive) ||
-            uri.startsWith(QStringLiteral("sips:"), Qt::CaseInsensitive)) {
-            if (config.useTcp && !uri.contains(QStringLiteral("transport="), Qt::CaseInsensitive)) {
-                uri += QStringLiteral(";transport=tcp");
-            }
-            return uri;
-        }
-        if (uri.contains(QLatin1Char('@'))) {
-            uri = QStringLiteral("sip:%1").arg(uri);
-            if (config.useTcp && !uri.contains(QStringLiteral("transport="), Qt::CaseInsensitive)) {
-                uri += QStringLiteral(";transport=tcp");
-            }
-            return uri;
-        }
-
-        const QString host = config.registrarHost.trimmed().isEmpty() ? QStringLiteral("127.0.0.1") : config.registrarHost.trimmed();
-        const int port = config.registrarPort > 0 ? config.registrarPort : 5060;
-        uri = QStringLiteral("sip:%1@%2:%3").arg(uri, host).arg(port);
-        if (config.useTcp) {
-            uri += QStringLiteral(";transport=tcp");
-        }
+        QString uri = dialUri(input, config);
+        if (!uri.isEmpty() && config.useTcp) uri += QStringLiteral(";transport=tcp");
         return uri;
+    }
+
+    bool applyCaptureDevice(pjmedia_vid_dev_index device) {
+        if (accId == PJSUA_INVALID_ID || device == PJMEDIA_VID_INVALID_DEV) return false;
+        pj_pool_t* pool = pjsua_pool_create("acc-video", 1024, 1024);
+        if (!pool) return false;
+        pjsua_acc_config cfg;
+        auto status = pjsua_acc_get_config(accId, pool, &cfg);
+        if (status == PJ_SUCCESS && cfg.vid_cap_dev != device) {
+            cfg.vid_cap_dev = device;
+            status = pjsua_acc_modify(accId, &cfg);
+        }
+        pj_pool_release(pool);
+        return status == PJ_SUCCESS;
     }
 
     bool setupAccount(const AccountConfig& cfg) {
@@ -948,9 +751,17 @@ struct SipEngine::Impl {
         QByteArray turnUserUtf8 = cfg.turnUser.trimmed().toUtf8();
         QByteArray turnPassUtf8 = cfg.turnPass.toUtf8();
 
+        const auto identity = [&cfg](const QString& uri) {
+            QString name = cfg.displayName.trimmed();
+            if (name.isEmpty()) return uri.toUtf8();
+            name.replace(QStringLiteral("\\"), QStringLiteral("\\\\"));
+            name.replace(QStringLiteral("\""), QStringLiteral("\\\""));
+            return QStringLiteral("\"%1\" <%2>").arg(name, uri).toUtf8();
+        };
+
         if (cfg.p2pMode) {
-            const QString idStr = QStringLiteral("sip:%1@%2:%3").arg(user, localIp).arg(boundUdpPort);
-            idUtf8 = idStr.toUtf8();
+            const QString idStr = QStringLiteral("sip:%1@%2:%3").arg(user, localIp).arg(boundSipPort);
+            idUtf8 = identity(idStr);
             accCfg.id = pj_str(idUtf8.data());
             accCfg.reg_uri = pj_str(const_cast<char*>(""));
             accCfg.transport_id = (cfg.useTcp && tcpTpId != PJSUA_INVALID_ID) ? tcpTpId : udpTpId;
@@ -965,12 +776,13 @@ struct SipEngine::Impl {
             if (cfg.useTcp) {
                 regStr += QStringLiteral(";transport=tcp");
             }
-            idUtf8 = idStr.toUtf8();
+            idUtf8 = identity(idStr);
             regUriUtf8 = regStr.toUtf8();
 
             accCfg.id = pj_str(idUtf8.data());
             accCfg.reg_uri = pj_str(regUriUtf8.data());
             accCfg.reg_timeout = 300;
+            accCfg.register_on_acc_add = cfg.password.isEmpty() ? PJ_FALSE : PJ_TRUE;
             accCfg.transport_id = (cfg.useTcp && tcpTpId != PJSUA_INVALID_ID) ? tcpTpId : udpTpId;
 
             accCfg.cred_count = 1;
@@ -981,7 +793,6 @@ struct SipEngine::Impl {
             accCfg.cred_info[0].data = pj_str(passUtf8.data());
 
             accCfg.allow_contact_rewrite = cfg.allowContactRewrite ? PJ_TRUE : PJ_FALSE;
-            accCfg.contact_rewrite_method = PJSUA_CONTACT_REWRITE_ALWAYS_UPDATE;
             accCfg.allow_via_rewrite = cfg.enableRport ? PJ_TRUE : PJ_FALSE;
             accCfg.ka_interval = cfg.keepAliveSec > 0 ? static_cast<unsigned>(cfg.keepAliveSec) : 0;
             accCfg.ka_data = pj_str(const_cast<char*>("\r\n"));
@@ -994,6 +805,11 @@ struct SipEngine::Impl {
         const bool hasStun = !cfg.stunServer.trimmed().isEmpty();
         accCfg.sip_stun_use = (hasStun && !cfg.p2pMode) ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
         accCfg.media_stun_use = (hasStun && cfg.enableIce) ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
+
+        if (cfg.forceRelay) {
+            accCfg.ice_cfg.ice_max_host_cands = 0;
+            accCfg.media_stun_use = PJSUA_STUN_USE_DISABLED;
+        }
 
         accCfg.turn_cfg_use = PJSUA_TURN_CONFIG_USE_CUSTOM;
         accCfg.turn_cfg.enable_turn = (cfg.enableTurn && !turnSrvUtf8.isEmpty()) ? PJ_TRUE : PJ_FALSE;
@@ -1009,7 +825,7 @@ struct SipEngine::Impl {
 
         // Update live BUPT Studio Cam overlay label to identify this SIP endpoint
         if (cfg.p2pMode) {
-            setStudioTestCamLabel(QStringLiteral("P2P Endpoint %1@%2:%3").arg(user, localIp).arg(boundUdpPort));
+            setStudioTestCamLabel(QStringLiteral("P2P Endpoint %1@%2:%3").arg(user, localIp).arg(boundSipPort));
         } else {
             setStudioTestCamLabel(QStringLiteral("SIP Endpoint %1@%2").arg(user, host));
         }
@@ -1023,14 +839,13 @@ struct SipEngine::Impl {
         // Bind/advertise clean local IP for non-ICE RTP/RTCP media (avoids VPN fake-IP 198.18.x.x).
         // When ICE is enabled, leave rtp_cfg.bound_addr as 0.0.0.0 so PJNATH gathers valid non-loopback
         // host candidates required by RFC 8445 alongside STUN srflx / TURN relay candidates.
+        accCfg.rtp_cfg.port = 16000;
+        accCfg.rtp_cfg.port_range = 8000;
+        accCfg.rtp_cfg.randomize_port = PJ_TRUE;
         QByteArray rtpIpUtf8 = localIp.toUtf8();
         if (!cfg.enableIce) {
-            if (isLoopbackHost(cfg.registrarHost)) {
-                accCfg.rtp_cfg.bound_addr = pj_str(rtpIpUtf8.data());
-                accCfg.rtp_cfg.public_addr = pj_str(rtpIpUtf8.data());
-            } else if (!rtpIpUtf8.isEmpty() && localIp != QStringLiteral("127.0.0.1")) {
-                accCfg.rtp_cfg.public_addr = pj_str(rtpIpUtf8.data());
-            }
+            accCfg.rtp_cfg.bound_addr = pj_str(rtpIpUtf8.data());
+            accCfg.rtp_cfg.public_addr = pj_str(rtpIpUtf8.data());
         }
 
         const pj_status_t status = pjsua_acc_add(&accCfg, PJ_TRUE, &accId);
@@ -1068,7 +883,7 @@ struct SipEngine::Impl {
         // Compute normalized TX (local mic) and RX (remote call audio) VU levels
         unsigned txLevel = 0;
         unsigned rxLevel = 0;
-        pjsua_conf_get_signal_level(0, &txLevel, &rxLevel);
+        pjsua_conf_get_signal_level(micSlot, &txLevel, &rxLevel);
 
         unsigned callTx = 0;
         unsigned callRx = 0;
@@ -1116,6 +931,16 @@ SipEngine::~SipEngine() {
 }
 
 bool SipEngine::initialize(const AccountConfig& cfg) {
+    const QString validation = configError(cfg);
+    if (!validation.isEmpty()) {
+        emit logMessage(QStringLiteral("ERROR"), validation);
+        emit engineReady(false, validation);
+        return false;
+    }
+    if (currentCallId() != PJSUA_INVALID_ID) {
+        emit logMessage(QStringLiteral("WARN"), QStringLiteral("请先结束当前通话再切换账号"));
+        return false;
+    }
     shutdown();
 
     m_impl->config = cfg;
@@ -1123,22 +948,26 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
         m_impl->config.useNullAudio = true;
     }
 
+    {
+        std::lock_guard<std::mutex> lock(g_engineMutex);
+        if (g_activeEngine) return false;
+        m_impl->dispatch = new QObject(this);
+        g_activeEngine = this;
+    }
     pj_status_t status = pjsua_create();
     if (status != PJ_SUCCESS) {
         const QString err = QStringLiteral("pjsua_create 失败: %1").arg(pjStatusToString(status));
+        shutdown();
         emit logMessage(QStringLiteral("ERROR"), err);
         emit engineReady(false, err);
         return false;
     }
 
-    {
-        std::lock_guard<std::mutex> lock(g_engineMutex);
-        g_activeEngine = this;
-    }
+    m_impl->created = true;
 
     pjsua_config uaCfg;
     pjsua_config_default(&uaCfg);
-    uaCfg.max_calls = 4;
+    uaCfg.max_calls = 1;  // Single-call UI. PJSUA rejects concurrent INVITEs with 486.
     uaCfg.user_agent = pj_str(const_cast<char*>("BUPT-SipPhone/2.0 (PJSIP 2.18)"));
     uaCfg.nat_type_in_sdp = 1;
     uaCfg.force_lr = PJ_FALSE;
@@ -1147,11 +976,14 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     uaCfg.cb.on_reg_state2 = &Impl::onRegState2;
     uaCfg.cb.on_incoming_call = &Impl::onIncomingCall;
     uaCfg.cb.on_call_state = &Impl::onCallState;
+    m_impl->videoAllowed.store(cfg.enableVideo);
+    m_impl->cameraConsent.store(false);
+    uaCfg.cb.on_call_rx_offer = &Impl::onRxOffer;
     uaCfg.cb.on_call_media_state = &Impl::onCallMediaState;
     uaCfg.cb.on_call_media_event = &Impl::onCallMediaEvent;
     uaCfg.cb.on_pager2 = &Impl::onPager2;
     uaCfg.cb.on_pager_status2 = &Impl::onPagerStatus2;
-    uaCfg.cb.on_nat_detect = &Impl::onNatDetect;
+    uaCfg.cb.on_dtmf_digit2 = &Impl::onDtmf;
     uaCfg.cb.on_vid_conf_op_completed = &Impl::onVidConfOpCompleted;
 
     QByteArray stunUtf8 = cfg.stunServer.trimmed().toUtf8();
@@ -1162,6 +994,7 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
 
     pjsua_logging_config logCfg;
     pjsua_logging_config_default(&logCfg);
+    logCfg.msg_logging = PJ_FALSE; // The inspector applies redaction before retaining messages.
     logCfg.level = 4;
     logCfg.console_level = 3;
     logCfg.cb = &Impl::onPjLog;
@@ -1170,6 +1003,8 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     pjsua_media_config_default(&medCfg);
     medCfg.clock_rate = 16000;
     medCfg.snd_clock_rate = 16000;
+    // A sustained calibration tone is not speech. Keep VAD for normal calls.
+    medCfg.no_vad = cfg.audioFile.isEmpty() ? PJ_FALSE : PJ_TRUE;
     medCfg.ec_tail_len = m_impl->config.useNullAudio ? 0 : 100;
     medCfg.enable_ice = cfg.enableIce ? PJ_TRUE : PJ_FALSE;
     medCfg.vid_preview_enable_native = PJ_FALSE;
@@ -1191,13 +1026,7 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     status = pjsua_init(&uaCfg, &logCfg, &medCfg);
     if (status != PJ_SUCCESS) {
         const QString err = QStringLiteral("pjsua_init 失败: %1").arg(pjStatusToString(status));
-        pjsua_destroy();
-        {
-            std::lock_guard<std::mutex> lock(g_engineMutex);
-            if (g_activeEngine == this) {
-                g_activeEngine = nullptr;
-            }
-        }
+        shutdown();
         emit logMessage(QStringLiteral("ERROR"), err);
         emit engineReady(false, err);
         return false;
@@ -1207,7 +1036,7 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     m_impl->sniffer.resetCounter();
     m_impl->sniffer.registerModule([this](const SipPacketRecord& rec) {
         QMetaObject::invokeMethod(
-            this,
+            m_impl->dispatch,
             [this, rec]() { emit sipPacketCaptured(rec); },
             Qt::QueuedConnection);
     });
@@ -1245,60 +1074,30 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     // Configure H.264 / VP8 video codec parameters (640x480 @ 15fps, 512kbps)
     m_impl->configureVideoCodecs();
 
-    // Resolve clean local IPv4 (loopback for local testbed, physical LAN IP for campus/LAN, skipping VPN 198.18.x.x)
-    const bool loopbackTarget = isLoopbackHost(cfg.registrarHost);
-    m_impl->localIp = resolveLocalIpv4(cfg.registrarHost);
+    // A direct call has no registrar. Never infer its interface from the
+    // unused proxy field, and never announce an unopened transport.
+    m_impl->localIp = cfg.localAddress.trimmed().isEmpty()
+        ? resolveLocalIpv4(cfg.p2pMode ? QString() : cfg.registrarHost)
+        : cfg.localAddress.trimmed();
     QByteArray bindIpUtf8 = m_impl->localIp.toUtf8();
-
-    // Create UDP SIP transport
-    pjsua_transport_config udpCfg;
-    pjsua_transport_config_default(&udpCfg);
-    udpCfg.port = (cfg.localUdpPort > 0) ? static_cast<unsigned>(cfg.localUdpPort) : 0;
-    if (loopbackTarget) {
-        udpCfg.bound_addr = pj_str(bindIpUtf8.data());
-        udpCfg.public_addr = pj_str(bindIpUtf8.data());
-    } else if (!bindIpUtf8.isEmpty() && m_impl->localIp != QStringLiteral("127.0.0.1")) {
-        udpCfg.public_addr = pj_str(bindIpUtf8.data());
-    }
-
-    status = pjsua_transport_create(PJSIP_TRANSPORT_UDP, &udpCfg, &m_impl->udpTpId);
-    if (status != PJ_SUCCESS && cfg.localUdpPort > 0) {
-        emit logMessage(QStringLiteral("WARN"),
-                        QStringLiteral("UDP 端口 %1 占用，回退为自动端口").arg(cfg.localUdpPort));
-        udpCfg.port = 0;
-        status = pjsua_transport_create(PJSIP_TRANSPORT_UDP, &udpCfg, &m_impl->udpTpId);
-    }
-    if (status != PJ_SUCCESS) {
-        const QString err = QStringLiteral("创建 UDP SIP 传输失败: %1").arg(pjStatusToString(status));
+    pjsua_transport_config tp{};
+    pjsua_transport_config_default(&tp);
+    tp.port = static_cast<unsigned>(cfg.localUdpPort);
+    tp.bound_addr = pj_str(bindIpUtf8.data());
+    tp.public_addr = pj_str(bindIpUtf8.data());
+    auto& transport = cfg.useTcp ? m_impl->tcpTpId : m_impl->udpTpId;
+    status = pjsua_transport_create(cfg.useTcp ? PJSIP_TRANSPORT_TCP : PJSIP_TRANSPORT_UDP, &tp, &transport);
+    pjsua_transport_info tpInfo{};
+    if (status == PJ_SUCCESS) status = pjsua_transport_get_info(transport, &tpInfo);
+    if (status != PJ_SUCCESS || !tpInfo.local_name.port) {
+        const QString err = QStringLiteral("无法监听 %1 %2:%3，请检查网卡和端口占用 (%4)")
+            .arg(cfg.useTcp ? QStringLiteral("TCP") : QStringLiteral("UDP"), m_impl->localIp)
+            .arg(cfg.localUdpPort).arg(pjStatusToString(status));
         shutdown();
         emit engineReady(false, err);
         return false;
     }
-
-    pjsua_transport_info tpInfo;
-    pj_bzero(&tpInfo, sizeof(tpInfo));
-    if (pjsua_transport_get_info(m_impl->udpTpId, &tpInfo) == PJ_SUCCESS) {
-        m_impl->boundUdpPort = static_cast<int>(tpInfo.local_name.port);
-    } else {
-        m_impl->boundUdpPort = cfg.localUdpPort;
-    }
-
-    // Optionally create TCP transport (when TCP requested)
-    if (cfg.useTcp) {
-        pjsua_transport_config tcpCfg;
-        pjsua_transport_config_default(&tcpCfg);
-        tcpCfg.port = (cfg.localUdpPort > 0) ? static_cast<unsigned>(cfg.localUdpPort) : 0;
-        if (loopbackTarget) {
-            tcpCfg.bound_addr = pj_str(bindIpUtf8.data());
-            tcpCfg.public_addr = pj_str(bindIpUtf8.data());
-        } else if (!bindIpUtf8.isEmpty() && m_impl->localIp != QStringLiteral("127.0.0.1")) {
-            tcpCfg.public_addr = pj_str(bindIpUtf8.data());
-        }
-        if (pjsua_transport_create(PJSIP_TRANSPORT_TCP, &tcpCfg, &m_impl->tcpTpId) != PJ_SUCCESS) {
-            tcpCfg.port = 0;
-            pjsua_transport_create(PJSIP_TRANSPORT_TCP, &tcpCfg, &m_impl->tcpTpId);
-        }
-    }
+    m_impl->boundSipPort = static_cast<int>(tpInfo.local_name.port);
 
     status = pjsua_start();
     if (status != PJ_SUCCESS) {
@@ -1309,6 +1108,19 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     }
 
     m_impl->initialized = true;
+
+    if (!cfg.audioFile.isEmpty()) {
+        QByteArray path = cfg.audioFile.toUtf8();
+        pj_str_t file = pj_str(path.data());
+        status = pjsua_player_create(&file, 0, &m_impl->playerId);
+        if (status != PJ_SUCCESS ||
+            (m_impl->micSlot = pjsua_player_get_conf_port(m_impl->playerId)) == PJSUA_INVALID_ID) {
+            shutdown();
+            emit engineReady(false, QStringLiteral("无法加载 WAV 测试音源，请使用单声道 PCM16"));
+            return false;
+        }
+    }
+    m_impl->applyAudioLevels();
 
     if (!m_impl->setupAccount(m_impl->config)) {
         const QString err = QStringLiteral("初始化 SIP 账号配置失败");
@@ -1335,33 +1147,36 @@ void SipEngine::shutdown() {
         m_impl->statsTimer->stop();
     }
 
-    const bool wasInit = m_impl->initialized;
-    m_impl->initialized = false;
-    m_impl->registered = false;
-
-    if (wasInit) {
+    if (m_impl->probe) {
+        delete m_impl->probe.data();
+        m_impl->probe = nullptr;
+    }
+    if (!m_impl->dispatch) return;
+    if (m_impl->initialized) {
         ensurePjThreadRegistered();
         stopCallRecording();
         togglePreview(false);
+        m_impl->remoteFramePending.reset();
         m_impl->remoteVideoSink.detach();
-        m_impl->localVideoSink.detach();
         pjsua_call_hangup_all();
-        m_impl->sniffer.unregisterModule();
-        unregisterStudioTestCam();
-        unregisterQtNullRenderer();
+        if (m_impl->playerId != PJSUA_INVALID_ID) pjsua_player_destroy(m_impl->playerId);
     }
-
+    m_impl->playerId = PJSUA_INVALID_ID;
+    m_impl->micSlot = 0;
+    m_impl->initialized = false;
+    m_impl->registered = false;
+    if (m_impl->sniffer.isRegistered()) m_impl->sniffer.unregisterModule();
+    if (m_impl->created) {
+        // PJMEDIA deinitializes all video factories after stopping the streams.
+        pjsua_destroy();
+        m_impl->created = false;
+    }
     {
         std::lock_guard<std::mutex> lock(g_engineMutex);
-        if (g_activeEngine == this) {
-            g_activeEngine = nullptr;
-        }
+        if (g_activeEngine == this) g_activeEngine = nullptr;
     }
-
-    if (wasInit) {
-        pjsua_destroy();
-    }
-
+    delete m_impl->dispatch;
+    m_impl->dispatch = nullptr;
     m_impl->remoteVideoSink.releaseAllRetiredPools();
     m_impl->localVideoSink.releaseAllRetiredPools();
     m_impl->statsCollector.reset();
@@ -1369,43 +1184,24 @@ void SipEngine::shutdown() {
     m_impl->accId = PJSUA_INVALID_ID;
     m_impl->udpTpId = PJSUA_INVALID_ID;
     m_impl->tcpTpId = PJSUA_INVALID_ID;
-    m_impl->boundUdpPort = 0;
+    m_impl->boundSipPort = 0;
     m_impl->currentCallId.store(PJSUA_INVALID_ID);
     m_impl->previewActive = false;
     m_impl->previewCapDev = PJMEDIA_VID_INVALID_DEV;
     m_impl->recorderId = PJSUA_INVALID_ID;
     m_impl->recorderSlot = PJSUA_INVALID_ID;
     m_impl->recorderCallId = PJSUA_INVALID_ID;
-    m_impl->natProbePending = false;
 }
 
 bool SipEngine::applyAccountConfig(const AccountConfig& cfg) {
-    AccountConfig nextCfg = cfg;
-    if (m_impl->forceNullAudio) {
-        nextCfg.useNullAudio = true;
-    }
-
-    const bool needsReinit =
-        !m_impl->initialized ||
-        (isLoopbackHost(nextCfg.registrarHost) != isLoopbackHost(m_impl->config.registrarHost)) ||
-        (nextCfg.localUdpPort != m_impl->config.localUdpPort) ||
-        (nextCfg.useTcp != m_impl->config.useTcp) ||
-        (nextCfg.stunServer.trimmed() != m_impl->config.stunServer.trimmed()) ||
-        (nextCfg.enableIce != m_impl->config.enableIce) ||
-        (nextCfg.enableTurn != m_impl->config.enableTurn) ||
-        (nextCfg.turnServer.trimmed() != m_impl->config.turnServer.trimmed()) ||
-        (nextCfg.turnUser != m_impl->config.turnUser) ||
-        (nextCfg.turnPass != m_impl->config.turnPass) ||
-        (nextCfg.useNullAudio != m_impl->config.useNullAudio);
-
-    if (needsReinit) {
-        return initialize(nextCfg);
-    }
-
-    ensurePjThreadRegistered();
-    m_impl->config = nextCfg;
-    m_impl->localIp = resolveLocalIpv4(nextCfg.registrarHost);
-    return m_impl->setupAccount(nextCfg);
+    // One PJSUA instance owns all transports, accounts, callbacks and devices.
+    // Rebuild it as a unit, and restore the previous working instance on error.
+    if (currentCallId() != PJSUA_INVALID_ID) return false;
+    const AccountConfig old = m_impl->config;
+    const bool restore = m_impl->initialized;
+    if (initialize(cfg)) return true;
+    if (restore && !m_impl->initialized) initialize(old);
+    return false;
 }
 
 void SipEngine::reregister() {
@@ -1435,9 +1231,13 @@ int SipEngine::makeCall(const QString& dstUri, bool withVideo) {
     }
     ensurePjThreadRegistered();
 
+    if (currentCallId() != PJSUA_INVALID_ID || (withVideo && !m_impl->config.enableVideo)) {
+        emit logMessage(QStringLiteral("WARN"), QStringLiteral("已有通话或视频未启用"));
+        return PJSUA_INVALID_ID;
+    }
     const QString normalized = m_impl->normalizeSipUri(dstUri);
     if (normalized.isEmpty()) {
-        emit logMessage(QStringLiteral("WARN"), QStringLiteral("目标 SIP URI 为空"));
+        emit logMessage(QStringLiteral("WARN"), QStringLiteral("请填写有效的 SIP 地址"));
         return PJSUA_INVALID_ID;
     }
 
@@ -1450,6 +1250,7 @@ int SipEngine::makeCall(const QString& dstUri, bool withVideo) {
     pjsua_call_setting_default(&callOpt);
     callOpt.aud_cnt = 1;
     callOpt.vid_cnt = enableVid ? 1 : 0;
+    m_impl->cameraConsent.store(enableVid);
 
     QByteArray uriUtf8 = normalized.toUtf8();
     pj_str_t pjUri = pj_str(uriUtf8.data());
@@ -1470,17 +1271,20 @@ int SipEngine::makeCall(const QString& dstUri, bool withVideo) {
     return callId;
 }
 
-void SipEngine::answerCall(int callId, bool withVideo) {
+bool SipEngine::answerCall(int callId, bool withVideo) {
     if (!m_impl->initialized) {
-        return;
+        return false;
     }
     ensurePjThreadRegistered();
     const int targetId = (callId >= 0) ? callId : m_impl->currentCallId.load();
     if (targetId == PJSUA_INVALID_ID || !pjsua_call_is_active(targetId)) {
-        return;
+        return false;
     }
 
-    const bool enableVid = withVideo && m_impl->config.enableVideo;
+    pjsua_call_info info{};
+    if (pjsua_call_get_info(targetId, &info) != PJ_SUCCESS || info.role != PJSIP_ROLE_UAS ||
+        (info.state != PJSIP_INV_STATE_INCOMING && info.state != PJSIP_INV_STATE_EARLY)) return false;
+    const bool enableVid = withVideo && m_impl->config.enableVideo && (!info.rem_offerer || info.rem_vid_cnt > 0);
     if (enableVid && !m_impl->previewActive) {
         togglePreview(true);
     }
@@ -1489,6 +1293,7 @@ void SipEngine::answerCall(int callId, bool withVideo) {
     pjsua_call_setting_default(&callOpt);
     callOpt.aud_cnt = 1;
     callOpt.vid_cnt = enableVid ? 1 : 0;
+    m_impl->cameraConsent.store(enableVid);
 
     const pj_status_t st = pjsua_call_answer2(targetId, &callOpt, 200, nullptr, nullptr);
     if (st != PJ_SUCCESS) {
@@ -1497,6 +1302,7 @@ void SipEngine::answerCall(int callId, bool withVideo) {
     } else {
         m_impl->currentCallId.store(targetId);
     }
+    return st == PJ_SUCCESS;
 }
 
 void SipEngine::hangupCall(int callId) {
@@ -1519,14 +1325,16 @@ void SipEngine::hangupAll() {
     pjsua_call_hangup_all();
 }
 
-void SipEngine::setCallHold(int callId, bool hold) {
+bool SipEngine::setCallHold(int callId, bool hold) {
     if (!m_impl->initialized) {
-        return;
+        return false;
     }
     ensurePjThreadRegistered();
     const int targetId = (callId >= 0) ? callId : m_impl->currentCallId.load();
-    if (targetId == PJSUA_INVALID_ID || !pjsua_call_is_active(targetId)) {
-        return;
+    pjsua_call_info info{};
+    if (targetId != currentCallId() || targetId < 0 || pjsua_call_get_info(targetId, &info) != PJ_SUCCESS ||
+        info.state != PJSIP_INV_STATE_CONFIRMED) {
+        return false;
     }
 
     const pj_status_t st = hold ? pjsua_call_set_hold(targetId, nullptr)
@@ -1542,6 +1350,7 @@ void SipEngine::setCallHold(int callId, bool hold) {
                             .arg(hold ? QStringLiteral("保持") : QStringLiteral("恢复"))
                             .arg(targetId));
     }
+    return st == PJ_SUCCESS;
 }
 
 void SipEngine::setMicMuted(bool muted) {
@@ -1550,22 +1359,7 @@ void SipEngine::setMicMuted(bool muted) {
         return;
     }
     ensurePjThreadRegistered();
-    const float level = muted ? 0.0f : std::clamp(m_impl->micGain, 0.0f, 2.0f);
-    pjsua_conf_adjust_rx_level(0, level);
-
-    const int cid = m_impl->currentCallId.load();
-    if (cid != PJSUA_INVALID_ID && pjsua_call_is_active(cid)) {
-        pjsua_call_info ci;
-        pj_bzero(&ci, sizeof(ci));
-        if (pjsua_call_get_info(cid, &ci) == PJ_SUCCESS) {
-            for (unsigned i = 0; i < ci.media_cnt; ++i) {
-                if (ci.media[i].type == PJMEDIA_TYPE_AUDIO &&
-                    ci.media[i].stream.aud.conf_slot != PJSUA_INVALID_ID) {
-                    pjsua_conf_adjust_tx_level(ci.media[i].stream.aud.conf_slot, level);
-                }
-            }
-        }
-    }
+    m_impl->applyAudioLevels();
 }
 
 void SipEngine::setSpeakerVolume(float gain) {
@@ -1574,21 +1368,7 @@ void SipEngine::setSpeakerVolume(float gain) {
         return;
     }
     ensurePjThreadRegistered();
-    pjsua_conf_adjust_tx_level(0, m_impl->speakerGain);
-
-    const int cid = m_impl->currentCallId.load();
-    if (cid != PJSUA_INVALID_ID && pjsua_call_is_active(cid)) {
-        pjsua_call_info ci;
-        pj_bzero(&ci, sizeof(ci));
-        if (pjsua_call_get_info(cid, &ci) == PJ_SUCCESS) {
-            for (unsigned i = 0; i < ci.media_cnt; ++i) {
-                if (ci.media[i].type == PJMEDIA_TYPE_AUDIO &&
-                    ci.media[i].stream.aud.conf_slot != PJSUA_INVALID_ID) {
-                    pjsua_conf_adjust_rx_level(ci.media[i].stream.aud.conf_slot, m_impl->speakerGain);
-                }
-            }
-        }
-    }
+    m_impl->applyAudioLevels();
 }
 
 void SipEngine::setMicVolume(float gain) {
@@ -1598,41 +1378,54 @@ void SipEngine::setMicVolume(float gain) {
     }
 }
 
-void SipEngine::setVideoSending(int callId, bool enabled) {
+bool SipEngine::setVideoSending(int callId, bool enabled) {
     if (!m_impl->initialized) {
-        return;
+        return false;
     }
     ensurePjThreadRegistered();
     const int targetId = (callId >= 0) ? callId : m_impl->currentCallId.load();
-    if (targetId == PJSUA_INVALID_ID || !pjsua_call_is_active(targetId)) {
-        return;
+    pjsua_call_info info{};
+    if (targetId != currentCallId() || targetId < 0 || pjsua_call_get_info(targetId, &info) != PJ_SUCCESS ||
+        info.state != PJSIP_INV_STATE_CONFIRMED) {
+        return false;
     }
 
+    if (enabled && !m_impl->config.enableVideo) return false;
+    if (enabled == isVideoSending()) return true;
     const int vidIdx = pjsua_call_get_vid_stream_idx(targetId);
+    bool negotiatedSend = false;
+    for (unsigned i = 0; i < info.media_cnt; ++i) {
+        if (info.media[i].type == PJMEDIA_TYPE_VIDEO && info.media[i].status == PJSUA_CALL_MEDIA_ACTIVE &&
+            (info.media[i].dir & PJMEDIA_DIR_ENCODING)) negotiatedSend = true;
+    }
     pjsua_call_vid_strm_op_param param;
     pjsua_call_vid_strm_op_param_default(&param);
-    param.cap_dev = m_impl->selectCaptureDevice(m_impl->config.useColorbarSource);
+    param.cap_dev = m_impl->previewActive ? m_impl->previewCapDev :
+        m_impl->selectCaptureDevice(m_impl->config.useColorbarSource);
 
     pj_status_t st = PJ_SUCCESS;
-    if (vidIdx < 0) {
-        if (enabled) {
-            if (!m_impl->previewActive) {
-                togglePreview(true);
-            }
-            st = pjsua_call_set_vid_strm(targetId, PJSUA_CALL_VID_STRM_ADD, &param);
-        }
-    } else {
+    const bool previousConsent = m_impl->cameraConsent.exchange(enabled);
+    if (enabled && !negotiatedSend) {
+        if (!m_impl->previewActive) togglePreview(true);
+        pjsua_call_setting offer;
+        pjsua_call_setting_default(&offer);
+        offer.aud_cnt = 1;
+        offer.vid_cnt = 1;
+        offer.flag |= PJSUA_CALL_SET_MEDIA_DIR;
+        for (auto& direction : offer.media_dir) direction = PJMEDIA_DIR_ENCODING_DECODING;
+        st = pjsua_call_reinvite2(targetId, &offer, nullptr);
+    } else if (vidIdx >= 0) {
         param.med_idx = vidIdx;
-        st = pjsua_call_set_vid_strm(targetId,
-                                     enabled ? PJSUA_CALL_VID_STRM_START_TRANSMIT
-                                             : PJSUA_CALL_VID_STRM_STOP_TRANSMIT,
-                                     &param);
+        st = pjsua_call_set_vid_strm(targetId, enabled ? PJSUA_CALL_VID_STRM_START_TRANSMIT
+                                                       : PJSUA_CALL_VID_STRM_STOP_TRANSMIT, &param);
     }
 
     if (st != PJ_SUCCESS) {
+        m_impl->cameraConsent.store(previousConsent);
         emit logMessage(QStringLiteral("WARN"),
                         QStringLiteral("切换视频发送状态失败: %1").arg(pjStatusToString(st)));
     }
+    return st == PJ_SUCCESS;
 }
 
 void SipEngine::togglePreview(bool enabled) {
@@ -1641,7 +1434,9 @@ void SipEngine::togglePreview(bool enabled) {
     }
     ensurePjThreadRegistered();
 
+    if (enabled && !m_impl->config.enableVideo) return;
     if (!enabled) {
+        m_impl->localFramePending.reset();
         m_impl->localVideoSink.detach();
         if (m_impl->previewActive && m_impl->previewCapDev != PJMEDIA_VID_INVALID_DEV) {
             pjsua_vid_preview_stop(m_impl->previewCapDev);
@@ -1696,6 +1491,11 @@ void SipEngine::togglePreview(bool enabled) {
         return;
     }
 
+    if (!m_impl->applyCaptureDevice(activeDev)) {
+        pjsua_vid_preview_stop(activeDev);
+        emit logMessage(QStringLiteral("WARN"), QStringLiteral("无法同步预览与通话采集设备"));
+        return;
+    }
     m_impl->previewCapDev = activeDev;
     m_impl->previewActive = true;
 
@@ -1709,51 +1509,41 @@ void SipEngine::setUseColorbarVideo(bool useColorbar) {
     setVideoSourceMode(useColorbar ? QStringLiteral("studio") : QStringLiteral("camera"));
 }
 
-void SipEngine::setVideoSourceMode(const QString& mode) {
-    const QString norm = mode.trimmed().toLower();
-    if (norm == QStringLiteral("studio") ||
-        norm == QStringLiteral("camera") ||
-        norm == QStringLiteral("colorbar") ||
-        norm == QStringLiteral("auto")) {
-        m_impl->config.videoSourceMode = norm;
-    } else {
-        m_impl->config.videoSourceMode = QStringLiteral("auto");
-    }
-    m_impl->config.useColorbarSource =
-        (m_impl->config.videoSourceMode == QStringLiteral("studio") ||
-         m_impl->config.videoSourceMode == QStringLiteral("colorbar"));
-
-    if (!m_impl->initialized) {
-        return;
-    }
+bool SipEngine::setVideoSourceMode(const QString& mode) {
+    const auto norm = mode.trimmed().toLower();
+    if (!m_impl->initialized || !m_impl->config.enableVideo ||
+        (norm != QStringLiteral("studio") && norm != QStringLiteral("camera") &&
+         norm != QStringLiteral("colorbar") && norm != QStringLiteral("auto"))) return false;
     ensurePjThreadRegistered();
-
-    const pjmedia_vid_dev_index capDev =
-        m_impl->selectCaptureDevice(m_impl->config.useColorbarSource, m_impl->config.videoSourceMode);
-    if (m_impl->accId != PJSUA_INVALID_ID) {
-        pj_pool_t* pool = pjsua_pool_create("acc-mod", 1024, 1024);
-        if (pool) {
-            pjsua_acc_config accCfg;
-            if (pjsua_acc_get_config(m_impl->accId, pool, &accCfg) == PJ_SUCCESS) {
-                accCfg.vid_cap_dev = capDev;
-                pjsua_acc_modify(m_impl->accId, &accCfg);
-            }
-            pj_pool_release(pool);
-        }
-    }
-
-    if (m_impl->previewActive) {
+    const auto previous = m_impl->config;
+    const bool preview = m_impl->previewActive;
+    const auto oldDevice = preview ? m_impl->previewCapDev : m_impl->selectCaptureDevice(previous.useColorbarSource);
+    m_impl->config.videoSourceMode = norm;
+    m_impl->config.useColorbarSource = (norm == QStringLiteral("studio") || norm == QStringLiteral("colorbar"));
+    if (preview) {
         togglePreview(false);
         togglePreview(true);
     }
-
-    const int cid = m_impl->currentCallId.load();
-    if (cid != PJSUA_INVALID_ID && pjsua_call_is_active(cid) && pjsua_call_get_vid_stream_idx(cid) >= 0) {
+    const auto device = m_impl->previewActive ? m_impl->previewCapDev :
+        m_impl->selectCaptureDevice(m_impl->config.useColorbarSource);
+    bool ok = preview ? m_impl->previewActive : m_impl->applyCaptureDevice(device);
+    const int cid = currentCallId();
+    if (ok && cid >= 0 && device != oldDevice && pjsua_call_is_active(cid) && pjsua_call_get_vid_stream_idx(cid) >= 0) {
         pjsua_call_vid_strm_op_param param;
         pjsua_call_vid_strm_op_param_default(&param);
-        param.cap_dev = capDev;
-        pjsua_call_set_vid_strm(cid, PJSUA_CALL_VID_STRM_CHANGE_CAP_DEV, &param);
+        param.cap_dev = device;
+        ok = pjsua_call_set_vid_strm(cid, PJSUA_CALL_VID_STRM_CHANGE_CAP_DEV, &param) == PJ_SUCCESS;
     }
+    if (!ok) {
+        m_impl->config = previous;
+        m_impl->applyCaptureDevice(oldDevice);
+        if (preview) {
+            togglePreview(false);
+            togglePreview(true);
+        }
+        emit logMessage(QStringLiteral("WARN"), QStringLiteral("无法切换采集设备，已尝试恢复上一视频源"));
+    }
+    return ok;
 }
 
 void SipEngine::setUseNullAudio(bool useNullAudio) {
@@ -1796,11 +1586,11 @@ bool SipEngine::sendDtmf(int callId, const QString& digits) {
     return true;
 }
 
-bool SipEngine::sendInstantMessage(const QString& dstUri, const QString& text) {
+bool SipEngine::sendInstantMessage(const QString& dstUri, const QString& text, quintptr pendingId) {
     if (!m_impl->initialized || m_impl->accId == PJSUA_INVALID_ID) {
         return false;
     }
-    if (text.isEmpty()) {
+    if (text.isEmpty() || !pendingId || text.toUtf8().size() > 3072) {
         return false;
     }
     ensurePjThreadRegistered();
@@ -1818,12 +1608,11 @@ bool SipEngine::sendInstantMessage(const QString& dstUri, const QString& text) {
     pj_str_t pjMime = pj_str(mimeUtf8.data());
     pj_str_t pjBody = pj_str(bodyUtf8.data());
 
-    const pj_status_t st = pjsua_im_send(m_impl->accId, &pjTo, &pjMime, &pjBody, nullptr, nullptr);
+    const pj_status_t st = pjsua_im_send(m_impl->accId, &pjTo, &pjMime, &pjBody, nullptr, reinterpret_cast<void*>(pendingId));
     if (st != PJ_SUCCESS) {
         const QString err = pjStatusToString(st);
         emit logMessage(QStringLiteral("WARN"),
                         QStringLiteral("发送即时消息至 %1 失败: %2").arg(normalized, err));
-        emit instantMessageStatus(normalized, false, err);
         return false;
     }
     return true;
@@ -1858,19 +1647,26 @@ bool SipEngine::startCallRecording(int callId, const QString& wavPath) {
         return false;
     }
 
-    // Record both local mic (slot 0) and remote call audio slot into one WAV file
-    pjsua_conf_connect(0, recSlot);
+    // Record both input and the decoded remote stream. Do not report a
+    // successful recording when one of the bridge connections failed.
+    bool connected = false;
+    const auto mic = pjsua_conf_connect(m_impl->micSlot, recSlot);
     pjsua_call_info ci;
     pj_bzero(&ci, sizeof(ci));
     if (pjsua_call_get_info(targetId, &ci) == PJ_SUCCESS) {
         for (unsigned i = 0; i < ci.media_cnt; ++i) {
             if (ci.media[i].type == PJMEDIA_TYPE_AUDIO &&
                 ci.media[i].stream.aud.conf_slot != PJSUA_INVALID_ID) {
-                pjsua_conf_connect(ci.media[i].stream.aud.conf_slot, recSlot);
+                connected = ci.state == PJSIP_INV_STATE_CONFIRMED && ci.media[i].status == PJSUA_CALL_MEDIA_ACTIVE &&
+                    pjsua_conf_connect(ci.media[i].stream.aud.conf_slot, recSlot) == PJ_SUCCESS;
             }
         }
     }
 
+    if (mic != PJ_SUCCESS || !connected) {
+        pjsua_recorder_destroy(recId);
+        return false;
+    }
     m_impl->recorderId = recId;
     m_impl->recorderSlot = recSlot;
     m_impl->recorderCallId = targetId;
@@ -1885,7 +1681,7 @@ void SipEngine::stopCallRecording() {
     if (m_impl->initialized) {
         ensurePjThreadRegistered();
         if (m_impl->recorderSlot != PJSUA_INVALID_ID) {
-            pjsua_conf_disconnect(0, m_impl->recorderSlot);
+            pjsua_conf_disconnect(m_impl->micSlot, m_impl->recorderSlot);
             if (m_impl->recorderCallId != PJSUA_INVALID_ID && pjsua_call_is_active(m_impl->recorderCallId)) {
                 pjsua_call_info ci;
                 pj_bzero(&ci, sizeof(ci));
@@ -1907,72 +1703,16 @@ void SipEngine::stopCallRecording() {
     m_impl->recorderCallId = PJSUA_INVALID_ID;
 }
 
-void SipEngine::runNatDetection() {
-    if (!m_impl->initialized) {
-        NatProbeResult res;
-        res.success = false;
-        res.natType = QStringLiteral("引擎未就绪");
-        res.mappedAddress = QStringLiteral("-");
-        res.detail = QStringLiteral("请先初始化 SIP 引擎后再执行 NAT 探测");
-        res.recommendation = natTypeToRecommendation(res.natType, false);
-        emit natProbeFinished(res);
-        return;
-    }
-
-    ensurePjThreadRegistered();
-
-    const QString stunSpec = m_impl->config.stunServer.trimmed().isEmpty()
-                                 ? QStringLiteral("127.0.0.1:3478")
-                                 : m_impl->config.stunServer.trimmed();
-
-    QString mappedAddr;
-    QString stunDetail;
-    const bool stunOk = queryStunMappedAddress(stunSpec, &mappedAddr, &stunDetail);
-
-    m_impl->natProbeMappedAddr = mappedAddr;
-    m_impl->natProbeStunDetail = stunDetail;
-    m_impl->natProbeStunOk = stunOk;
-
-    const pj_status_t st = pjsua_detect_nat_type();
-    if (st == PJ_SUCCESS) {
-        m_impl->natProbePending = true;
-        // Safety fallback timer in case STUN server doesn't support RFC 3489 Change-Request
-        QTimer::singleShot(1600, this, [this]() {
-            if (!m_impl || !m_impl->natProbePending) {
-                return;
-            }
-            m_impl->natProbePending = false;
-            NatProbeResult out;
-            out.success = m_impl->natProbeStunOk;
-            out.mappedAddress = m_impl->natProbeMappedAddr.isEmpty() ? QStringLiteral("未知") : m_impl->natProbeMappedAddr;
-            if (m_impl->natProbeStunOk) {
-                out.natType = m_impl->natProbeMappedAddr.startsWith(QStringLiteral("127."))
-                                  ? QStringLiteral("Open / Loopback (RFC 5389 STUN Binding 成功)")
-                                  : QStringLiteral("NAT 映射已探测 (RFC 5389 STUN Binding)");
-            } else {
-                out.natType = QStringLiteral("STUN 不可达");
-            }
-            out.detail = m_impl->natProbeStunDetail;
-            out.recommendation = natTypeToRecommendation(out.natType, out.success);
-            emit natProbeFinished(out);
-        });
-        return;
-    }
-
-    // Direct RFC 5389 result when PJSIP had no global STUN server configured at init time
-    NatProbeResult out;
-    out.success = stunOk;
-    out.mappedAddress = mappedAddr.isEmpty() ? QStringLiteral("未知") : mappedAddr;
-    if (stunOk) {
-        out.natType = mappedAddr.startsWith(QStringLiteral("127."))
-                          ? QStringLiteral("Open / Loopback (RFC 5389 STUN Binding 成功)")
-                          : QStringLiteral("NAT 映射已探测 (RFC 5389 STUN Binding)");
-    } else {
-        out.natType = QStringLiteral("探测失败");
-    }
-    out.detail = QStringLiteral("%1 | PJSIP detect_nat: %2").arg(stunDetail, pjStatusToString(st));
-    out.recommendation = natTypeToRecommendation(out.natType, out.success);
-    emit natProbeFinished(out);
+void SipEngine::runNatDetection(const QString& server) {
+    if (m_impl->probe) delete m_impl->probe.data();
+    auto* probe = new StunProbe(this);
+    m_impl->probe = probe;
+    connect(probe, &StunProbe::finished, this, [this, probe](const NatProbeResult& result) {
+        if (m_impl->probe != probe) return;
+        m_impl->probe = nullptr;
+        emit natProbeFinished(result);
+    });
+    probe->start(server);
 }
 
 QStringList SipEngine::listAudioDevices() const {
@@ -2054,18 +1794,19 @@ QStringList SipEngine::listCodecs() const {
 
 QString SipEngine::localSipUri() const {
     const QString user = m_impl->config.username.trimmed().isEmpty() ? QStringLiteral("3001") : m_impl->config.username.trimmed();
-    if (m_impl->boundUdpPort > 0) {
-        return QStringLiteral("sip:%1@%2:%3").arg(user, m_impl->localIp).arg(m_impl->boundUdpPort);
+    if (m_impl->boundSipPort > 0) {
+        return QStringLiteral("sip:%1@%2:%3").arg(user, m_impl->localIp).arg(m_impl->boundSipPort)
+            + (m_impl->config.useTcp ? QStringLiteral(";transport=tcp") : QString());
     }
-    return QStringLiteral("sip:%1@%2").arg(user, m_impl->localIp);
+    return {};
 }
 
 int SipEngine::currentCallId() const {
     return m_impl->currentCallId.load();
 }
 
-int SipEngine::boundUdpPort() const {
-    return m_impl->boundUdpPort;
+int SipEngine::boundSipPort() const {
+    return m_impl->boundSipPort;
 }
 
 bool SipEngine::isInitialized() const {
@@ -2082,6 +1823,33 @@ bool SipEngine::isMicMuted() const {
 
 bool SipEngine::isRecording() const {
     return m_impl->recorderId != PJSUA_INVALID_ID;
+}
+
+bool SipEngine::isVideoSending() const {
+    const int id = currentCallId();
+    if (!m_impl->initialized || id < 0) return false;
+    // Query a locked call snapshot first. PJSUA 2.18 asserts on video
+    // stream -1 while ringing or when the call has no video m-line.
+    pjsua_call_info ci{};
+    if (pjsua_call_get_info(id, &ci) != PJ_SUCCESS || ci.state != PJSIP_INV_STATE_CONFIRMED) return false;
+    for (unsigned i = 0; i < ci.media_cnt; ++i) {
+        const auto& med = ci.media[i];
+        if (med.type != PJMEDIA_TYPE_VIDEO || med.status != PJSUA_CALL_MEDIA_ACTIVE ||
+            !(med.dir & PJMEDIA_DIR_ENCODING) || med.stream.vid.enc_slot < 0) continue;
+        pjsua_vid_conf_port_info port{};
+        if (pjsua_vid_conf_get_port_info(med.stream.vid.enc_slot, &port) == PJ_SUCCESS && port.transmitter_cnt) return true;
+    }
+    return false;
+}
+
+QString SipEngine::videoSourceName() const {
+    if (!m_impl->initialized || !m_impl->previewActive) return {};
+    pjmedia_vid_dev_info info{};
+    if (pjsua_vid_dev_get_info(m_impl->previewCapDev, &info) != PJ_SUCCESS) return {};
+    const QString driver = QString::fromUtf8(info.driver);
+    if (driver == QStringLiteral("BUPTStudio")) return QStringLiteral("Studio Cam");
+    if (driver.contains(QStringLiteral("Colorbar"), Qt::CaseInsensitive)) return QStringLiteral("彩条测试源");
+    return QString::fromUtf8(info.name);
 }
 
 bool SipEngine::isPreviewActive() const {

@@ -27,6 +27,7 @@ public:
     bupt::AccountConfig config() const;
     void loadConfig(const bupt::AccountConfig& cfg);
     void triggerNatProbe();
+    void showApplyResult(bool success, const QString& text);
 
 public slots:
     void updateNatProbeResult(const bupt::NatProbeResult& result);
@@ -46,6 +47,9 @@ private:
     // Left Card: Account & Media
     QLineEdit* displayNameEdit_ = nullptr;
     QLineEdit* usernameEdit_ = nullptr;
+    QComboBox* localAddressCombo_ = nullptr;
+    QCheckBox* rememberCheck_ = nullptr;
+    QPushButton* showPassBtn_ = nullptr;
     QLineEdit* passwordEdit_ = nullptr;
     QLineEdit* registrarHostEdit_ = nullptr;
     QSpinBox* registrarPortSpin_ = nullptr;
@@ -62,6 +66,7 @@ private:
     // Right Card: ICE / STUN / TURN / NAT Probe
     QCheckBox* enableIceCheck_ = nullptr;
     QLineEdit* stunServerEdit_ = nullptr;
+    QCheckBox* relayOnlyCheck_ = nullptr;
     QCheckBox* enableTurnCheck_ = nullptr;
     QLineEdit* turnServerEdit_ = nullptr;
     QLineEdit* turnUserEdit_ = nullptr;

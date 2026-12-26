@@ -39,6 +39,10 @@ private:
     QLineEdit* filterEdit_ = nullptr;
     QCheckBox* sdpOnlyCheck_ = nullptr;
     QLabel* countLabel_ = nullptr;
+    QPushButton* focusBtn_ = nullptr;
+    QString focusedCall_;
+    QLabel* transactionLabel_ = nullptr;
+    bool manualSelection_ = false;
     QPushButton* clearBtn_ = nullptr;
     QPushButton* exportBtn_ = nullptr;
 
