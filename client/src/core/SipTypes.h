@@ -53,7 +53,9 @@ struct AccountConfig {
     }
 
     static QString demoPassword(const QString& user) {
-        if (user == QStringLiteral("3001") || user == QStringLiteral("3002") || user == QStringLiteral("3003"))
+        if (user == QStringLiteral("3001") || user == QStringLiteral("3002") ||
+            user == QStringLiteral("3003") || user == QStringLiteral("3004") ||
+            user == QStringLiteral("3005") || user == QStringLiteral("3006"))
             return QStringLiteral("bupt") + user;
         return {};
     }
@@ -61,6 +63,9 @@ struct AccountConfig {
     static int defaultP2pPort(const QString& user) {
         if (user == QStringLiteral("3002")) return 5064;
         if (user == QStringLiteral("3003")) return 5066;
+        if (user == QStringLiteral("3004")) return 5068;
+        if (user == QStringLiteral("3005")) return 5070;
+        if (user == QStringLiteral("3006")) return 5072;
         return 5062;
     }
 
@@ -157,12 +162,13 @@ struct AccountConfig {
         return cfg;
     }
 
-    static AccountConfig buptCampusPreset(const QString& user = QStringLiteral("3001"),
+    static AccountConfig buptCampusPreset(const QString& user = QStringLiteral("3005"),
                                           const QString& pass = QString()) {
+        const QString effectiveUser = user.trimmed().isEmpty() ? QStringLiteral("3005") : user.trimmed();
         AccountConfig cfg;
-        cfg.profileName = QStringLiteral("bupt_campus_%1").arg(user.isEmpty() ? QStringLiteral("3001") : user);
-        cfg.displayName = QStringLiteral("北邮校内分机 %1").arg(user);
-        cfg.username = user;
+        cfg.profileName = QStringLiteral("bupt_campus_%1").arg(effectiveUser);
+        cfg.displayName = QStringLiteral("北邮校内分机 %1").arg(effectiveUser);
+        cfg.username = effectiveUser;
         cfg.password = pass;
         cfg.registrarHost = QStringLiteral("10.105.240.15");
         cfg.registrarPort = 5060;

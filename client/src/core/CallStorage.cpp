@@ -151,27 +151,49 @@ QList<ContactItem> CallStorage::defaultContacts(const QString& registrarHost, in
                                             : QStringLiteral("%1:%2").arg(host).arg(port);
 
     if (host == QStringLiteral("10.105.240.15")) {
-        return {{QStringLiteral("北邮校内 IVR"), QStringLiteral("sip:12345@%1").arg(hostPort),
-                 QStringLiteral("北邮实验网"), QStringLiteral("需校内可达，按课程安排确认服务")}};
+        return {
+            {QStringLiteral("北邮校内 IVR"), QStringLiteral("sip:12345@%1").arg(hostPort),
+             QStringLiteral("北邮实验网"), QStringLiteral("需校内可达，按课程安排确认服务")},
+            {QStringLiteral("校内 3005"), QStringLiteral("sip:3005@%1").arg(hostPort),
+             QStringLiteral("北邮实验网"), QStringLiteral("校内默认占位分机，按现场分配修改")},
+        };
     }
     QList<ContactItem> items;
     items.append(ContactItem{
-        QStringLiteral("分机 3001"),
+        QStringLiteral("双端 3001"),
         QStringLiteral("sip:3001@%1").arg(hostPort),
-        QStringLiteral("本地呼叫中心"),
-        QStringLiteral("测试终端 A")
+        QStringLiteral("本机双端"),
+        QStringLiteral("本机双端主端 (bupt3001)")
     });
     items.append(ContactItem{
-        QStringLiteral("分机 3002"),
+        QStringLiteral("双端 3002"),
         QStringLiteral("sip:3002@%1").arg(hostPort),
-        QStringLiteral("本地呼叫中心"),
-        QStringLiteral("测试终端 B")
+        QStringLiteral("本机双端"),
+        QStringLiteral("本机双端对端 (bupt3002)")
     });
     items.append(ContactItem{
-        QStringLiteral("分机 3003"),
+        QStringLiteral("手机端 3003"),
         QStringLiteral("sip:3003@%1").arg(hostPort),
-        QStringLiteral("本地呼叫中心"),
-        QStringLiteral("扩展测试终端")
+        QStringLiteral("跨设备分机"),
+        QStringLiteral("手机端分机 (bupt3003)")
+    });
+    items.append(ContactItem{
+        QStringLiteral("队友 3004"),
+        QStringLiteral("sip:3004@%1").arg(hostPort),
+        QStringLiteral("跨设备分机"),
+        QStringLiteral("队友电脑分机 (bupt3004)")
+    });
+    items.append(ContactItem{
+        QStringLiteral("校内 3005"),
+        QStringLiteral("sip:3005@%1").arg(hostPort),
+        QStringLiteral("跨设备分机"),
+        QStringLiteral("校内预留分机 (bupt3005)")
+    });
+    items.append(ContactItem{
+        QStringLiteral("其他 3006"),
+        QStringLiteral("sip:3006@%1").arg(hostPort),
+        QStringLiteral("跨设备分机"),
+        QStringLiteral("其他测试设备 (bupt3006)")
     });
     items.append(ContactItem{
         QStringLiteral("测试 IVR 12345"),

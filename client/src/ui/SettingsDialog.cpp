@@ -154,7 +154,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
 
     auto* p2pBtn = new QPushButton(QStringLiteral("P2P 直连"), card);
     p2pBtn->setProperty("btnRole", "chip");
-    p2pBtn->setToolTip(QStringLiteral("无服务器直连，自动错开 3001(5062) / 3002(5064) 端口"));
+    p2pBtn->setToolTip(QStringLiteral("无服务器直连，按分机自动错开 3001(5062)–3006(5072) 端口"));
     connect(p2pBtn, &QPushButton::clicked, this, [this]() {
         const QString user = usernameEdit_->text().trimmed().isEmpty()
                                  ? QStringLiteral("3001")
@@ -168,12 +168,13 @@ QFrame* SettingsPageWidget::buildAccountCard() {
 
     auto* buptBtn = new QPushButton(QStringLiteral("北邮校内"), card);
     buptBtn->setProperty("btnRole", "chip");
-    buptBtn->setToolTip(QStringLiteral("北邮校内呼叫中心 10.105.240.15:5060"));
+    buptBtn->setToolTip(QStringLiteral("北邮校内呼叫中心 10.105.240.15:5060（默认占位分机 3005）"));
     connect(buptBtn, &QPushButton::clicked, this, [this]() {
-        const QString user = usernameEdit_->text().trimmed().isEmpty()
-                                 ? QStringLiteral("3001")
-                                 : usernameEdit_->text().trimmed();
-        auto preset = AccountConfig::buptCampusPreset(user);
+        const QString cur = usernameEdit_->text().trimmed();
+        const bool isLocalDemoExt = cur.isEmpty() || cur == QStringLiteral("3001") ||
+                                    cur == QStringLiteral("3002") || cur == QStringLiteral("3003") ||
+                                    cur == QStringLiteral("3004") || cur == QStringLiteral("3006");
+        auto preset = AccountConfig::buptCampusPreset(isLocalDemoExt ? QStringLiteral("3005") : cur);
         loadServerPreset(preset);
     });
 

@@ -194,10 +194,12 @@ def start(manager, args, demo):
         manager.start(user, cmd, sip_log=manager.logs / "sip.log")
     if args.lan:
         if detected_lan != LOCAL:
-            print(f"课堂多场景演示已就绪（当前局域网 IP: {detected_lan}）：")
-            print(f"  1) 本机双端：直接互拨 3001 / 3002 或拨 12345 试音")
-            print(f"  2) 手机/队友跨设备：窗口右上角选「局域网 ({detected_lan})」，对端连 {detected_lan}:{args.sip_port}（分机 3002/bupt3002 或 3003/bupt3003）")
-            print(f"  3) P2P 直连：窗口右上角选「P2P 直连」（自动错开 5062 / 5064 端口）")
+            print(f"课堂多场景演示已就绪（当前局域网 IP: {detected_lan}，统一端口 SIP {args.sip_port} / TURN {args.turn_port}）：")
+            print(f"  1) 本机双端：3001 / 3002 直接互拨，或拨 12345 试音")
+            print(f"  2) 跨设备接入：窗口右上角选「局域网 ({detected_lan})」，对端连 {detected_lan}:{args.sip_port}")
+            print(f"     · 手机端 3003/bupt3003 · 队友 3004/bupt3004 · 校内预留 3005/bupt3005 · 其他 3006/bupt3006")
+            print(f"  3) P2P 直连：窗口右上角选「P2P 直连」（按分机号自动错开 5062–5072 端口）")
+            print(f"  4) 北邮校内：窗口右上角选「北邮校内」（默认占位分机 3005，现场按课程分配填写）")
             print("结束演示请双击或运行 demo/stop_demo.command")
         else:
             print("课堂演示已就绪（未检测到局域网网卡，当前仅限本机回环）。结束时运行 demo/stop_demo.command")
@@ -209,7 +211,7 @@ def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("action", choices=("start", "stop", "demo", "stop-demo"))
-    p.add_argument("--user", choices=("3001", "3002", "both"), default="both")
+    p.add_argument("--user", choices=("3001", "3002", "3003", "3004", "3005", "3006", "both"), default="both")
     p.add_argument("--no-turn", action="store_true")
     p.add_argument("--no-tcp", action="store_true")
     p.add_argument("--ice", action="store_true", help="单机演示启用 ICE 与 TURN 候选")

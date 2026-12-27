@@ -38,9 +38,12 @@ DEFAULT_SIP_PORT = 5060
 DEFAULT_IVR_EXT = "12345"
 
 DEFAULT_ACCOUNTS: Dict[str, str] = {
-    "3001": "bupt3001",
-    "3002": "bupt3002",
-    "3003": "bupt3003",
+    "3001": "bupt3001",  # 本机双端 A
+    "3002": "bupt3002",  # 本机双端 B
+    "3003": "bupt3003",  # 手机端
+    "3004": "bupt3004",  # 队友端
+    "3005": "bupt3005",  # 校内/预留分机
+    "3006": "bupt3006",  # 其他设备
     "alice": "bupt1234",
     "bob": "bupt1234",
 }

@@ -46,6 +46,15 @@ int main(int argc, char** argv) {
     CHECK(AccountConfig::defaultP2pPort("3001") == 5062);
     CHECK(AccountConfig::defaultP2pPort("3002") == 5064);
     CHECK(AccountConfig::defaultP2pPort("3003") == 5066);
+    CHECK(AccountConfig::defaultP2pPort("3004") == 5068);
+    CHECK(AccountConfig::defaultP2pPort("3005") == 5070);
+    CHECK(AccountConfig::defaultP2pPort("3006") == 5072);
+    CHECK(AccountConfig::demoPassword("3004") == "bupt3004");
+    CHECK(AccountConfig::demoPassword("3005") == "bupt3005");
+    CHECK(AccountConfig::demoPassword("3006") == "bupt3006");
+    const auto campusPreset = AccountConfig::buptCampusPreset();
+    CHECK(campusPreset.username == "3005" && campusPreset.registrarHost == "10.105.240.15" &&
+          campusPreset.registrarPort == 5060);
     const auto localCustom = AccountConfig::localServerPreset("3002", "bupt3002", 0, 5070, 3479);
     CHECK(localCustom.registrarHost == "127.0.0.1" && localCustom.registrarPort == 5070 &&
           localCustom.turnServer == "127.0.0.1:3479");

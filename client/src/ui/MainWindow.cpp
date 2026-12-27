@@ -1758,13 +1758,16 @@ void MainWindow::onHeaderPresetActivated(int comboIdx) {
             return;
         }
         if (applyNewConfig(nextCfg)) {
-            showNotice(QStringLiteral("已切至局域网 %1:%2 — 手机/队友连此地址（分机 3002/3003）")
+            showNotice(QStringLiteral("已切至局域网 %1:%2 — 手机连 3003 / 队友连 3004 / 其他连 3006")
                            .arg(lanHost)
                            .arg(nextCfg.registrarPort));
         }
         return;
     } else if (key == QStringLiteral("bupt")) {
-        nextCfg = AccountConfig::buptCampusPreset(user);
+        const bool isLocalDemoExt = (user == QStringLiteral("3001") || user == QStringLiteral("3002") ||
+                                     user == QStringLiteral("3003") || user == QStringLiteral("3004") ||
+                                     user == QStringLiteral("3006"));
+        nextCfg = AccountConfig::buptCampusPreset(isLocalDemoExt ? QStringLiteral("3005") : user);
     } else {
         nextCfg = AccountConfig::localServerPreset(user, pass, 0, rememberedLocalPort_, rememberedTurnPort_);
         nextCfg.localAddress = QStringLiteral("127.0.0.1");

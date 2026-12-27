@@ -1256,6 +1256,11 @@ class TestBuptSipServer(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(dual.advertised_ip_for("10.29.65.99"), "10.29.65.235")
         self.assertTrue(dual.is_local_uri("sip:3002@127.0.0.1:5060"))
         self.assertTrue(dual.is_local_uri("sip:3002@10.29.65.235:5060"))
+        for ext in ("3001", "3002", "3003", "3004", "3005", "3006"):
+            self.assertEqual(dual.config.accounts.get(ext), f"bupt{ext}")
+        teammate = await self.make_client()
+        _, ok_resp, _ = await register_client(teammate, self.port, "3004", "bupt3004")
+        self.assertEqual(ok_resp.status_code, 200)
 
 
 if __name__ == "__main__":
