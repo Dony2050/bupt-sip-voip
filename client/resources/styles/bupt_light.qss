@@ -62,10 +62,15 @@ QFrame#IncomingCallBanner {
     border-radius: 10px;
 }
 
-QFrame#NatResultCard {
+QFrame#NatResultCard, QFrame#GuideBlock {
     background-color: #F8FAFC;
     border: 1px solid #E5E7EB;
     border-radius: 8px;
+}
+
+QScrollArea#GuideScrollArea, QWidget#GuideScrollContent {
+    background: transparent;
+    border: none;
 }
 
 QFrame[divider="true"] {

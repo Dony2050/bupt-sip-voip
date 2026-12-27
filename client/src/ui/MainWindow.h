@@ -90,6 +90,7 @@ private:
     QWidget* buildNavRail();
     QWidget* buildHeaderBar();
     QWidget* buildCallPage();
+    QWidget* buildSceneGuideCard(QWidget* parent);
     QWidget* buildContactsDialPage();
     QWidget* buildMessagesPage();
     QWidget* buildDiagnosticsPage();
@@ -104,7 +105,9 @@ private:
     void refreshVideoSourceLabels();
     void updateCallControlStates();
     void refreshAudioRoute();
+    void activatePresetByKey(const QString& key);
     void updatePresetComboFromConfig();
+    void refreshSceneGuide(bool syncToActive = false);
     void rememberServerEndpoints(const bupt::AccountConfig& cfg);
     QString resolveLanPresetHost() const;
     void ensureDefaultChatTarget();
@@ -182,6 +185,7 @@ private:
     QPushButton* idleVoiceBtn_ = nullptr;
     QPushButton* idleSourceBtn_ = nullptr;
     QPushButton* quickExtension_ = nullptr;
+    QPushButton* quickLanMate_ = nullptr;
     QPushButton* quickIvr_ = nullptr;
     QPushButton* quickDirect_ = nullptr;
     QString callStateText_ = QStringLiteral("待机中");
@@ -216,6 +220,14 @@ private:
     QLabel* idleSourceLabel_ = nullptr;
     QLabel* idleAudioLabel_ = nullptr;
     QPushButton* idlePreviewToggleBtn_ = nullptr;
+    QString guideSelectedKey_ = QStringLiteral("local");
+    QString guideCopyText_;
+    QLabel* guideActivePill_ = nullptr;
+    QPushButton* guideTabBtns_[4] = {nullptr, nullptr, nullptr, nullptr};
+    QLabel* guideSubtitleLabel_ = nullptr;
+    QWidget* guideBodyWidget_ = nullptr;
+    QLabel* guideFooterTipLabel_ = nullptr;
+    QPushButton* guideActionBtn_ = nullptr;
 
     VideoStageWidget* videoStage_ = nullptr;
     QFrame* dtmfDrawer_ = nullptr;

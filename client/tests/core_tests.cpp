@@ -63,6 +63,34 @@ int main(int argc, char** argv) {
           lanPreset.localAddress.isEmpty() && lanPreset.turnServer == "10.29.65.235:3478");
     CHECK(dialUri("3002", lanPreset) == "sip:3002@10.29.65.235:5060");
 
+    // Scene guide generation tests across all 4 modes
+    CHECK(activeSceneKey(AccountConfig::localServerPreset("3001", "bupt3001")) == "local");
+    CHECK(activeSceneKey(lanPreset) == "lan");
+    CHECK(activeSceneKey(AccountConfig::p2pDirectPreset("3001", 5062)) == "p2p");
+    CHECK(activeSceneKey(campusPreset) == "bupt");
+
+    const auto gLocal = buildSceneGuide("local", AccountConfig::localServerPreset("3001", "bupt3001"), "10.29.65.235");
+    CHECK(gLocal.key == "local" && gLocal.sections.size() == 2);
+    CHECK(gLocal.copyText.contains("127.0.0.1 : 5060") && gLocal.copyText.contains("3002 / bupt3002"));
+    const auto gLocalB = buildSceneGuide("local", AccountConfig::localServerPreset("3002", "bupt3002"), "10.29.65.235");
+    CHECK(gLocalB.copyText.contains("3001 / bupt3001") && gLocalB.copyText.contains("sip:3002@127.0.0.1:5060"));
+
+    const auto gLan = buildSceneGuide("lan", lanPreset, "10.29.65.235");
+    CHECK(gLan.key == "lan" && gLan.sections.size() == 2);
+    CHECK(gLan.copyText.contains("10.29.65.235:5060") && gLan.copyText.contains("3003 / bupt3003") &&
+          gLan.copyText.contains("3004 / bupt3004") && gLan.copyText.contains("10.29.65.235:3478"));
+    const auto gLanFallback = buildSceneGuide("lan", AccountConfig::localServerPreset(), "127.0.0.1");
+    CHECK(gLanFallback.copyText.contains("<本机局域网IP>"));
+
+    const auto gP2p = buildSceneGuide("p2p", AccountConfig::p2pDirectPreset("3001", 5062),
+                                      "10.29.65.235", "sip:3001@10.29.65.235:5062", 5062);
+    CHECK(gP2p.key == "p2p" && gP2p.copyText.contains("sip:3001@10.29.65.235:5062") &&
+          gP2p.copyText.contains("3004:5068") && gP2p.copyText.contains("sip:3002@127.0.0.1:5064"));
+
+    const auto gBupt = buildSceneGuide("bupt", campusPreset, "10.29.65.235");
+    CHECK(gBupt.key == "bupt" && gBupt.copyText.contains("10.105.240.15 : 5060") &&
+          gBupt.copyText.contains("3005") && gBupt.copyText.contains("sip:12345@10.105.240.15:5060"));
+
     const auto p2p = AccountConfig::p2pDirectPreset();
     CHECK(replyUri("sip:3002@127.0.0.1", "<sip:3002@127.0.0.1:61555;ob>", p2p) == "sip:3002@127.0.0.1:61555");
     CHECK(replyUri("sip:3002@127.0.0.1", "sip:3002@127.0.0.1:61555", cfg) == "sip:3002@127.0.0.1:5070");

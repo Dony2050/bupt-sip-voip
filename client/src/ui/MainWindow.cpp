@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QFontDatabase>
 #include <QFormLayout>
+#include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHostAddress>
 #include <QJsonDocument>
@@ -243,7 +244,7 @@ private:
 class MiniPreviewWidget : public QWidget {
 public:
     explicit MiniPreviewWidget(QWidget* parent = nullptr) : QWidget(parent) {
-        setFixedSize(224, 140);
+        setFixedSize(204, 126);
     }
 
     void setFrame(const QImage& img) {
@@ -463,6 +464,7 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
     refreshChatView();
     updatePresetComboFromConfig();
     refreshHeaderBadges();
+    refreshSceneGuide(true);
     refreshVideoSourceLabels();
     updateCallControlStates();
 
@@ -477,6 +479,7 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
         refreshChatView();
         updatePresetComboFromConfig();
         refreshHeaderBadges();
+        refreshSceneGuide(true);
         if (ok && config_.enableVideo && config_.usesVirtualSource()) {
             engine_->togglePreview(true);
         }
@@ -713,23 +716,22 @@ QWidget* MainWindow::buildCallPage() {
 
     callStageStack_ = new QStackedWidget(page);
 
-    // ---- Sub-page 0: Clean Centered Idle Quick-Call Stage ----
+    // ---- Sub-page 0: Two-Column Idle Quick-Call + Scene Configuration Guide ----
     auto* idleWrap = new QWidget(callStageStack_);
-    auto* idleOuter = new QVBoxLayout(idleWrap);
+    auto* idleOuter = new QHBoxLayout(idleWrap);
     idleOuter->setContentsMargins(0, 0, 0, 0);
-    idleOuter->addStretch(1);
+    idleOuter->setSpacing(18);
 
-    auto* centerCol = new QVBoxLayout();
-    centerCol->setSpacing(16);
-    centerCol->setAlignment(Qt::AlignHCenter);
+    // Left Column: Quick-Call Card + Local Media Preview Card + Extension Allocation Strip
+    auto* leftCol = new QVBoxLayout();
+    leftCol->setSpacing(14);
 
-    // Quick-Call White Card (560px)
+    // Quick-Call White Card
     auto* callCard = new QFrame(idleWrap);
     callCard->setProperty("card", true);
-    callCard->setFixedWidth(560);
     auto* ccLayout = new QVBoxLayout(callCard);
-    ccLayout->setContentsMargins(28, 24, 28, 24);
-    ccLayout->setSpacing(14);
+    ccLayout->setContentsMargins(22, 20, 22, 20);
+    ccLayout->setSpacing(12);
 
     auto* cardTop = new QHBoxLayout();
     auto* ccTitle = new QLabel(QStringLiteral("发起音视频通话"), callCard);
@@ -763,13 +765,20 @@ QWidget* MainWindow::buildCallPage() {
     });
     ccLayout->addWidget(idleUriEdit_);
 
-    // 3 Quick-Call Chips
+    // Quick-Call Chips (dynamically synced to current scenario)
     auto* chipRow = new QHBoxLayout();
     chipRow->setSpacing(8);
     auto* c3002 = quickExtension_ = new QPushButton(QStringLiteral("分机 3002"), callCard);
     c3002->setProperty("btnRole", "chip");
     connect(c3002, &QPushButton::clicked, this, [this, c3002]() {
         idleUriEdit_->setText(c3002->toolTip());
+    });
+
+    auto* cLanMate = quickLanMate_ = new QPushButton(QStringLiteral("队友 3004"), callCard);
+    cLanMate->setProperty("btnRole", "chip");
+    cLanMate->setVisible(false);
+    connect(cLanMate, &QPushButton::clicked, this, [this, cLanMate]() {
+        idleUriEdit_->setText(cLanMate->toolTip());
     });
 
     auto* cIvr = quickIvr_ = new QPushButton(QStringLiteral("测试 IVR 12345"), callCard);
@@ -785,6 +794,7 @@ QWidget* MainWindow::buildCallPage() {
     });
 
     chipRow->addWidget(c3002);
+    chipRow->addWidget(cLanMate);
     chipRow->addWidget(cIvr);
     chipRow->addWidget(cP2p);
     chipRow->addStretch(1);
@@ -794,14 +804,14 @@ QWidget* MainWindow::buildCallPage() {
     btnRow->setSpacing(12);
     auto* idleVoiceBtn = idleVoiceBtn_ = new QPushButton(QStringLiteral("语音呼叫"), callCard);
     idleVoiceBtn->setProperty("btnRole", "voice");
-    idleVoiceBtn->setFixedHeight(42);
+    idleVoiceBtn->setFixedHeight(40);
     connect(idleVoiceBtn, &QPushButton::clicked, this, [this]() {
         onStartCall(idleUriEdit_->text(), false);
     });
 
     auto* idleVideoBtn = idleVideoBtn_ = new QPushButton(QStringLiteral("视频呼叫"), callCard);
     idleVideoBtn->setProperty("btnRole", "video");
-    idleVideoBtn->setFixedHeight(42);
+    idleVideoBtn->setFixedHeight(40);
     connect(idleVideoBtn, &QPushButton::clicked, this, [this]() {
         onStartCall(idleUriEdit_->text(), true);
     });
@@ -810,21 +820,20 @@ QWidget* MainWindow::buildCallPage() {
     btnRow->addWidget(idleVideoBtn, 1);
     ccLayout->addLayout(btnRow);
 
-    centerCol->addWidget(callCard, 0, Qt::AlignHCenter);
+    leftCol->addWidget(callCard);
 
-    // Compact Local Preview Card (560px)
+    // Compact Local Preview Card
     auto* previewCard = new QFrame(idleWrap);
     previewCard->setProperty("card", true);
-    previewCard->setFixedWidth(560);
     auto* pcRow = new QHBoxLayout(previewCard);
-    pcRow->setContentsMargins(18, 16, 20, 16);
-    pcRow->setSpacing(18);
+    pcRow->setContentsMargins(16, 14, 18, 14);
+    pcRow->setSpacing(16);
 
     idlePreviewWidget_ = new MiniPreviewWidget(previewCard);
     pcRow->addWidget(idlePreviewWidget_);
 
     auto* pInfoCol = new QVBoxLayout();
-    pInfoCol->setSpacing(8);
+    pInfoCol->setSpacing(6);
     auto* pTitle = new QLabel(QStringLiteral("本机音视频"), previewCard);
     pTitle->setProperty("role", "sectionTitle");
     idleSourceLabel_ = new QLabel(QStringLiteral("当前视频源: BUPT Studio Cam"), previewCard);
@@ -859,9 +868,76 @@ QWidget* MainWindow::buildCallPage() {
     pInfoCol->addLayout(pActions);
     pcRow->addLayout(pInfoCol, 1);
 
-    centerCol->addWidget(previewCard, 0, Qt::AlignHCenter);
-    idleOuter->addLayout(centerCol);
-    idleOuter->addStretch(1);
+    leftCol->addWidget(previewCard);
+
+    // Compact Extension Allocation Reference Card
+    auto* extCard = new QFrame(idleWrap);
+    extCard->setProperty("card", true);
+    auto* extLayout = new QVBoxLayout(extCard);
+    extLayout->setContentsMargins(18, 14, 18, 14);
+    extLayout->setSpacing(8);
+
+    auto* extHead = new QHBoxLayout();
+    auto* extTitle = new QLabel(QStringLiteral("分机号分工速查"), extCard);
+    extTitle->setProperty("role", "sectionTitle");
+    auto* extMeta = new QLabel(QStringLiteral("默认端口 SIP 5060 · TURN 3478 · IVR 12345"), extCard);
+    extMeta->setProperty("role", "caption");
+    extMeta->setProperty("mono", true);
+    extHead->addWidget(extTitle);
+    extHead->addStretch(1);
+    extHead->addWidget(extMeta);
+    extLayout->addLayout(extHead);
+
+    auto* extBox = new QFrame(extCard);
+    extBox->setObjectName(QStringLiteral("GuideBlock"));
+    auto* extGrid = new QGridLayout(extBox);
+    extGrid->setContentsMargins(12, 10, 12, 10);
+    extGrid->setHorizontalSpacing(22);
+    extGrid->setVerticalSpacing(6);
+
+    const struct {
+        const char* ext;
+        const char* role;
+        const char* p2pPort;
+    } extRows[6] = {
+        {"3001", "本机主端", "5062"},
+        {"3002", "本机对端", "5064"},
+        {"3003", "手机端", "5066"},
+        {"3004", "队友电脑", "5068"},
+        {"3005", "校内预留", "5070"},
+        {"3006", "其他设备", "5072"},
+    };
+    for (int i = 0; i < 6; ++i) {
+        auto* cell = new QHBoxLayout();
+        cell->setSpacing(6);
+        auto* numLbl = new QLabel(QString::fromLatin1(extRows[i].ext), extBox);
+        numLbl->setProperty("mono", true);
+        QFont nf = numLbl->font();
+        nf.setBold(true);
+        numLbl->setFont(nf);
+        auto* roleLbl = new QLabel(QString::fromUtf8(extRows[i].role), extBox);
+        roleLbl->setProperty("role", "muted");
+        auto* portLbl = new QLabel(QStringLiteral("P2P :%1").arg(QString::fromLatin1(extRows[i].p2pPort)), extBox);
+        portLbl->setProperty("role", "caption");
+        portLbl->setProperty("mono", true);
+        cell->addWidget(numLbl);
+        cell->addWidget(roleLbl);
+        cell->addStretch(1);
+        cell->addWidget(portLbl);
+        extGrid->addLayout(cell, i / 2, i % 2);
+    }
+    extLayout->addWidget(extBox);
+
+    auto* extNote = new QLabel(QStringLiteral("默认密码规则 bupt + 分机号（如 3003 / bupt3003）；北邮校内按课堂分配密码填写。"), extCard);
+    extNote->setProperty("role", "caption");
+    extNote->setWordWrap(true);
+    extLayout->addWidget(extNote);
+
+    leftCol->addWidget(extCard);
+    leftCol->addStretch(1);
+
+    idleOuter->addLayout(leftCol, 50);
+    idleOuter->addWidget(buildSceneGuideCard(idleWrap), 50);
 
     // ---- Sub-page 1: Full-Width Active Call Video Stage + Floating Capsule ----
     auto* activeWrap = new QWidget(callStageStack_);
@@ -1027,6 +1103,124 @@ QWidget* MainWindow::buildCallPage() {
     layout->addWidget(callStageStack_, 1);
 
     return page;
+}
+
+QWidget* MainWindow::buildSceneGuideCard(QWidget* parent) {
+    auto* card = new QFrame(parent);
+    card->setProperty("card", true);
+
+    auto* col = new QVBoxLayout(card);
+    col->setContentsMargins(20, 18, 20, 16);
+    col->setSpacing(10);
+
+    // Header row: title + status badge + copy config button
+    auto* headRow = new QHBoxLayout();
+    headRow->setSpacing(8);
+    auto* titleLbl = new QLabel(QStringLiteral("场景配置与对端接入提示"), card);
+    titleLbl->setProperty("role", "cardTitle");
+
+    guideActivePill_ = new QLabel(QStringLiteral("当前生效"), card);
+    setPillStyle(guideActivePill_, "online");
+
+    auto* copyBtn = new QPushButton(QStringLiteral("复制参数"), card);
+    copyBtn->setProperty("btnRole", "ghost");
+    copyBtn->setToolTip(QStringLiteral("复制当前场景的对端填写参数，便于发给手机或队友"));
+    connect(copyBtn, &QPushButton::clicked, this, [this]() {
+        if (guideCopyText_.isEmpty()) return;
+        QApplication::clipboard()->setText(guideCopyText_);
+        showNotice(QStringLiteral("已复制该场景配置参数到剪贴板"));
+    });
+
+    headRow->addWidget(titleLbl);
+    headRow->addWidget(guideActivePill_);
+    headRow->addStretch(1);
+    headRow->addWidget(copyBtn);
+    col->addLayout(headRow);
+
+    // 4-scene segmented selector (synced with top preset, also freely inspectable)
+    auto* segWrap = new QFrame(card);
+    segWrap->setObjectName(QStringLiteral("SegmentWrap"));
+    auto* segRow = new QHBoxLayout(segWrap);
+    segRow->setContentsMargins(3, 3, 3, 3);
+    segRow->setSpacing(2);
+
+    auto* segGroup = new QButtonGroup(this);
+    segGroup->setExclusive(true);
+
+    const struct {
+        const char* key;
+        const char* label;
+    } tabs[4] = {
+        {"local", "本地双端"},
+        {"lan", "局域网"},
+        {"p2p", "P2P 直连"},
+        {"bupt", "北邮校内"},
+    };
+    for (int i = 0; i < 4; ++i) {
+        auto* btn = new QPushButton(QString::fromUtf8(tabs[i].label), segWrap);
+        btn->setProperty("btnRole", "segment");
+        btn->setProperty("sceneKey", QString::fromLatin1(tabs[i].key));
+        btn->setCheckable(true);
+        btn->setChecked(i == 0);
+        guideTabBtns_[i] = btn;
+        segGroup->addButton(btn, i);
+        segRow->addWidget(btn, 1);
+    }
+    connect(segGroup, &QButtonGroup::idClicked, this, [this](int id) {
+        if (id < 0 || id >= 4 || !guideTabBtns_[id]) return;
+        guideSelectedKey_ = guideTabBtns_[id]->property("sceneKey").toString();
+        refreshSceneGuide(false);
+    });
+    col->addWidget(segWrap);
+
+    guideSubtitleLabel_ = new QLabel(card);
+    guideSubtitleLabel_->setProperty("role", "muted");
+    guideSubtitleLabel_->setWordWrap(true);
+    col->addWidget(guideSubtitleLabel_);
+
+    // Scrollable container for the structured concrete parameter blocks
+    auto* scroll = new QScrollArea(card);
+    scroll->setObjectName(QStringLiteral("GuideScrollArea"));
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setWidgetResizable(true);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+
+    guideBodyWidget_ = new QWidget(scroll);
+    guideBodyWidget_->setObjectName(QStringLiteral("GuideScrollContent"));
+    auto* bodyLayout = new QVBoxLayout(guideBodyWidget_);
+    bodyLayout->setContentsMargins(0, 0, 2, 0);
+    bodyLayout->setSpacing(10);
+    scroll->setWidget(guideBodyWidget_);
+    col->addWidget(scroll, 1);
+
+    auto* div = new QFrame(card);
+    div->setProperty("divider", true);
+    col->addWidget(div);
+
+    // Footer tip + contextual action button
+    auto* footRow = new QHBoxLayout();
+    footRow->setSpacing(10);
+    guideFooterTipLabel_ = new QLabel(card);
+    guideFooterTipLabel_->setProperty("role", "caption");
+    guideFooterTipLabel_->setWordWrap(true);
+
+    guideActionBtn_ = new QPushButton(QStringLiteral("打开设置"), card);
+    guideActionBtn_->setProperty("btnRole", "ghost");
+    guideActionBtn_->setFixedHeight(32);
+    connect(guideActionBtn_, &QPushButton::clicked, this, [this]() {
+        const QString currentActive = activeSceneKey(config_);
+        if (guideSelectedKey_ == currentActive) {
+            selectPage(4);
+        } else {
+            activatePresetByKey(guideSelectedKey_);
+        }
+    });
+
+    footRow->addWidget(guideFooterTipLabel_, 1);
+    footRow->addWidget(guideActionBtn_);
+    col->addLayout(footRow);
+
+    return card;
 }
 
 QWidget* MainWindow::buildContactsDialPage() {
@@ -1455,6 +1649,7 @@ void MainWindow::onEngineReady(bool ok, const QString& message) {
                                   QString(), false, false, false);
     } else {
         refreshHeaderBadges();
+        refreshSceneGuide(false);
     }
 }
 
@@ -1728,6 +1923,10 @@ void MainWindow::onNatProbeFinished(const bupt::NatProbeResult& result) {
 
 void MainWindow::onHeaderPresetActivated(int comboIdx) {
     const QString key = presetCombo_->itemData(comboIdx).toString();
+    activatePresetByKey(key);
+}
+
+void MainWindow::activatePresetByKey(const QString& key) {
     AccountConfig nextCfg;
     const QString user = config_.username.isEmpty() ? QStringLiteral("3001") : config_.username;
     const QString pass = AccountConfig::demoPassword(user);
@@ -2486,10 +2685,18 @@ void MainWindow::resetCallStats() {
 }
 
 void MainWindow::syncDialTargets() {
+    const QString mode = activeSceneKey(config_);
+    const bool isLan = (mode == QStringLiteral("lan"));
     const bool isB = config_.username == QStringLiteral("3002");
-    const QString peer = isB ? QStringLiteral("3001") : QStringLiteral("3002");
+    const QString peer = isLan
+                             ? (config_.username == QStringLiteral("3003") ? QStringLiteral("3001") : QStringLiteral("3003"))
+                             : (isB ? QStringLiteral("3001") : QStringLiteral("3002"));
+    const QString lanMate = (config_.username == QStringLiteral("3004"))
+                                ? QStringLiteral("3001")
+                                : QStringLiteral("3004");
     const bool demo = !config_.p2pMode && config_.registrarHost != QStringLiteral("10.105.240.15");
     const QString ext = demo ? dialUri(peer, config_) : QString();
+    const QString mateUri = isLan ? dialUri(lanMate, config_) : QString();
     const QString ivr = config_.p2pMode ? QString() : dialUri(QStringLiteral("12345"), config_);
     QString direct;
     if (config_.p2pMode) {
@@ -2509,9 +2716,15 @@ void MainWindow::syncDialTargets() {
                          : QStringLiteral("sip:3002@%1:5064").arg(bindHost);
         }
     }
-    quickExtension_->setText(QStringLiteral("分机 ") + peer);
+    quickExtension_->setText(isLan ? (peer == QStringLiteral("3003") ? QStringLiteral("手机 3003") : QStringLiteral("主端 3001"))
+                                   : (QStringLiteral("分机 ") + peer));
     quickExtension_->setVisible(demo);
     quickExtension_->setToolTip(ext);
+    if (quickLanMate_) {
+        quickLanMate_->setText(lanMate == QStringLiteral("3004") ? QStringLiteral("队友 3004") : QStringLiteral("主端 3001"));
+        quickLanMate_->setVisible(isLan && !mateUri.isEmpty());
+        quickLanMate_->setToolTip(mateUri);
+    }
     quickIvr_->setVisible(!ivr.isEmpty());
     quickIvr_->setToolTip(ivr);
     quickDirect_->setText((direct.contains(QStringLiteral("@127.0.0.1:")) ? QStringLiteral("单机直连 ") : QStringLiteral("直连 "))
@@ -2594,6 +2807,10 @@ void MainWindow::updateCallControlStates() {
     idleVoiceBtn_->setEnabled(idle && engineInitialized_);
     idleVideoBtn_->setEnabled(idle && engineInitialized_ && config_.enableVideo);
     presetCombo_->setEnabled(idle);
+    if (guideActionBtn_) {
+        const bool isCurrent = (guideSelectedKey_ == activeSceneKey(config_));
+        guideActionBtn_->setEnabled(isCurrent || (idle && engineInitialized_));
+    }
     dialPad_->setCallAvailability(idle && engineInitialized_, config_.enableVideo);
     syncVideoControls();
 }
@@ -2658,6 +2875,114 @@ void MainWindow::updatePresetComboFromConfig() {
         presetCombo_->setCurrentIndex(idx);
     }
     presetCombo_->blockSignals(false);
+}
+
+void MainWindow::refreshSceneGuide(bool syncToActive) {
+    if (!guideBodyWidget_) {
+        return;
+    }
+    const QString currentMode = activeSceneKey(config_);
+    if (syncToActive) {
+        guideSelectedKey_ = currentMode;
+    }
+
+    for (auto* btn : guideTabBtns_) {
+        if (!btn) continue;
+        const QSignalBlocker block(btn);
+        btn->setChecked(btn->property("sceneKey").toString() == guideSelectedKey_);
+    }
+
+    const QString localUri = (engine_ && engine_->isInitialized()) ? engine_->localSipUri() : QString();
+    const int boundPort = (engine_ && engine_->isInitialized()) ? engine_->boundSipPort() : config_.localUdpPort;
+    const SceneGuide guide = buildSceneGuide(guideSelectedKey_, config_, resolveLanPresetHost(),
+                                             localUri, boundPort, rememberedLocalPort_, rememberedTurnPort_);
+    guideCopyText_ = guide.copyText;
+
+    const bool isCurrent = (guide.key == currentMode);
+    if (guideActivePill_) {
+        guideActivePill_->setText(isCurrent ? QStringLiteral("当前生效") : QStringLiteral("参数预览"));
+        setPillStyle(guideActivePill_, isCurrent ? "online" : "info");
+    }
+    if (guideSubtitleLabel_) {
+        guideSubtitleLabel_->setText(guide.subtitle);
+    }
+    if (guideFooterTipLabel_) {
+        guideFooterTipLabel_->setText(guide.footerTip);
+    }
+    if (guideActionBtn_) {
+        if (isCurrent) {
+            guideActionBtn_->setText(QStringLiteral("打开设置"));
+            guideActionBtn_->setProperty("btnRole", "ghost");
+        } else if (guide.key == QStringLiteral("bupt")) {
+            guideActionBtn_->setText(QStringLiteral("去设置填校内账号"));
+            guideActionBtn_->setProperty("btnRole", "chip");
+        } else {
+            guideActionBtn_->setText(QStringLiteral("切换到此模式"));
+            guideActionBtn_->setProperty("btnRole", "chip");
+        }
+        guideActionBtn_->style()->unpolish(guideActionBtn_);
+        guideActionBtn_->style()->polish(guideActionBtn_);
+        const bool idle = activeCallId_ < 0 && incomingCallId_ < 0;
+        guideActionBtn_->setEnabled(isCurrent || (idle && engineInitialized_));
+    }
+
+    auto* bodyLayout = qobject_cast<QVBoxLayout*>(guideBodyWidget_->layout());
+    if (!bodyLayout) {
+        return;
+    }
+    while (QLayoutItem* item = bodyLayout->takeAt(0)) {
+        if (QWidget* w = item->widget()) {
+            w->deleteLater();
+        }
+        delete item;
+    }
+
+    for (const auto& sec : guide.sections) {
+        auto* block = new QFrame(guideBodyWidget_);
+        block->setObjectName(QStringLiteral("GuideBlock"));
+        auto* bLay = new QVBoxLayout(block);
+        bLay->setContentsMargins(13, 10, 13, 10);
+        bLay->setSpacing(6);
+
+        auto* headingLbl = new QLabel(sec.heading, block);
+        headingLbl->setProperty("role", "sectionTitle");
+        bLay->addWidget(headingLbl);
+
+        auto* grid = new QGridLayout();
+        grid->setHorizontalSpacing(10);
+        grid->setVerticalSpacing(5);
+        grid->setColumnStretch(1, 1);
+
+        for (int r = 0; r < sec.rows.size(); ++r) {
+            const auto& rowData = sec.rows[r];
+            auto* kLbl = new QLabel(rowData.label, block);
+            kLbl->setProperty("role", "muted");
+            kLbl->setMinimumWidth(92);
+            kLbl->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+
+            auto* vLbl = new QLabel(rowData.value, block);
+            if (rowData.mono) {
+                vLbl->setProperty("mono", true);
+            }
+            vLbl->setWordWrap(true);
+            vLbl->setTextInteractionFlags(Qt::TextSelectableByMouse);
+            vLbl->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+
+            grid->addWidget(kLbl, r, 0);
+            grid->addWidget(vLbl, r, 1);
+        }
+        bLay->addLayout(grid);
+
+        if (!sec.note.isEmpty()) {
+            auto* noteLbl = new QLabel(sec.note, block);
+            noteLbl->setProperty("role", "caption");
+            noteLbl->setWordWrap(true);
+            bLay->addWidget(noteLbl);
+        }
+
+        bodyLayout->addWidget(block);
+    }
+    bodyLayout->addStretch(1);
 }
 
 QString MainWindow::currentOwnerKey() const {
@@ -2868,6 +3193,7 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
     updatePresetComboFromConfig();
     if (engineInitialized_ && config_.enableVideo && config_.usesVirtualSource()) engine_->togglePreview(true);
     refreshHeaderBadges();
+    refreshSceneGuide(ok && saved);
     updateCallControlStates();
     return ok && saved;
 }
@@ -3026,6 +3352,22 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("lastNatType")] = lastNatResult_.natType;
         res[QStringLiteral("lastNatMapped")] = lastNatResult_.mappedAddress;
         res[QStringLiteral("darkTheme")] = darkTheme_;
+        res[QStringLiteral("activeScene")] = activeSceneKey(config_);
+        res[QStringLiteral("guideScene")] = guideSelectedKey_;
+        return res;
+    }
+
+    if (cmd == QStringLiteral("select_guide")) {
+        const QString key = obj.value(QStringLiteral("scene")).toString(QStringLiteral("local"));
+        if (key == QStringLiteral("local") || key == QStringLiteral("lan") ||
+            key == QStringLiteral("p2p") || key == QStringLiteral("bupt")) {
+            guideSelectedKey_ = key;
+            refreshSceneGuide(false);
+            res[QStringLiteral("ok")] = true;
+            res[QStringLiteral("guideScene")] = guideSelectedKey_;
+        } else {
+            res[QStringLiteral("ok")] = false;
+        }
         return res;
     }
 

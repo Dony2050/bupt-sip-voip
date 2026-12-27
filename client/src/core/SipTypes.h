@@ -1,7 +1,9 @@
 #pragma once
 
+#include <QList>
 #include <QMetaType>
 #include <QString>
+#include <QStringList>
 #include <QRegularExpression>
 #include <QtGlobal>
 
@@ -410,6 +412,232 @@ inline QString canonicalAccountKey(const AccountConfig& cfg) {
     const int port = (cfg.registrarPort > 0) ? cfg.registrarPort : 5060;
     return (port == 5060) ? QStringLiteral("%1@%2").arg(user, host)
                           : QStringLiteral("%1@%2:%3").arg(user, host).arg(port);
+}
+
+inline bool isLoopbackHost(const QString& rawHost) {
+    const QString h = rawHost.trimmed().toLower();
+    if (h.isEmpty() || h == QStringLiteral("localhost") || h == QStringLiteral("::1")) {
+        return true;
+    }
+    return h.startsWith(QStringLiteral("127."));
+}
+
+inline QString activeSceneKey(const AccountConfig& cfg) {
+    if (cfg.p2pMode) {
+        return QStringLiteral("p2p");
+    }
+    const QString host = cfg.registrarHost.trimmed();
+    if (host == QStringLiteral("10.105.240.15")) {
+        return QStringLiteral("bupt");
+    }
+    return isLoopbackHost(host) ? QStringLiteral("local") : QStringLiteral("lan");
+}
+
+struct SceneGuideRow {
+    QString label;
+    QString value;
+    bool mono = true;
+};
+
+struct SceneGuideSection {
+    QString heading;
+    QList<SceneGuideRow> rows;
+    QString note;
+};
+
+struct SceneGuide {
+    QString key;
+    QString title;
+    QString subtitle;
+    QList<SceneGuideSection> sections;
+    QString footerTip;
+    QString copyText;
+};
+
+inline SceneGuide buildSceneGuide(const QString& requestedKey,
+                                  const AccountConfig& activeCfg,
+                                  const QString& detectedLanHost,
+                                  const QString& localSipUri = QString(),
+                                  int boundSipPort = 0,
+                                  int demoSipPort = 5060,
+                                  int demoTurnPort = 3478) {
+    const QString key = (requestedKey == QStringLiteral("lan") ||
+                         requestedKey == QStringLiteral("p2p") ||
+                         requestedKey == QStringLiteral("bupt"))
+                            ? requestedKey
+                            : QStringLiteral("local");
+    const QString currentMode = activeSceneKey(activeCfg);
+    const QString selfUser = activeCfg.username.trimmed().isEmpty()
+                                 ? QStringLiteral("3001")
+                                 : activeCfg.username.trimmed();
+    const QString peerUser = (selfUser == QStringLiteral("3002"))
+                                 ? QStringLiteral("3001")
+                                 : QStringLiteral("3002");
+    const QString peerPass = AccountConfig::demoPassword(peerUser).isEmpty()
+                                 ? QStringLiteral("bupt3002")
+                                 : AccountConfig::demoPassword(peerUser);
+
+    const int safeDemoSip = (demoSipPort > 0 && demoSipPort <= 65535) ? demoSipPort : 5060;
+    const int safeTurnPort = (demoTurnPort > 0 && demoTurnPort <= 65535) ? demoTurnPort : 3478;
+    const int localSipPort = (currentMode == QStringLiteral("local") && activeCfg.registrarPort > 0)
+                                 ? activeCfg.registrarPort
+                                 : safeDemoSip;
+    const int lanSipPort = (currentMode == QStringLiteral("lan") && activeCfg.registrarPort > 0)
+                               ? activeCfg.registrarPort
+                               : safeDemoSip;
+
+    QString lanHost = detectedLanHost.trimmed();
+    if (currentMode == QStringLiteral("lan") && !activeCfg.registrarHost.trimmed().isEmpty()) {
+        lanHost = activeCfg.registrarHost.trimmed();
+    }
+    const bool hasLanIp = !isLoopbackHost(lanHost);
+    const QString lanDisplay = hasLanIp ? lanHost : QStringLiteral("<本机局域网IP>");
+
+    SceneGuide g;
+    g.key = key;
+
+    if (key == QStringLiteral("local")) {
+        g.title = QStringLiteral("本地双端回环配置");
+        g.subtitle = QStringLiteral("同一台电脑开启两个客户端窗口，经 127.0.0.1 本地 SIP 服务互通。");
+
+        SceneGuideSection peerSec;
+        peerSec.heading = QStringLiteral("另一端窗口填写参数（分机 %1）").arg(peerUser);
+        peerSec.rows = {
+            {QStringLiteral("SIP 服务器"), QStringLiteral("127.0.0.1 : %1 (UDP)").arg(localSipPort), true},
+            {QStringLiteral("账号 / 密码"), QStringLiteral("%1 / %2").arg(peerUser, peerPass), true},
+            {QStringLiteral("本机 IP/端口"), QStringLiteral("127.0.0.1 · 端口 0 (自动)"), true},
+            {QStringLiteral("回拨本机"), QStringLiteral("sip:%1@127.0.0.1:%2").arg(selfUser).arg(localSipPort), true},
+            {QStringLiteral("试音 IVR"), QStringLiteral("sip:12345@127.0.0.1:%1").arg(localSipPort), true},
+        };
+        peerSec.note = QStringLiteral("本机当前为分机 %1；使用 demo/start_classroom_demo.command 会自动配置并注册 3001 与 3002。")
+                           .arg(selfUser);
+
+        SceneGuideSection natSec;
+        natSec.heading = QStringLiteral("回环媒体与穿透验证（可选）");
+        natSec.rows = {
+            {QStringLiteral("STUN / TURN"), QStringLiteral("127.0.0.1:%1（账号 bupt / bupt2026）").arg(safeTurnPort), true},
+            {QStringLiteral("双窗音视频"), QStringLiteral("3001 真实摄像头 · 3002 Studio Cam + 空声卡"), false},
+        };
+        natSec.note = QStringLiteral("单机双开建议 3002 保持空声卡与虚拟画面，防止麦克风啸叫和摄像头占用冲突。");
+
+        g.sections = {peerSec, natSec};
+        g.footerTip = QStringLiteral("左侧已自动填入默认目标，直接点击「语音呼叫」或「视频呼叫」即可。");
+    } else if (key == QStringLiteral("lan")) {
+        g.title = QStringLiteral("局域网跨设备接入");
+        g.subtitle = QStringLiteral("本机运行 SIP + TURN 服务，同 Wi-Fi / 校园网 / 热点下的手机和队友电脑可直接注册互通。");
+
+        SceneGuideSection phoneSec;
+        phoneSec.heading = QStringLiteral("手机端填写参数（Linphone / Zoiper · 分机 3003）");
+        phoneSec.rows = {
+            {QStringLiteral("服务器 / 域名"), QStringLiteral("%1:%2").arg(lanDisplay).arg(lanSipPort), true},
+            {QStringLiteral("账号 / 密码"), QStringLiteral("3003 / bupt3003"), true},
+            {QStringLiteral("协议 / 认证域"), QStringLiteral("SIP UDP · Realm: bupt-voip"), true},
+            {QStringLiteral("STUN / TURN"), QStringLiteral("%1:%2（bupt / bupt2026）").arg(lanDisplay).arg(safeTurnPort), true},
+            {QStringLiteral("手机拨本机"), QStringLiteral("%1 或 sip:%1@%2:%3").arg(selfUser, lanDisplay).arg(lanSipPort), true},
+        };
+        phoneSec.note = QStringLiteral("手机 App 请选择 UDP 并关闭 TLS/SRTP；本机呼叫手机直接输入 3003。");
+
+        SceneGuideSection mateSec;
+        mateSec.heading = QStringLiteral("队友电脑填写参数（BUPT-SipPhone · 分机 3004）");
+        mateSec.rows = {
+            {QStringLiteral("服务器 / 端口"), QStringLiteral("%1 : %2 (UDP)").arg(lanDisplay).arg(lanSipPort), true},
+            {QStringLiteral("账号 / 密码"), QStringLiteral("3004 / bupt3004（其他设备 3006 / bupt3006）"), true},
+            {QStringLiteral("本机 IP/端口"), QStringLiteral("留空（自动选局域网网卡）· 端口 0"), true},
+            {QStringLiteral("队友拨本机"), QStringLiteral("%1 或 sip:%1@%2:%3").arg(selfUser, lanDisplay).arg(lanSipPort), true},
+        };
+        mateSec.note = QStringLiteral("不同设备务必使用不同分机号（3003 手机 / 3004 队友 / 3006 其他），避免同号注册互相顶掉。");
+
+        g.sections = {phoneSec, mateSec};
+        g.footerTip = hasLanIp
+                          ? QStringLiteral("确保双方同网段可达 %1:%2；若校园网有 AP 隔离，可改连同一手机热点。")
+                                .arg(lanDisplay)
+                                .arg(lanSipPort)
+                          : QStringLiteral("当前未检测到可用局域网 IPv4，请先连接 Wi-Fi 或手机热点后再切换。");
+    } else if (key == QStringLiteral("p2p")) {
+        const int selfP2pPort = (currentMode == QStringLiteral("p2p") && boundSipPort > 0)
+                                    ? boundSipPort
+                                    : ((currentMode == QStringLiteral("p2p") && activeCfg.localUdpPort > 0)
+                                           ? activeCfg.localUdpPort
+                                           : AccountConfig::defaultP2pPort(selfUser));
+        const int peerP2pPort = AccountConfig::defaultP2pPort(peerUser);
+        const QString selfUri = (currentMode == QStringLiteral("p2p") && !localSipUri.trimmed().isEmpty())
+                                    ? localSipUri.trimmed()
+                                    : QStringLiteral("sip:%1@%2:%3").arg(selfUser, lanDisplay).arg(selfP2pPort);
+        const QString selfUriDisplay = (currentMode == QStringLiteral("p2p") && !localSipUri.trimmed().isEmpty())
+                                           ? selfUri
+                                           : (selfUri + QStringLiteral("（切换后生效）"));
+
+        g.title = QStringLiteral("无服务器 P2P 直连");
+        g.subtitle = QStringLiteral("无需 SIP 注册服务器与密码，两端直接向对方的 IP:端口 发起 INVITE 建链。");
+
+        SceneGuideSection selfSec;
+        selfSec.heading = QStringLiteral("本机直连地址（发给对方拨打）");
+        selfSec.rows = {
+            {QStringLiteral("本机监听 URI"), selfUriDisplay, true},
+            {QStringLiteral("端口约定"), QStringLiteral("3001:5062 · 3002:5064 · 3003:5066\n3004:5068 · 3005:5070 · 3006:5072"), true},
+            {QStringLiteral("模式与协议"), QStringLiteral("无代理直连（免密码）· 传输 UDP"), false},
+        };
+        selfSec.note = QStringLiteral("切换至 P2P 后可点左侧「复制」按钮一键复制本机实时监听 URI。");
+
+        SceneGuideSection peerSec;
+        peerSec.heading = QStringLiteral("对端填写与互拨方式");
+        peerSec.rows = {
+            {QStringLiteral("单机双开直连"), QStringLiteral("两窗选 P2P、本机 IP 填 127.0.0.1\n拨打 sip:%1@127.0.0.1:%2")
+                                                 .arg(peerUser)
+                                                 .arg(peerP2pPort), true},
+            {QStringLiteral("队友电脑设置"), QStringLiteral("勾选「无代理 P2P」，账号 3004 · 端口 5068 · 本机 IP 留空"), false},
+            {QStringLiteral("跨机互相拨打"), QStringLiteral("队友拨 %1\n本机拨 sip:3004@<队友IP>:5068").arg(selfUri), true},
+        };
+        peerSec.note = QStringLiteral("P2P 模式必须输入带 IP 和端口的完整 SIP URI，不能仅输入分机号。");
+
+        g.sections = {selfSec, peerSec};
+        g.footerTip = QStringLiteral("同网段可达且关闭防火墙拦截 UDP 5062–5072 与 RTP 媒体端口即可直连。");
+    } else {
+        const QString campusUser = (currentMode == QStringLiteral("bupt") && !activeCfg.username.trimmed().isEmpty())
+                                       ? activeCfg.username.trimmed()
+                                       : QStringLiteral("3005");
+
+        g.title = QStringLiteral("北邮校内呼叫中心");
+        g.subtitle = QStringLiteral("连接课程实验专用校内 SIP 服务器，用于实网注册、IVR 试音与课堂验收。");
+
+        SceneGuideSection srvSec;
+        srvSec.heading = QStringLiteral("本机与队友统一填写的服务器参数");
+        srvSec.rows = {
+            {QStringLiteral("SIP 服务器"), QStringLiteral("10.105.240.15 : 5060 (UDP)"), true},
+            {QStringLiteral("分机 / 密码"), QStringLiteral("%1（占位） / 填课程现场分配密码").arg(campusUser), true},
+            {QStringLiteral("本机 IP/端口"), QStringLiteral("留空（自动选校园网网卡）· 端口 0 (自动)"), true},
+            {QStringLiteral("NAT 信令辅助"), QStringLiteral("启用 Via rport + Contact 重写 · Keep-Alive 15 秒"), false},
+        };
+        srvSec.note = QStringLiteral("出于安全默认不保存校内密码；切换「北邮校内」后请到设置页填入实际分机和密码并点击「保存并应用」。");
+
+        SceneGuideSection callSec;
+        callSec.heading = QStringLiteral("校内测试与互拨方式");
+        callSec.rows = {
+            {QStringLiteral("校内测试台"), QStringLiteral("sip:12345@10.105.240.15:5060（或直接填 12345）"), true},
+            {QStringLiteral("呼叫队友端"), QStringLiteral("sip:<对方校内分机>@10.105.240.15:5060"), true},
+            {QStringLiteral("接入前提"), QStringLiteral("连接北邮校园网或校园 VPN，确保可达 10.105.240.15"), false},
+        };
+
+        g.sections = {srvSec, callSec};
+        g.footerTip = QStringLiteral("队友端同样连接 10.105.240.15:5060 并登录各自被分配的分机号即可互拨。");
+    }
+
+    QStringList lines;
+    lines << QStringLiteral("【BUPT-SipPhone · %1】").arg(g.title);
+    for (const auto& sec : g.sections) {
+        lines << QStringLiteral("\n[%1]").arg(sec.heading);
+        for (const auto& r : sec.rows) {
+            lines << QStringLiteral("- %1: %2").arg(r.label, r.value);
+        }
+        if (!sec.note.isEmpty()) {
+            lines << QStringLiteral("  注: %1").arg(sec.note);
+        }
+    }
+    if (!g.footerTip.isEmpty()) {
+        lines << QStringLiteral("\n%1").arg(g.footerTip);
+    }
+    g.copyText = lines.join(QLatin1Char('\n'));
+    return g;
 }
 
 inline void registerSipMetaTypes() {
