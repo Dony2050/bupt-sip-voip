@@ -22,17 +22,17 @@ BUPT-SipPhone · Apple Silicon 便携版
   codesign --verify --deep --strict BUPT-SipPhone.app
   BUPT-SipPhone.app/Contents/MacOS/BUPT-SipPhone --self-test --null-audio --local-ip 127.0.0.1
 
-应用源码    28f783ddd0c7ec728e618bad3a5953b4ec66cbaa
+应用源码    dfaa31df8f73bebf0dffd5972177bd596b0c8fef
 ZIP SHA-256
-575ea3370aae4a122799aba609a1db2b040401bdd2c7ea845df046e7c4781c81
+61f3dbdcddf0b164f2725d25e5696a692eb896b23e65dda471e3fcc40c3ace87
 程序 SHA-256
-421dcabaa045d5ebafd719d2735d03b426c6a3fa54cc13be6c47deb46978cc1a
+db59a49b6375bf13497014154bc264ca76c4a06e4565619720b16337016e900b
 
 mach-o.json 列出 10 个 arm64 对象的最低系统版本及哈希。使用 Qt 6.8.3、PJSIP 2.18、
 Opus 1.5.2、OpenH264 2.6.0、libvpx 1.15.2。包内 Resources/Notices 有依赖说明。
 e2e_run_report.json 记录 9 个 offscreen 回归场景，ice_repeated.json 为 10 轮独立 ICE 摘要。
 cocoa_direct.json 记录 Cocoa 插件下两个进程经本机非回环地址直连。本机地址已替换为编号。
 注册场景还检查控制连接未断开与一行未收全时关闭窗口，退出码为零。
-long-call 下为 633.557 秒中继通话的客户端采样、呼叫中心与 coturn 记录，未在 Mac 抓包。
+long-call 下为 634.139 秒中继通话的客户端采样、呼叫中心与 coturn 记录，未在 Mac 抓包。
 recordings 下是本轮测试音通话、静音对照和录音中退出的原始 WAV。
 测试使用虚拟音视频源。没有由此证明不同物理设备或校园网可达。

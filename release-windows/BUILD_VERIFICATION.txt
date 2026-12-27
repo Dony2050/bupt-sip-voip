@@ -1,14 +1,14 @@
 BUPT-SipPhone Windows x64 便携包核验记录
 
-应用源码    28f783ddd0c7ec728e618bad3a5953b4ec66cbaa
-构建与测试  https://github.com/Dony2050/bupt-sip-voip/actions/runs/52152054498
+应用源码    dfaa31df8f73bebf0dffd5972177bd596b0c8fef
+构建与测试  https://github.com/Dony2050/bupt-sip-voip/actions/runs/52157613613
 构建环境    Windows Server 2025，MSVC 19.52.37032.0，CMake + Ninja，Release
 依赖       Qt 6.8.3，PJSIP 2.18，SDL2 2.32.10，OpenH264 2.7.0，libvpx 1.17.0，Opus 1.6.1
 
 BUPT-SipPhone.exe SHA-256
-0f53c146f0b3df98723b7719e4dd4bbdba082e866bb490008ace231ee43d3105
+99f020ca688d923145df07629b6db4926354b31f8fc81cc92522c015a752db4a
 BUPT-SipPhone-win64.zip SHA-256
-92c31c533c34c8856790731b1031d8303917fea6902044a25618370560cb9f02
+4c0906f6b9e9c53edad56bb86b37a25f5c5c448a6e57ceb4dcb46d7a1416cb7b
 
 请完整解压，打开 BUPT-SipPhone-win64/README_Windows.txt。程序、Qt 平台插件、编解码器、
 运行库和 Notices 必须保留相对路径。PowerShell 可用 Get-FileHash .\BUPT-SipPhone.exe 验证。
