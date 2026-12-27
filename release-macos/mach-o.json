@@ -2,7 +2,7 @@
   "MacOS/BUPT-SipPhone": {
     "arch": "arm64",
     "minos": "13.0",
-    "sha256": "db59a49b6375bf13497014154bc264ca76c4a06e4565619720b16337016e900b"
+    "sha256": "ea8cc652467fd3cc337b88d2ab9a9a31e189f6be39b480c7f33fae8ce2c58228"
   },
   "Frameworks/QtGui.framework/Versions/A/QtGui": {
     "arch": "arm64",

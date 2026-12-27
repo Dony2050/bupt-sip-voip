@@ -8,6 +8,6 @@ NO WARRANTY; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
 Compiled (64-bit) using GCC 13.2.0, with GLib 2.80.0, with libpcap, with POSIX
 capabilities (Linux), with libnl 3, with binary plugins.
 
-Running on Linux 7.0.0-1020-azure, with Intel(R) Xeon(R) 6973P-C (with SSE4.2),
-with 7931 MB of physical memory, with GLib 2.80.0, with libpcap 1.10.4 (with
-TPACKET_V3), with LC_TYPE=C, binary plugins supported.
+Running on Linux 7.0.0-1020-azure, with AMD EPYC 9V74 80-Core Processor (with
+SSE4.2), with 7932 MB of physical memory, with GLib 2.80.0, with libpcap 1.10.4
+(with TPACKET_V3), with LC_TYPE=C, binary plugins supported.
