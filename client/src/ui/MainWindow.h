@@ -105,6 +105,8 @@ private:
     void updateCallControlStates();
     void refreshAudioRoute();
     void updatePresetComboFromConfig();
+    void rememberServerEndpoints(const bupt::AccountConfig& cfg);
+    QString resolveLanPresetHost() const;
     void ensureDefaultChatTarget();
     void selectChatPeer(const QString& rawUri, bool markRead = true);
     void markPeerRead(const QString& peerKey);
@@ -135,6 +137,11 @@ private:
     bupt::AccountConfig config_;
     std::unique_ptr<bupt::CallStorage> storage_;
     SipEngine* engine_ = nullptr;
+
+    int rememberedLocalPort_ = 5060;
+    int rememberedTurnPort_ = 3478;
+    QString rememberedLanHost_;
+    bool customLanHost_ = false;
 
     bool darkTheme_ = false;  // Crisp Light Theme by default!
     bool autoAnswer_ = false;

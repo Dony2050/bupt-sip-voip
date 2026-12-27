@@ -22,6 +22,7 @@ if SERVER_DIR not in sys.path:
 
 from bupt_sip_server import (  # noqa: E402
     BuptSipServer,
+    _is_usable_lan_ipv4,
     build_ivr_sdp_answer,
     build_response,
     ServerConfig,
@@ -1242,6 +1243,19 @@ class TestBuptSipServer(unittest.IsolatedAsyncioTestCase):
         finally:
             writer.close()
             await writer.wait_closed()
+
+    async def test_wildcard_advertised_ip_and_lan_filter(self):
+        self.assertFalse(_is_usable_lan_ipv4("127.0.0.1"))
+        self.assertFalse(_is_usable_lan_ipv4("169.254.12.34"))
+        self.assertFalse(_is_usable_lan_ipv4("198.18.0.1"))
+        self.assertFalse(_is_usable_lan_ipv4("198.19.255.254"))
+        self.assertTrue(_is_usable_lan_ipv4("10.29.65.235"))
+        self.assertTrue(_is_usable_lan_ipv4("192.168.1.20"))
+        dual = BuptSipServer(ServerConfig(host="0.0.0.0", port=5060, advertised_ip="10.29.65.235"))
+        self.assertEqual(dual.advertised_ip_for("127.0.0.1"), "127.0.0.1")
+        self.assertEqual(dual.advertised_ip_for("10.29.65.99"), "10.29.65.235")
+        self.assertTrue(dual.is_local_uri("sip:3002@127.0.0.1:5060"))
+        self.assertTrue(dual.is_local_uri("sip:3002@10.29.65.235:5060"))
 
 
 if __name__ == "__main__":

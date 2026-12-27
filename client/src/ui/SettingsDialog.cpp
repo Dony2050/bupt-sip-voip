@@ -106,34 +106,69 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     title->setProperty("role", "cardTitle");
     layout->addWidget(title);
 
-    // 3 Clean Preset Chips
+    // 4 Clean Preset Chips matching the header bar
     auto* presetRow = new QHBoxLayout();
     presetRow->setSpacing(8);
 
-    auto* localBtn = new QPushButton(QStringLiteral("本地服务"), card);
+    const auto activeDemoPort = [this]() {
+        const int p = registrarPortSpin_->value();
+        const QString host = registrarHostEdit_->text().trimmed();
+        return (p > 0 && host != QStringLiteral("10.105.240.15")) ? p : 5060;
+    };
+    const auto activeTurnPort = [this]() {
+        const QString t = turnServerEdit_->text().trimmed();
+        const int colon = t.lastIndexOf(':');
+        if (colon > 0) {
+            bool ok = false;
+            const int p = t.mid(colon + 1).toInt(&ok);
+            if (ok && p > 0 && p <= 65535) return p;
+        }
+        return 3478;
+    };
+
+    auto* localBtn = new QPushButton(QStringLiteral("本地双端"), card);
     localBtn->setProperty("btnRole", "chip");
-    connect(localBtn, &QPushButton::clicked, this, [this]() {
+    localBtn->setToolTip(QStringLiteral("单机双开回环 127.0.0.1"));
+    connect(localBtn, &QPushButton::clicked, this, [this, activeDemoPort, activeTurnPort]() {
         const QString user = usernameEdit_->text().trimmed().isEmpty()
                                  ? QStringLiteral("3001")
                                  : usernameEdit_->text().trimmed();
         const QString pass = AccountConfig::demoPassword(user);
-        auto preset = AccountConfig::localServerPreset(user, pass, localPortSpin_->value());
+        auto preset = AccountConfig::localServerPreset(user, pass, 0, activeDemoPort(), activeTurnPort());
+        preset.localAddress = QStringLiteral("127.0.0.1");
+        loadServerPreset(preset);
+    });
+
+    auto* lanBtn = new QPushButton(QStringLiteral("局域网跨设备"), card);
+    lanBtn->setProperty("btnRole", "chip");
+    lanBtn->setToolTip(QStringLiteral("自动填入本机局域网 IPv4，适合电脑与手机/队友互通"));
+    connect(lanBtn, &QPushButton::clicked, this, [this, activeDemoPort, activeTurnPort]() {
+        const QString user = usernameEdit_->text().trimmed().isEmpty()
+                                 ? QStringLiteral("3001")
+                                 : usernameEdit_->text().trimmed();
+        const QString pass = AccountConfig::demoPassword(user);
+        const QString lanIp = SipEngine::detectLanIpv4();
+        auto preset = AccountConfig::lanServerPreset(lanIp, user, pass, activeDemoPort(), activeTurnPort());
         loadServerPreset(preset);
     });
 
     auto* p2pBtn = new QPushButton(QStringLiteral("P2P 直连"), card);
     p2pBtn->setProperty("btnRole", "chip");
+    p2pBtn->setToolTip(QStringLiteral("无服务器直连，自动错开 3001(5062) / 3002(5064) 端口"));
     connect(p2pBtn, &QPushButton::clicked, this, [this]() {
         const QString user = usernameEdit_->text().trimmed().isEmpty()
                                  ? QStringLiteral("3001")
                                  : usernameEdit_->text().trimmed();
-        const int port = localPortSpin_->value() > 0 ? localPortSpin_->value() : 5062;
+        const int port = (p2pModeCheck_->isChecked() && localPortSpin_->value() > 0)
+                             ? localPortSpin_->value()
+                             : AccountConfig::defaultP2pPort(user);
         auto preset = AccountConfig::p2pDirectPreset(user, port);
         loadServerPreset(preset);
     });
 
-    auto* buptBtn = new QPushButton(QStringLiteral("北邮校内 10.105.240.15"), card);
+    auto* buptBtn = new QPushButton(QStringLiteral("北邮校内"), card);
     buptBtn->setProperty("btnRole", "chip");
+    buptBtn->setToolTip(QStringLiteral("北邮校内呼叫中心 10.105.240.15:5060"));
     connect(buptBtn, &QPushButton::clicked, this, [this]() {
         const QString user = usernameEdit_->text().trimmed().isEmpty()
                                  ? QStringLiteral("3001")
@@ -143,6 +178,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     });
 
     presetRow->addWidget(localBtn);
+    presetRow->addWidget(lanBtn);
     presetRow->addWidget(p2pBtn);
     presetRow->addWidget(buptBtn);
     presetRow->addStretch(1);

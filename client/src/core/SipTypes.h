@@ -58,23 +58,67 @@ struct AccountConfig {
         return {};
     }
 
+    static int defaultP2pPort(const QString& user) {
+        if (user == QStringLiteral("3002")) return 5064;
+        if (user == QStringLiteral("3003")) return 5066;
+        return 5062;
+    }
+
     static AccountConfig localServerPreset(const QString& user = QStringLiteral("3001"),
                                            const QString& pass = QStringLiteral("bupt3001"),
-                                           int localPort = 0) {
+                                           int localPort = 0,
+                                           int serverPort = 5060,
+                                           int turnPort = 3478) {
+        const int sipPort = (serverPort > 0 && serverPort <= 65535) ? serverPort : 5060;
+        const int tPort = (turnPort > 0 && turnPort <= 65535) ? turnPort : 3478;
         AccountConfig cfg;
         cfg.profileName = user.isEmpty() ? QStringLiteral("local") : user;
         cfg.displayName = QStringLiteral("BUPT 分机 %1").arg(user);
         cfg.username = user;
         cfg.password = pass;
         cfg.registrarHost = QStringLiteral("127.0.0.1");
-        cfg.registrarPort = 5060;
+        cfg.registrarPort = sipPort;
         cfg.localUdpPort = localPort;
         cfg.useTcp = false;
         cfg.p2pMode = false;
         cfg.enableIce = false;
         cfg.stunServer.clear();
         cfg.enableTurn = false;
-        cfg.turnServer = QStringLiteral("127.0.0.1:3478");
+        cfg.turnServer = QStringLiteral("127.0.0.1:%1").arg(tPort);
+        cfg.turnUser = QStringLiteral("bupt");
+        cfg.turnPass = QStringLiteral("bupt2026");
+        cfg.enableRport = true;
+        cfg.allowContactRewrite = true;
+        cfg.keepAliveSec = 15;
+        cfg.enableVideo = true;
+        cfg.useColorbarSource = false;
+        cfg.useNullAudio = false;
+        return cfg;
+    }
+
+    static AccountConfig lanServerPreset(const QString& lanHost,
+                                         const QString& user = QStringLiteral("3001"),
+                                         const QString& pass = QStringLiteral("bupt3001"),
+                                         int serverPort = 5060,
+                                         int turnPort = 3478) {
+        const QString host = lanHost.trimmed().isEmpty() ? QStringLiteral("127.0.0.1") : lanHost.trimmed();
+        const int sipPort = (serverPort > 0 && serverPort <= 65535) ? serverPort : 5060;
+        const int tPort = (turnPort > 0 && turnPort <= 65535) ? turnPort : 3478;
+        AccountConfig cfg;
+        cfg.profileName = user.isEmpty() ? QStringLiteral("lan") : user;
+        cfg.displayName = QStringLiteral("BUPT 分机 %1").arg(user);
+        cfg.username = user;
+        cfg.password = pass;
+        cfg.registrarHost = host;
+        cfg.registrarPort = sipPort;
+        cfg.localUdpPort = 0;
+        cfg.localAddress.clear();
+        cfg.useTcp = false;
+        cfg.p2pMode = false;
+        cfg.enableIce = false;
+        cfg.stunServer.clear();
+        cfg.enableTurn = false;
+        cfg.turnServer = QStringLiteral("%1:%2").arg(host).arg(tPort);
         cfg.turnUser = QStringLiteral("bupt");
         cfg.turnPass = QStringLiteral("bupt2026");
         cfg.enableRport = true;

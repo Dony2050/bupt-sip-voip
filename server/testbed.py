@@ -20,6 +20,8 @@ from lab_services import service_ready, turn_command
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
+sys.path.insert(0, str(HERE / "sip_server"))
+from bupt_sip_server import detect_lan_ip
 LOCAL = "127.0.0.1"
 
 
@@ -140,8 +142,15 @@ class Manager:
 
 
 def start(manager, args, demo):
-    sip_ip = args.sip_host or args.lan_ip or LOCAL
-    turn_ip = args.lan_ip or LOCAL
+    detected_lan = (args.lan_ip or detect_lan_ip()) if (demo and args.lan) else LOCAL
+    if demo and args.lan:
+        sip_ip = "0.0.0.0"
+        turn_ip = detected_lan
+        if not args.advertised_ip and detected_lan != LOCAL:
+            args.advertised_ip = detected_lan
+    else:
+        sip_ip = args.sip_host or args.lan_ip or LOCAL
+        turn_ip = args.lan_ip or LOCAL
     sip = [sys.executable, "-u", str(HERE / "sip_server/bupt_sip_server.py"),
            "--host", sip_ip, "--port", str(args.sip_port)]
     if args.advertised_ip:
@@ -155,12 +164,12 @@ def start(manager, args, demo):
         if value is not None:
             sip.extend(["--" + key.replace("_", "-"), str(value)])
     manager.start("sip", sip, (sip_ip, args.sip_port), tcp=not args.no_tcp)
-    print(f"SIP {sip_ip}:{args.sip_port}")
+    print(f"SIP {sip_ip}:{args.sip_port}" + (f" (局域网地址 {detected_lan}:{args.sip_port})" if demo and args.lan else ""))
     if demo and not shutil.which("turnserver") and not args.ice:
         print("未安装 coturn，单机演示仅启用 SIP。可安装 coturn 后用 --ice 测试")
         args.no_turn = True
     if not args.no_turn:
-        cmd = turn_command(turn_ip, args.turn_port, manager.directory, 45400 if demo else 49152)
+        cmd = turn_command(turn_ip, args.turn_port, manager.directory, 45400 if (demo and not args.lan) else 49152)
         manager.start("turn", cmd, (turn_ip, args.turn_port))
         print(f"STUN/TURN {turn_ip}:{args.turn_port}")
     if not demo:
@@ -180,10 +189,20 @@ def start(manager, args, demo):
         elif args.virtual:
             cmd += ["--colorbar", "--null-audio"]
         if args.ice:
-            cmd += ["--stun", f"{LOCAL}:{args.turn_port}", "--turn", f"{LOCAL}:{args.turn_port}",
+            cmd += ["--stun", f"{turn_ip}:{args.turn_port}", "--turn", f"{turn_ip}:{args.turn_port}",
                     "--turn-user", "bupt", "--turn-pass", "bupt2026"]
         manager.start(user, cmd, sip_log=manager.logs / "sip.log")
-    print("本地演示已就绪。拨 12345 试音或呼叫另一个分机。结束时运行 demo/stop_demo.command")
+    if args.lan:
+        if detected_lan != LOCAL:
+            print(f"课堂多场景演示已就绪（当前局域网 IP: {detected_lan}）：")
+            print(f"  1) 本机双端：直接互拨 3001 / 3002 或拨 12345 试音")
+            print(f"  2) 手机/队友跨设备：窗口右上角选「局域网 ({detected_lan})」，对端连 {detected_lan}:{args.sip_port}（分机 3002/bupt3002 或 3003/bupt3003）")
+            print(f"  3) P2P 直连：窗口右上角选「P2P 直连」（自动错开 5062 / 5064 端口）")
+            print("结束演示请双击或运行 demo/stop_demo.command")
+        else:
+            print("课堂演示已就绪（未检测到局域网网卡，当前仅限本机回环）。结束时运行 demo/stop_demo.command")
+    else:
+        print("本地演示已就绪。拨 12345 试音或呼叫另一个分机。结束时运行 demo/stop_demo.command")
 
 
 def main():
@@ -194,6 +213,7 @@ def main():
     p.add_argument("--no-turn", action="store_true")
     p.add_argument("--no-tcp", action="store_true")
     p.add_argument("--ice", action="store_true", help="单机演示启用 ICE 与 TURN 候选")
+    p.add_argument("--lan", action="store_true", help="课堂多场景演示：SIP 监听 0.0.0.0:5060，支持页面右上角一键切本机双端/局域网跨设备/P2P")
     p.add_argument("--virtual", action="store_true", help="单机演示 3001 也使用测试源，无需设备权限")
     p.add_argument("--sip-port", type=int)
     p.add_argument("--turn-port", type=int)
@@ -208,14 +228,16 @@ def main():
         p.add_argument(flag, type=lambda value: str(ipaddress.IPv4Address(value)))
     args = p.parse_args()
     demo = args.action.endswith("demo")
-    if demo and (args.sip_host or args.lan_ip or args.accounts_file or args.advertised_ip):
-        p.error("单机演示使用独立的本地回环环境。局域网请用 start_testbed.sh")
+    if demo and not args.lan and (args.sip_host or args.lan_ip or args.accounts_file or args.advertised_ip):
+        p.error("单机演示使用独立的本地回环环境。局域网请用 start_testbed.sh 或 demo --lan")
+    if demo and args.lan and (args.sip_host or args.accounts_file):
+        p.error("课堂演示自动绑定 0.0.0.0 并探测局域网地址，如需指定网卡请用 --lan-ip")
     if args.ice and args.no_turn:
         p.error("--ice 与 --no-turn 不能同时使用")
     if args.sip_port is None:
-        args.sip_port = 15060 if demo else 5060
+        args.sip_port = 5060 if (not demo or args.lan) else 15060
     if args.turn_port is None:
-        args.turn_port = 13478 if demo else 3478
+        args.turn_port = 3478 if (not demo or args.lan) else 13478
     if not all(1 <= x <= 65535 for x in (args.sip_port, args.turn_port)):
         p.error("端口必须为 1–65535")
     directory = Path(os.getenv("BUPT_DEMO_DIR", Path.home() / ".bupt_sipphone/demo") if demo else

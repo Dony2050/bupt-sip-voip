@@ -18,6 +18,9 @@ public:
     explicit SipEngine(QObject* parent = nullptr);
     ~SipEngine() override;
 
+    static QString detectLanIpv4(const QString& targetHost = QString());
+    static bool isOwnIpv4(const QString& address);
+
     Q_INVOKABLE bool initialize(const bupt::AccountConfig& cfg);
     Q_INVOKABLE void shutdown();
     Q_INVOKABLE bool applyAccountConfig(const bupt::AccountConfig& cfg);

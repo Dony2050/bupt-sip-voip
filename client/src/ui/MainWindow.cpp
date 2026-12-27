@@ -449,6 +449,7 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
     resize(QGuiApplication::platformName() == QStringLiteral("offscreen") ? preferred : preferred.boundedTo(available));
 
     engine_ = new SipEngine(this);
+    rememberServerEndpoints(config_);
 
     buildUi();
     connectEngineSignals();
@@ -470,9 +471,11 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
     QTimer::singleShot(40, this, [this]() {
         const bool ok = engine_->initialize(config_);
         engineInitialized_ = ok;
+        syncDialTargets();
         ensureDefaultChatTarget();
         refreshConversationsList();
         refreshChatView();
+        updatePresetComboFromConfig();
         refreshHeaderBadges();
         if (ok && config_.enableVideo && config_.usesVirtualSource()) {
             engine_->togglePreview(true);
@@ -632,12 +635,13 @@ QWidget* MainWindow::buildHeaderBar() {
     regStatusPill_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     setPillStyle(regStatusPill_, "offline");
 
-    // (2) Compact server preset selector
+    // (2) Compact 4-mode scenario preset selector
     presetCombo_ = new QComboBox(bar);
     presetCombo_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
     presetCombo_->setFixedHeight(32);
-    presetCombo_->setMinimumWidth(168);
-    presetCombo_->addItem(QStringLiteral("本地呼叫中心"), QStringLiteral("local"));
+    presetCombo_->setMinimumWidth(204);
+    presetCombo_->addItem(QStringLiteral("本地双端 (127.0.0.1)"), QStringLiteral("local"));
+    presetCombo_->addItem(QStringLiteral("局域网跨设备"), QStringLiteral("lan"));
     presetCombo_->addItem(QStringLiteral("P2P 直连"), QStringLiteral("p2p"));
     presetCombo_->addItem(QStringLiteral("北邮校内 10.105.240.15"), QStringLiteral("bupt"));
     connect(presetCombo_, QOverload<int>::of(&QComboBox::activated),
@@ -1729,11 +1733,41 @@ void MainWindow::onHeaderPresetActivated(int comboIdx) {
     const QString pass = AccountConfig::demoPassword(user);
 
     if (key == QStringLiteral("p2p")) {
-        nextCfg = AccountConfig::p2pDirectPreset(user, config_.localUdpPort > 0 ? config_.localUdpPort : 5062);
+        const int p2pPort = (config_.p2pMode && config_.localUdpPort > 0)
+                                ? config_.localUdpPort
+                                : AccountConfig::defaultP2pPort(user);
+        nextCfg = AccountConfig::p2pDirectPreset(user, p2pPort);
+    } else if (key == QStringLiteral("lan")) {
+        const QString lanHost = resolveLanPresetHost();
+        nextCfg = AccountConfig::lanServerPreset(lanHost, user, pass, rememberedLocalPort_, rememberedTurnPort_);
+        nextCfg.profileName = config_.profileName;
+        nextCfg.copyMediaFrom(config_);
+        const QHostAddress ip(lanHost);
+        if (lanHost.isEmpty() || ip.isLoopback()) {
+            updatePresetComboFromConfig();
+            settingsPage_->loadConfig(nextCfg);
+            selectPage(4);
+            showNotice(QStringLiteral("未检测到可用局域网 IPv4，请连接 Wi-Fi/热点或手动输入服务器地址"));
+            return;
+        }
+        if (pass.isEmpty()) {
+            updatePresetComboFromConfig();
+            settingsPage_->loadConfig(nextCfg);
+            selectPage(4);
+            showNotice(QStringLiteral("请填写局域网服务器的分机密码，保存后切换"));
+            return;
+        }
+        if (applyNewConfig(nextCfg)) {
+            showNotice(QStringLiteral("已切至局域网 %1:%2 — 手机/队友连此地址（分机 3002/3003）")
+                           .arg(lanHost)
+                           .arg(nextCfg.registrarPort));
+        }
+        return;
     } else if (key == QStringLiteral("bupt")) {
         nextCfg = AccountConfig::buptCampusPreset(user);
     } else {
-        nextCfg = AccountConfig::localServerPreset(user, pass, config_.localUdpPort);
+        nextCfg = AccountConfig::localServerPreset(user, pass, 0, rememberedLocalPort_, rememberedTurnPort_);
+        nextCfg.localAddress = QStringLiteral("127.0.0.1");
     }
     nextCfg.profileName = config_.profileName;
     nextCfg.copyMediaFrom(config_);
@@ -1744,7 +1778,9 @@ void MainWindow::onHeaderPresetActivated(int comboIdx) {
         showNotice(QStringLiteral("请填写该服务器的分机和密码，保存后才会切换"));
         return;
     }
-    applyNewConfig(nextCfg);
+    if (applyNewConfig(nextCfg) && key == QStringLiteral("p2p") && engine_) {
+        showNotice(QStringLiteral("已切至 P2P 直连 — 本机地址 %1").arg(engine_->localSipUri()));
+    }
 }
 
 void MainWindow::onStartCall(const QString& rawUri, bool withVideo) {
@@ -2339,7 +2375,10 @@ void MainWindow::refreshHeaderBadges() {
         regStatusPill_->setText(QStringLiteral("● P2P 直连 · %1:%2").arg(config_.username).arg(port));
         setPillStyle(regStatusPill_, "p2p");
     } else if (registered_) {
-        regStatusPill_->setText(QStringLiteral("● 已注册 %1@%2").arg(config_.username, config_.registrarHost));
+        const QString hostText = config_.registrarPort > 0 && config_.registrarPort != 5060
+                                     ? QStringLiteral("%1:%2").arg(config_.registrarHost).arg(config_.registrarPort)
+                                     : config_.registrarHost;
+        regStatusPill_->setText(QStringLiteral("● 已注册 %1@%2").arg(config_.username, hostText));
         setPillStyle(regStatusPill_, "online");
     } else if (lastRegStatusCode_ >= 400) {
         regStatusPill_->setText(QStringLiteral("● 注册失败 (%1)").arg(lastRegStatusCode_));
@@ -2449,16 +2488,32 @@ void MainWindow::syncDialTargets() {
     const bool demo = !config_.p2pMode && config_.registrarHost != QStringLiteral("10.105.240.15");
     const QString ext = demo ? dialUri(peer, config_) : QString();
     const QString ivr = config_.p2pMode ? QString() : dialUri(QStringLiteral("12345"), config_);
-    const bool loopback = config_.p2pMode && config_.localAddress == QStringLiteral("127.0.0.1");
-    const QString direct = loopback ? (isB ? QStringLiteral("sip:3001@127.0.0.1:5062") :
-                                            QStringLiteral("sip:3002@127.0.0.1:5064")) : QString();
+    QString direct;
+    if (config_.p2pMode) {
+        QString bindHost = config_.localAddress.trimmed();
+        if (bindHost.isEmpty() && engine_ && engine_->isInitialized()) {
+            const QString uri = engine_->localSipUri();
+            const int atIdx = uri.indexOf('@');
+            if (atIdx >= 0) {
+                bindHost = uri.mid(atIdx + 1).section(':', 0, 0).section(';', 0, 0);
+            }
+        }
+        const bool demoPair = config_.username == QStringLiteral("3001") || config_.username == QStringLiteral("3002");
+        if (bindHost == QStringLiteral("127.0.0.1")) {
+            direct = isB ? QStringLiteral("sip:3001@127.0.0.1:5062") : QStringLiteral("sip:3002@127.0.0.1:5064");
+        } else if (demoPair && !bindHost.isEmpty()) {
+            direct = isB ? QStringLiteral("sip:3001@%1:5062").arg(bindHost)
+                         : QStringLiteral("sip:3002@%1:5064").arg(bindHost);
+        }
+    }
     quickExtension_->setText(QStringLiteral("分机 ") + peer);
     quickExtension_->setVisible(demo);
     quickExtension_->setToolTip(ext);
     quickIvr_->setVisible(!ivr.isEmpty());
     quickIvr_->setToolTip(ivr);
-    quickDirect_->setText(QStringLiteral("单机直连 ") + direct.section(':', -1));
-    quickDirect_->setVisible(loopback);
+    quickDirect_->setText((direct.contains(QStringLiteral("@127.0.0.1:")) ? QStringLiteral("单机直连 ") : QStringLiteral("直连 "))
+                          + direct.section(':', -1));
+    quickDirect_->setVisible(!direct.isEmpty());
     quickDirect_->setToolTip(direct);
     idleUriEdit_->setPlaceholderText(config_.p2pMode ? QStringLiteral("粘贴对方的本机 SIP 地址，如 sip:3002@192.168.1.8:5064")
                                                     : QStringLiteral("请输入分机号或完整 SIP URI"));
@@ -2540,14 +2595,64 @@ void MainWindow::updateCallControlStates() {
     syncVideoControls();
 }
 
+void MainWindow::rememberServerEndpoints(const bupt::AccountConfig& cfg) {
+    const QString host = cfg.registrarHost.trimmed();
+    const bool isLoopback = host.isEmpty() || QHostAddress(host).isLoopback() ||
+                            host.compare(QStringLiteral("localhost"), Qt::CaseInsensitive) == 0;
+    if (!cfg.p2pMode && host != QStringLiteral("10.105.240.15")) {
+        if (cfg.registrarPort > 0 && cfg.registrarPort <= 65535) {
+            rememberedLocalPort_ = cfg.registrarPort;
+        }
+        if (!isLoopback) {
+            rememberedLanHost_ = host;
+            customLanHost_ = !SipEngine::isOwnIpv4(host);
+        }
+    }
+    const QString turn = cfg.turnServer.trimmed();
+    const int colon = turn.lastIndexOf(':');
+    if (colon > 0) {
+        bool ok = false;
+        const int port = turn.mid(colon + 1).toInt(&ok);
+        if (ok && port > 0 && port <= 65535) {
+            rememberedTurnPort_ = port;
+        }
+    }
+}
+
+QString MainWindow::resolveLanPresetHost() const {
+    if (customLanHost_ && !rememberedLanHost_.isEmpty()) {
+        return rememberedLanHost_;
+    }
+    const QString detected = SipEngine::detectLanIpv4();
+    if (!detected.isEmpty() && !QHostAddress(detected).isLoopback()) {
+        return detected;
+    }
+    return rememberedLanHost_;
+}
+
 void MainWindow::updatePresetComboFromConfig() {
     presetCombo_->blockSignals(true);
+    const int lanIdx = presetCombo_->findData(QStringLiteral("lan"));
+    if (lanIdx >= 0) {
+        const QString lanHost = resolveLanPresetHost();
+        const bool hasLan = !lanHost.isEmpty() && !QHostAddress(lanHost).isLoopback();
+        presetCombo_->setItemText(lanIdx, hasLan ? QStringLiteral("局域网 (%1)").arg(lanHost)
+                                                 : QStringLiteral("局域网跨设备"));
+    }
+    const QString host = config_.registrarHost.trimmed();
+    const bool isLoopback = host.isEmpty() || QHostAddress(host).isLoopback() ||
+                            host.compare(QStringLiteral("localhost"), Qt::CaseInsensitive) == 0;
+    QString activeKey = QStringLiteral("local");
     if (config_.p2pMode) {
-        presetCombo_->setCurrentIndex(1);
-    } else if (config_.registrarHost == QStringLiteral("10.105.240.15")) {
-        presetCombo_->setCurrentIndex(2);
-    } else {
-        presetCombo_->setCurrentIndex(0);
+        activeKey = QStringLiteral("p2p");
+    } else if (host == QStringLiteral("10.105.240.15")) {
+        activeKey = QStringLiteral("bupt");
+    } else if (!isLoopback) {
+        activeKey = QStringLiteral("lan");
+    }
+    const int idx = presetCombo_->findData(activeKey);
+    if (idx >= 0) {
+        presetCombo_->setCurrentIndex(idx);
     }
     presetCombo_->blockSignals(false);
 }
@@ -2733,6 +2838,7 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
         }
     }
     if (ok && saved) {
+        rememberServerEndpoints(config_);
         settingsPage_->loadConfig(config_);
         sipInspector_->clear();
         lastNatResult_ = {};
@@ -2988,12 +3094,19 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
     if (cmd == QStringLiteral("apply_preset")) {
         const QString preset = obj.value(QStringLiteral("preset")).toString(QStringLiteral("local"));
         const QString user = obj.value(QStringLiteral("user")).toString(config_.username);
+        const bool demoPreset = preset == QStringLiteral("local") || preset == QStringLiteral("lan");
         const QString pass = obj.value(QStringLiteral("password")).toString(
-            preset == QStringLiteral("local") ? AccountConfig::demoPassword(user) : QString());
+            demoPreset ? AccountConfig::demoPassword(user) : QString());
         const int port = obj.value(QStringLiteral("port")).toInt(config_.localUdpPort);
         AccountConfig nextCfg;
         if (preset == QStringLiteral("p2p")) {
             nextCfg = AccountConfig::p2pDirectPreset(user, port);
+        } else if (preset == QStringLiteral("lan")) {
+            const QString server = obj.value(QStringLiteral("server")).toString(resolveLanPresetHost());
+            nextCfg = AccountConfig::lanServerPreset(server, user, pass,
+                                                     obj.value(QStringLiteral("serverPort")).toInt(rememberedLocalPort_),
+                                                     obj.value(QStringLiteral("turnPort")).toInt(rememberedTurnPort_));
+            nextCfg.localUdpPort = port;
         } else if (preset == QStringLiteral("bupt")) {
             nextCfg = AccountConfig::buptCampusPreset(user, pass);
         } else {

@@ -27,6 +27,7 @@ import secrets
 import signal
 import socket
 import struct
+import subprocess
 import sys
 import time
 from typing import Any, Callable, Deque, Dict, List, Optional, Set, Tuple
@@ -1282,13 +1283,109 @@ class SipTcpConnection(asyncio.Protocol):
 # Core BUPT SIP Server
 # ---------------------------------------------------------------------------
 
+_VIRTUAL_IFACE_PREFIXES = (
+    "lo",
+    "utun",
+    "tun",
+    "tap",
+    "bridge",
+    "awdl",
+    "llw",
+    "vmnet",
+    "vmenet",
+    "docker",
+    "veth",
+    "br-",
+    "virbr",
+    "wg",
+    "tailscale",
+)
+
+
+def _is_usable_lan_ipv4(ip_str: str) -> bool:
+    """Return True for non-loopback, non-link-local, non-fake-IPv4 addresses."""
+    try:
+        addr = ipaddress.IPv4Address(ip_str.strip())
+    except ValueError:
+        return False
+    if addr.is_loopback or addr.is_unspecified or addr.is_multicast or addr.is_link_local:
+        return False
+    # Skip RFC 2544 / Clash-Mihomo fake-IP TUN range (198.18.0.0/15)
+    if addr in ipaddress.IPv4Network("198.18.0.0/15"):
+        return False
+    return True
+
+
 def detect_lan_ip() -> str:
     """Best-effort detection of primary LAN IPv4 address without sending packets."""
+    for probe in (("10.255.255.255", 1), ("192.168.0.1", 1)):
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.connect(probe)
+                ip = s.getsockname()[0]
+                if _is_usable_lan_ipv4(ip):
+                    return ip
+        except OSError:
+            pass
+
+    if sys.platform == "darwin":
+        try:
+            out = subprocess.check_output(["ifconfig"], text=True, errors="replace", timeout=3)
+            active_candidates: List[Tuple[int, str]] = []
+            iface = ""
+            iface_ips: List[str] = []
+            iface_active = False
+
+            def flush() -> None:
+                if not iface or any(iface.lower().startswith(p) for p in _VIRTUAL_IFACE_PREFIXES):
+                    return
+                for candidate in iface_ips:
+                    if _is_usable_lan_ipv4(candidate):
+                        priority = 0 if (iface_active and iface.startswith("en")) else (1 if iface_active else 2)
+                        active_candidates.append((priority, candidate))
+
+            for line in out.splitlines():
+                if line and not line[0].isspace() and ":" in line:
+                    flush()
+                    iface = line.split(":", 1)[0].strip()
+                    iface_ips = []
+                    iface_active = False
+                else:
+                    s = line.strip()
+                    if s.startswith("status:") and "active" in s:
+                        iface_active = True
+                    elif s.startswith("inet "):
+                        parts = s.split()
+                        if len(parts) >= 2:
+                            iface_ips.append(parts[1])
+            flush()
+            if active_candidates:
+                active_candidates.sort(key=lambda item: item[0])
+                return active_candidates[0][1]
+        except Exception:
+            pass
+    elif sys.platform.startswith("linux"):
+        try:
+            out = subprocess.check_output(
+                ["ip", "-4", "-o", "addr", "show", "scope", "global"],
+                text=True,
+                errors="replace",
+                timeout=3,
+            )
+            for line in out.splitlines():
+                parts = line.split()
+                if len(parts) >= 4:
+                    iface = parts[1]
+                    ip = parts[3].split("/", 1)[0]
+                    if not any(iface.lower().startswith(p) for p in _VIRTUAL_IFACE_PREFIXES) and _is_usable_lan_ipv4(ip):
+                        return ip
+        except Exception:
+            pass
+
     try:
-        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-            s.connect(("10.255.255.255", 1))
-            ip = s.getsockname()[0]
-            if ip and not ip.startswith("0."):
+        for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+            ip = info[4][0]
+            if _is_usable_lan_ipv4(ip):
                 return ip
     except OSError:
         pass
@@ -1464,13 +1561,13 @@ class BuptSipServer:
 
     def advertised_ip_for(self, peer_ip: str) -> str:
         """Choose the cleanest routable server IP for a given peer."""
+        if self.config.host in ("0.0.0.0", "", "::"):
+            if peer_ip.startswith("127.") or peer_ip == "::1":
+                return "127.0.0.1"
+            return self.config.advertised_ip or self._lan_ip
         if self.config.advertised_ip:
             return self.config.advertised_ip
-        if self.config.host not in ("0.0.0.0", "", "::"):
-            return self.config.host
-        if peer_ip.startswith("127.") or peer_ip == "::1":
-            return "127.0.0.1"
-        return self._lan_ip
+        return self.config.host
 
     def is_local_uri(self, uri_str: str) -> bool:
         uri = parse_sip_uri(uri_str)

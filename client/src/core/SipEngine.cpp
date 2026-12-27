@@ -1006,6 +1006,15 @@ SipEngine::~SipEngine() {
     shutdown();
 }
 
+QString SipEngine::detectLanIpv4(const QString& targetHost) {
+    return resolveLocalIpv4(targetHost);
+}
+
+bool SipEngine::isOwnIpv4(const QString& address) {
+    const QHostAddress ip(address.trimmed());
+    return ip.protocol() == QAbstractSocket::IPv4Protocol && QNetworkInterface::allAddresses().contains(ip);
+}
+
 bool SipEngine::initialize(const AccountConfig& cfg) {
     const QString validation = configError(cfg);
     if (!validation.isEmpty()) {
