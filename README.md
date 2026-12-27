@@ -10,7 +10,7 @@
 
 ## 从交付包启动
 
-程序构建与协议实验对应应用提交 `455aea9`。后续文档与采集结果单独归档。Git 工作树不跟踪二进制发行包，课程交付 ZIP 包含程序。仅有源码时按下文编译。全程使用自己的设备与授权实验网，建议佩戴耳机。
+程序构建与协议实验对应应用提交 `cc3202b`。后续文档与采集结果单独归档。Git 工作树不跟踪二进制发行包，课程交付 ZIP 包含程序。仅有源码时按下文编译。全程使用自己的设备与授权实验网，建议佩戴耳机。
 
 | 环境 | 启动方法 | 已验证的范围 |
 |---|---|---|
@@ -30,11 +30,13 @@ macOS 的 app 为本地临时签名，未做公证。部署目标为 13.0，本�
 
 ```bash
 ./demo/start_dual_demo.command --virtual --no-turn
+# 课堂多场景一键启动（同时支持窗口右上角切换 本地双端 / 局域网跨设备 / P2P 直连 / 北邮校内）
+./demo/start_classroom_demo.command
 # 在 3001 拨 3002，另一窗口接听。演示结束后执行
 ./demo/stop_demo.command
 ```
 
-移除 `--virtual` 让 3001 使用本机音视频设备。3002 始终用 Studio Cam 和空声卡，避免争用硬件。`--virtual` 让两端都只用媒体时钟，能看视频，听不到人声。要验证双向音频和静音效果，使用下文的双音回归或两台实体设备。要用真人耳机听回声，从 3001 拨 12345。要演示 ICE，安装 coturn 并停止上一轮，再运行 `./demo/start_dual_demo.command --virtual --ice`。双开端口为 SIP 15060、STUN/TURN 13478。脚本优先使用 app，找不到才用 `client/build/BUPT-SipPhone`。可用 `BUPT_CLIENT_BIN` 显式指定。
+移除 `--virtual` 让 3001 使用本机音视频设备。3002 始终用 Studio Cam 和空声卡，避免争用硬件。`--virtual` 让两端都只用媒体时钟，能看视频，听不到人声。要验证双向音频和静音效果，使用下文的双音回归或两台实体设备。要用真人耳机听回声，从 3001 拨 12345。要演示 ICE，安装 coturn 并停止上一轮，再运行 `./demo/start_dual_demo.command --virtual --ice`。纯本机双开端口为 SIP 15060、STUN/TURN 13478；课堂多场景脚本 `start_classroom_demo.command`（Windows 对应 `demo/win_start_classroom.bat`）绑定 `0.0.0.0:5060` 与本机局域网 IP `:3478`，启动后可直接在窗口右上角下拉框一键切换「本地双端」「局域网 (<本机IP>)」「P2P 直连」「北邮校内」。脚本优先使用 app，找不到才用 `client/build/BUPT-SipPhone`。可用 `BUPT_CLIENT_BIN` 显式指定。
 
 **Windows** 在装有 Python 3.9+ 且 `python --version` 可用的电脑上依次运行 `demo/win_start_server.bat`、`demo/win_start_3001.bat` 和 `demo/win_start_3002.bat`。确认两端均已注册。此服务只启动本机 SIP 5060，3001 使用本机设备，3002 用虚拟输入。在客户端退出后，于服务端窗口按 Ctrl+C 结束。Windows 客户端本身不依赖 Python。
 
