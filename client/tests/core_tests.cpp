@@ -46,9 +46,9 @@ int main(int argc, char** argv) {
     CHECK(AccountConfig::defaultP2pPort("3001") == 5062);
     CHECK(AccountConfig::defaultP2pPort("3002") == 5064);
     CHECK(AccountConfig::defaultP2pPort("3003") == 5066);
-    const auto localCustom = AccountConfig::localServerPreset("3002", "bupt3002", 0, 15060, 13478);
-    CHECK(localCustom.registrarHost == "127.0.0.1" && localCustom.registrarPort == 15060 &&
-          localCustom.turnServer == "127.0.0.1:13478");
+    const auto localCustom = AccountConfig::localServerPreset("3002", "bupt3002", 0, 5070, 3479);
+    CHECK(localCustom.registrarHost == "127.0.0.1" && localCustom.registrarPort == 5070 &&
+          localCustom.turnServer == "127.0.0.1:3479");
     const auto lanPreset = AccountConfig::lanServerPreset("10.29.65.235", "3001", "bupt3001", 5060, 3478);
     CHECK(!lanPreset.p2pMode && lanPreset.registrarHost == "10.29.65.235" && lanPreset.registrarPort == 5060 &&
           lanPreset.localAddress.isEmpty() && lanPreset.turnServer == "10.29.65.235:3478");

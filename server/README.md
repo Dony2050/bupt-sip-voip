@@ -10,7 +10,8 @@
 | 本机 SIP + coturn | `./server/start_testbed.sh` | 另启 UDP 3478 和 UDP 中继 49152–49301 |
 | 局域网 | `./server/start_testbed.sh --lan-ip 192.168.1.20` | 两项服务均改为给定网卡地址。替换成本机真实 IPv4 |
 | 停止本轮 | `./server/stop_testbed.sh` | 只处理对应目录记录的进程 |
-| macOS 双开 | `./demo/start_dual_demo.command --virtual --ice` | 单独使用 127.0.0.1 的 15060、13478 和中继 45400–45549 |
+| macOS 双开 | `./demo/start_dual_demo.command --virtual --ice` | 本机回环 127.0.0.1 的 5060、3478 和中继 49152–49301 |
+| 课堂多场景 | `./demo/start_classroom_demo.command` | SIP 绑定 0.0.0.0:5060，TURN 绑定本机局域网 IP:3478，客户端顶栏一键切换本机/局域网/P2P |
 | 结束双开 | `./demo/stop_demo.command` | 先停终端，再停服务 |
 
 管理脚本适用于 macOS/Linux，使用 `fcntl` 文件锁。常规状态文件与日志在 `server/run/managed` 下，可用 `BUPT_RUN_DIR` 调整。双开目录默认 `~/.bupt_sipphone/demo`，可用 `BUPT_DEMO_DIR` 调整。启停需指定同一目录。启动器核对端口、进程身份、参数、带事务标识的 OPTIONS/Binding 响应和客户端注册记录。重复启动相同配置会复用实例，参数改变请先停止。只要一项启动失败，就回收此次新建的进程。
@@ -45,7 +46,7 @@ python3 server/tests/test_sip_server.py -v
 python3 server/tests/test_testbed.py -v
 ```
 
-前一组在临时端口运行 18 项注册、代理、事务与 IVR 用例，后一组检查重复启动、PID 归属和端口冲突回滚。端到端界面测试见 [项目说明](../README.md)。[抓包索引](../docs/抓包索引.md) 中 01、03、06–08 适合逐帧核对。
+前一组在临时端口运行 19 项注册、代理、事务、通告地址与 IVR 用例，后一组检查重复启动、PID 归属和端口冲突回滚。端到端界面测试见 [项目说明](../README.md)。[抓包索引](../docs/抓包索引.md) 中 01、03、06–08 适合逐帧核对。
 
 ### Linux Compose
 

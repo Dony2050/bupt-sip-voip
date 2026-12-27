@@ -169,7 +169,7 @@ def start(manager, args, demo):
         print("未安装 coturn，单机演示仅启用 SIP。可安装 coturn 后用 --ice 测试")
         args.no_turn = True
     if not args.no_turn:
-        cmd = turn_command(turn_ip, args.turn_port, manager.directory, 45400 if (demo and not args.lan) else 49152)
+        cmd = turn_command(turn_ip, args.turn_port, manager.directory, 49152)
         manager.start("turn", cmd, (turn_ip, args.turn_port))
         print(f"STUN/TURN {turn_ip}:{args.turn_port}")
     if not demo:
@@ -235,9 +235,9 @@ def main():
     if args.ice and args.no_turn:
         p.error("--ice 与 --no-turn 不能同时使用")
     if args.sip_port is None:
-        args.sip_port = 5060 if (not demo or args.lan) else 15060
+        args.sip_port = 5060
     if args.turn_port is None:
-        args.turn_port = 3478 if (not demo or args.lan) else 13478
+        args.turn_port = 3478
     if not all(1 <= x <= 65535 for x in (args.sip_port, args.turn_port)):
         p.error("端口必须为 1–65535")
     directory = Path(os.getenv("BUPT_DEMO_DIR", Path.home() / ".bupt_sipphone/demo") if demo else
