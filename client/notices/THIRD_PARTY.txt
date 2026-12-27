@@ -6,6 +6,8 @@ Opus                     https://github.com/xiph/opus
 OpenH264                 https://github.com/cisco/openh264
 libvpx                   https://github.com/webmproject/libvpx
 SDL2 (Windows)           https://github.com/libsdl-org/SDL/tree/SDL2
+Big Buck Bunny (10s 片段) © Blender Foundation | peach.blender.org (CC BY 3.0)
+                         https://creativecommons.org/licenses/by/3.0/
 
 构建方式与源码版本见配套源码中的 client/scripts/、scripts/ 和 .github/workflows/。
 PJSIP 2.18 的 pjsua_call.c 在构建目录应用 client/config/pj_ice_update.cmake 所示的局部改动。
