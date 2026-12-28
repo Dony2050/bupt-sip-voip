@@ -13,6 +13,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHostAddress>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLockFile>
 #include <QNetworkInterface>
@@ -1957,15 +1958,27 @@ void MainWindow::activatePresetByKey(const QString& key) {
         }
         nextCfg.profileName = config_.profileName;
         nextCfg.copyMediaFrom(config_);
-        if (applyNewConfig(nextCfg) && engine_) {
+        const bool alreadyBoundSameP2p =
+            config_.p2pMode && engine_ && engine_->isInitialized() &&
+            config_.localAddress.trimmed() == nextCfg.localAddress.trimmed() &&
+            config_.localUdpPort == nextCfg.localUdpPort &&
+            config_.username == nextCfg.username;
+        const bool ok = alreadyBoundSameP2p ? true : applyNewConfig(nextCfg);
+        if (ok && engine_) {
             if (hasParallelsWindowsP2p()) {
                 const QString winUri = QStringLiteral("sip:3004@%1:5068").arg(parallelsVmIp_);
                 ensureContactExists(QStringLiteral("Windows 11 虚拟机 3004 (P2P)"), winUri,
                                     QStringLiteral("P2P 直连"),
                                     QStringLiteral("Parallels Windows 11 共享网桥直连端"));
+                if (alreadyBoundSameP2p) {
+                    syncDialTargets();
+                    updatePresetComboFromConfig();
+                    refreshHeaderBadges();
+                    refreshSceneGuide(true);
+                }
                 selectChatPeer(winUri, false);
                 ensureParallelsWindowsP2pRunning();
-                showNotice(QStringLiteral("已切至 P2P 直连 (Mac ↔ Win) — 本机 %1，已自动加载 Windows 端 (%2)")
+                showNotice(QStringLiteral("已切至 P2P 直连 (Mac ↔ Win) — 本机 %1，正在弹出 Windows 11 并加载对端 (%2)")
                                .arg(engine_->localSipUri(), winUri));
             } else {
                 showNotice(QStringLiteral("已切至 P2P 直连 — 本机地址 %1").arg(engine_->localSipUri()));
@@ -2904,6 +2917,7 @@ QString MainWindow::resolveLanPresetHost() const {
 
 void MainWindow::refreshParallelsState() {
     parallelsVmName_.clear();
+    parallelsVmHome_.clear();
     parallelsHostIp_.clear();
     parallelsVmIp_.clear();
 #ifdef Q_OS_MACOS
@@ -2938,23 +2952,61 @@ void MainWindow::refreshParallelsState() {
         return;
     }
 
-    QProcess proc;
-    proc.start(prlctlPath, {QStringLiteral("list"), QStringLiteral("-o"), QStringLiteral("status,name")});
-    if (!proc.waitForFinished(1800) || proc.exitStatus() != QProcess::NormalExit || proc.exitCode() != 0) {
-        return;
-    }
-    const QString out = QString::fromUtf8(proc.readAllStandardOutput());
+    auto stateRank = [](const QString& state) -> int {
+        const QString s = state.trimmed().toLower();
+        if (s == QStringLiteral("running")) return 3;
+        if (s == QStringLiteral("paused")) return 2;
+        if (s == QStringLiteral("suspended")) return 1;
+        return 0;
+    };
+
     QString vmName;
-    const auto lines = out.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-    for (const QString& rawLine : lines) {
-        const QString line = rawLine.trimmed();
-        if (!line.startsWith(QStringLiteral("running"), Qt::CaseInsensitive)) {
-            continue;
+    QString vmHome;
+    int bestRank = 0;
+
+    QProcess proc;
+    proc.setStandardInputFile(QProcess::nullDevice());
+    proc.start(prlctlPath, {QStringLiteral("list"), QStringLiteral("-a"), QStringLiteral("-i"), QStringLiteral("-j")});
+    if (proc.waitForFinished(2500) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0) {
+        const QJsonDocument doc = QJsonDocument::fromJson(proc.readAllStandardOutput());
+        if (doc.isArray()) {
+            for (const QJsonValue& val : doc.array()) {
+                if (!val.isObject()) continue;
+                const QJsonObject obj = val.toObject();
+                const QString name = obj.value(QStringLiteral("Name")).toString().trimmed();
+                const int rank = stateRank(obj.value(QStringLiteral("State")).toString());
+                if (rank <= bestRank || !name.contains(QStringLiteral("Windows"), Qt::CaseInsensitive)) {
+                    continue;
+                }
+                bestRank = rank;
+                vmName = name;
+                vmHome = obj.value(QStringLiteral("Home")).toString().trimmed();
+                while (vmHome.size() > 1 && vmHome.endsWith(QLatin1Char('/'))) {
+                    vmHome.chop(1);
+                }
+            }
         }
-        const QString rest = line.mid(7).trimmed();
-        if (rest.contains(QStringLiteral("Windows"), Qt::CaseInsensitive)) {
-            vmName = rest;
-            break;
+    }
+
+    if (vmName.isEmpty()) {
+        QProcess fallback;
+        fallback.setStandardInputFile(QProcess::nullDevice());
+        fallback.start(prlctlPath, {QStringLiteral("list"), QStringLiteral("-a"), QStringLiteral("-o"), QStringLiteral("status,name")});
+        if (!fallback.waitForFinished(2000) || fallback.exitStatus() != QProcess::NormalExit || fallback.exitCode() != 0) {
+            return;
+        }
+        const QString out = QString::fromUtf8(fallback.readAllStandardOutput());
+        const auto lines = out.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+        for (const QString& rawLine : lines) {
+            const QString line = rawLine.trimmed();
+            const int sp = line.indexOf(QLatin1Char(' '));
+            if (sp <= 0) continue;
+            const int rank = stateRank(line.left(sp));
+            const QString rest = line.mid(sp + 1).trimmed();
+            if (rank > bestRank && rest.contains(QStringLiteral("Windows"), Qt::CaseInsensitive)) {
+                bestRank = rank;
+                vmName = rest;
+            }
         }
     }
     if (vmName.isEmpty()) {
@@ -2984,6 +3036,7 @@ void MainWindow::refreshParallelsState() {
         vmIp = QStringLiteral("10.211.55.3");
     }
     parallelsVmName_ = vmName;
+    parallelsVmHome_ = vmHome;
     parallelsHostIp_ = hostIp;
     parallelsVmIp_ = vmIp;
 #endif
@@ -2998,10 +3051,45 @@ void MainWindow::ensureParallelsWindowsP2pRunning() {
     if (!hasParallelsWindowsP2p()) {
         return;
     }
-    QProcess::startDetached(QStringLiteral("/usr/local/bin/prlctl"),
-                            {QStringLiteral("exec"), parallelsVmName_,
-                             QStringLiteral("cmd.exe"), QStringLiteral("/c"),
-                             QStringLiteral("schtasks /Run /TN BUPT_P2P_Demo")});
+    QString logPath = QDir::tempPath() + QStringLiteral("/bupt_win_p2p_launch.log");
+    if (storage_) {
+        const QDir dataDir(storage_->dataDirectory());
+        const QDir siblingLogs(dataDir.filePath(QStringLiteral("../logs")));
+        logPath = siblingLogs.exists()
+                      ? siblingLogs.filePath(QStringLiteral("win_p2p_launch.log"))
+                      : dataDir.filePath(QStringLiteral("win_p2p_launch.log"));
+    }
+    static const QString script = QStringLiteral(
+        "vm=\"$1\"; home=\"$2\"; log=\"$3\"; "
+        "exec </dev/null >>\"$log\" 2>&1; "
+        "echo \"=== $(/bin/date '+%Y-%m-%d %H:%M:%S') launch vm=$vm ===\"; "
+        "st=\"$(/usr/local/bin/prlctl status \"$vm\" 2>/dev/null || true)\"; "
+        "case \"$st\" in "
+        "  *paused*) /usr/local/bin/prlctl resume \"$vm\" || true; sleep 1 ;; "
+        "  *suspended*|*stopped*) /usr/local/bin/prlctl start \"$vm\" || true; sleep 2 ;; "
+        "esac; "
+        "if [ -n \"$home\" ] && [ -e \"$home\" ]; then "
+        "  /usr/bin/open \"$home\" || /usr/bin/open -a \"Parallels Desktop\" || true; "
+        "else "
+        "  /usr/bin/open -a \"Parallels Desktop\" || true; "
+        "fi; "
+        "i=0; "
+        "while [ $i -lt 6 ]; do "
+        "  out=\"$(/usr/local/bin/prlctl exec \"$vm\" cmd.exe /c \"schtasks /Run /TN BUPT_P2P_Demo\" 2>&1)\"; "
+        "  rc=$?; "
+        "  echo \"attempt=$((i+1)) rc=$rc out=$out\"; "
+        "  if [ $rc -eq 0 ]; then exit 0; fi; "
+        "  i=$((i+1)); "
+        "  sleep 1; "
+        "done");
+    QProcess proc;
+    proc.setProgram(QStringLiteral("/bin/sh"));
+    proc.setArguments({QStringLiteral("-c"), script, QStringLiteral("bupt-win-p2p"),
+                       parallelsVmName_, parallelsVmHome_, logPath});
+    proc.setStandardInputFile(QProcess::nullDevice());
+    proc.setStandardOutputFile(QProcess::nullDevice());
+    proc.setStandardErrorFile(QProcess::nullDevice());
+    proc.startDetached();
 #endif
 }
 

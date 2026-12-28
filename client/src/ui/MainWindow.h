@@ -152,6 +152,7 @@ private:
     QString rememberedLanHost_;
     bool customLanHost_ = false;
     QString parallelsVmName_;
+    QString parallelsVmHome_;
     QString parallelsHostIp_;
     QString parallelsVmIp_;
 
