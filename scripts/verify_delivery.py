@@ -9,6 +9,7 @@ from io import BytesIO
 import json
 from pathlib import Path
 import plistlib
+import posixpath
 import re
 import struct
 import sys
@@ -26,6 +27,7 @@ WINDOWS_DIR = "BUPT-SipPhone-win64"
 WIN_ZIP = Path("release-windows") / (WINDOWS_DIR + ".zip")
 MAC_ZIP = Path("release-macos/BUPT-SipPhone-macos-arm64.zip")
 STAMPS = "docs/交付校验.json"
+DESKTOP = "docs/桌面发行校验.json"
 DECK = "presentation/BUPT_计网实验_基于PJSIP的音视频SIP通信系统汇报"
 REPORT = "report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现"
 
@@ -51,8 +53,8 @@ def file_hash(path):
     return h.hexdigest()
 
 
-def check_stamps(root, stamps):
-    for name, expected in stamps["files"].items():
+def check_fingerprints(root, files):
+    for name, expected in files.items():
         p = root / name
         check(root in p.resolve().parents and not p.is_symlink(), f"Invalid tracked path: {name}")
         content = p.read_bytes()
@@ -60,9 +62,24 @@ def check_stamps(root, stamps):
         if sha(content) != expected:
             check(b"\0" not in content and sha(content.replace(b"\r\n", b"\n")) == expected,
                   f"Changed since the recorded build or document export: {name}")
+
+def check_stamps(root, stamps):
+    check_fingerprints(root, stamps["files"])
     check((root / "client/src/core/SipEngine.cpp").is_file() and
           "client/src/core/SipEngine.cpp" in stamps["files"] and DECK + ".pptx" in stamps["files"],
           "Missing application or document fingerprints")
+
+
+def check_archived_evidence(root, stamps):
+    # These files still describe the original experiment. The code, user
+    # guides and Office documents now belong to a later Git revision.
+    paths = ("captures/", "docs/媒体时间轴.json", "docs/ice-baseline/", "docs/control-exit/",
+             "docs/windows-path/", "release-macos/long-call/", "release-macos/cocoa_direct.json",
+             "release-macos/ice_repeated.json", "release-macos/e2e_run_report.json",
+             "release-windows/e2e_run_report.json")
+    files = {name: digest for name, digest in stamps["files"].items() if name.startswith(paths)}
+    check(all(any(name.startswith(p) for name in files) for p in paths), "Missing experiment fingerprints")
+    check_fingerprints(root, files)
 
 
 def check_scenario(name, events):
@@ -338,10 +355,32 @@ def check_macos(root, build):
                       f"Missing framework link: {framework}")
 
 
+def notes_path(archive, number):
+    # Inserted slides retain their own notes IDs, independent of slide order.
+    rels = ET.fromstring(archive.read(f"ppt/slides/_rels/slide{number}.xml.rels"))
+    targets = [r.get("Target") for r in rels if r.get("Type", "").endswith("/notesSlide")]
+    check(len(targets) == 1, f"Expected one notes relationship on slide {number}")
+    path = posixpath.normpath(posixpath.join("ppt/slides", targets[0])).lstrip("/")
+    check(re.fullmatch(r"ppt/notesSlides/notesSlide\d+\.xml", path), f"Invalid notes path on slide {number}")
+    return path
+
+
+def check_contributions(readme, table, slide, notes):
+    rows = [["".join(part.text or "" for part in cell.findall(".//{*}t")).strip()
+             for cell in row.findall("{*}tc")] for row in slide.findall(".//{*}tbl/{*}tr")]
+    check(rows == table, "Contribution table differs between slides and report")
+    lines = [[cell.strip() for cell in line.strip("|").split("|")]
+             for line in readme.splitlines() if line.startswith("|")]
+    check(all(row in lines for row in table), "Contribution table differs between README and report")
+    for cell in table[0][1:]:
+        check(cell.split("（")[0] in notes, "Missing contributor in speaker notes")
+
+
 def check_documents(root, data, timeline):
     # Check this snapshot's PDF object format and Office package contents. Do
     # not substitute counts for rendering or claim support for arbitrary PDFs.
-    for base, count in ((REPORT, 30), (DECK, 22)):
+    slide_count = 24
+    for base, count in ((REPORT, 36), (DECK, slide_count)):
         raw = (root / (base + ".pdf")).read_bytes()
         check(raw.startswith(b"%PDF-") and raw.rstrip().endswith(b"%%EOF") and
               len(re.findall(rb"/Type\s*/Page\b", raw)) == count, f"Unexpected PDF structure: {base}")
@@ -354,24 +393,31 @@ def check_documents(root, data, timeline):
     with ZipFile(root / (REPORT + ".docx")) as z:
         doc = ET.fromstring(z.read("word/document.xml"))
         media = {sha(z.read(p)) for p in z.namelist() if p.startswith("word/media/")}
-        check(len(pictures) == len(media) == 15 and media == {file_hash(root/"report"/p) for p in pictures},
+        check(len(pictures) == len(media) == 17 and media == {file_hash(root/"report"/p) for p in pictures},
               "Document illustrations differ from their source files")
-        check(len(doc.findall(".//{*}bookmarkStart")) == 40, "Check report bookmarks")
+        check(len(doc.findall(".//{*}bookmarkStart")) == 41, "Check report bookmarks")
         report_facts.compare_word(md, numbered, doc, z.read("word/_rels/document.xml.rels"))
     with ZipFile(root / (DECK + ".pptx")) as z:
         media = {sha(z.read(p)) for p in z.namelist() if p.startswith("ppt/media/")}
-        check(len(media) == 9 and media <= figures.keys(), "Unknown slide screenshot")
+        check(len(media) == 11 and media <= figures.keys(), "Unknown slide screenshot")
         slides = [p for p in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", p)]
-        check(len(slides) == 22, "Expected 22 slides")
+        check(len(slides) == slide_count, f"Expected {slide_count} slides")
         tables = 0
-        for i in range(1, 23):
+        notes_files = set()
+        for i in range(1, slide_count + 1):
             slide = ET.fromstring(z.read(f"ppt/slides/slide{i}.xml"))
-            notes = ET.fromstring(z.read(f"ppt/notesSlides/notesSlide{i}.xml"))
+            path = notes_path(z, i)
+            check(path not in notes_files, f"Reused speaker notes on slide {i}")
+            notes_files.add(path)
+            notes = ET.fromstring(z.read(path))
             tables += len(slide.findall(".//{*}tbl"))
-            text = [p.text for p in notes.findall(".//{*}t")]
+            text = [p.text or "" for p in notes.findall(".//{*}t")]
             check("Notes" in text and "Sources" in text and len(notes.findall(".//{*}buChar")) >= 2,
                   f"Missing speaker notes or references on slide {i}")
-            if i == 9:
+            if i == 10:
+                check_contributions((root / "README.md").read_text(encoding="utf-8"), numbered["3-2"],
+                                    slide, "".join(text))
+            if i == 11:
                 check(len(slide.findall(".//{*}cxnSp")) == 7, "Lost native topology connectors")
         check(tables == 11, "Lost editable tables")
         books = [p for p in z.namelist() if p.endswith(".xlsx")]
@@ -383,13 +429,19 @@ def check_documents(root, data, timeline):
             for row, key in ((2, "recording"), (3, "muted_at_receiver")):
                 for col, hz in (("B", "440"), ("D", "660")):
                     check(float(cells[f"{col}{row}"]) == data["recordings"][key][hz],
-                          "WAV value differs from slide 10 workbook")
+                          "WAV value differs from the slide chart workbook")
 
 
-def verify(root=ROOT, *, binaries=False, require_zip=False, recheck=False, candidate=None):
+def verify(root=ROOT, *, binaries=False, require_zip=False, recheck=False, candidate=None, current=False):
     root = root.resolve()
     stamps = load(root / STAMPS) if candidate is None else candidate
-    check_stamps(root, stamps)
+    if current:
+        check(not (candidate or require_zip or binaries), "Use the frozen manifest for a full course package")
+        check_archived_evidence(root, stamps)
+        release = load(root / DESKTOP)
+    else:
+        check_stamps(root, stamps)
+        release = stamps
     data = load_verified(root / "captures", recheck)
     check(all(data[k] == stamps["linux"][k] for k in ("runId", "commit", "binarySha256")),
           "Wrong capture batch")
@@ -403,7 +455,15 @@ def verify(root=ROOT, *, binaries=False, require_zip=False, recheck=False, candi
         label = "README_macOS使用说明.txt" if platform == "macos" else "BUILD_VERIFICATION.txt"
         info = (root / ("release-"+platform) / label).read_text(encoding="utf-8")
         for key in ("commit", "binarySha256", "zipSha256"):
-            check(stamps[platform][key] in info, f"Wrong {key} in {label}")
+            check(release[platform][key] in info, f"Wrong {key} in {label}")
+        if current:
+            system, qt, cases = (("Darwin", "offscreen", SCENARIOS) if platform == "macos"
+                                 else ("Windows", "windows", BASIC))
+            folder = root / ("release-" + platform) / "verification"
+            log = check_run(folder / "e2e_run_report.json", release[platform], system, qt, cases)
+            check_recordings(folder, log)
+            if platform == "windows":
+                check(str(log["runId"]) == release[platform]["runId"], "Windows desktop run mismatch")
     win = check_run(root / "release-windows/e2e_run_report.json", stamps["windows"], "Windows", "windows", BASIC)
     check(str(win["runId"]) == stamps["windows"]["runId"], "Windows build run mismatch")
     check_recordings(root / "release-windows/recordings", win)
@@ -414,22 +474,26 @@ def verify(root=ROOT, *, binaries=False, require_zip=False, recheck=False, candi
                     (folder / "coturn.txt").read_text(encoding="utf-8"), stamps["macos"])
     print("PASS  两个桌面包的 6 段 WAV、音频控件与 Windows 中文路径对照")
     check_documents(root, data, timeline)
-    print("PASS  源码指纹、双端记录、ICE 重复试验与持续通话、30 页报告及表格、22 页课件及静音图表")
+    print("PASS  双端记录、ICE 重复试验与持续通话、报告表格、课件图表及分工")
     if binaries or require_zip:
         check_windows(root, stamps["windows"], require_zip)
         check_macos(root, stamps["macos"])
         print("PASS  Windows x64 文件与程序架构，Mac arm64 ZIP、框架链接及 10 个 Mach-O 对象")
+    elif current:
+        print("PASS  现有文稿、原实验记录与独立桌面版记录。未检查发行包文件。")
     else:
         print("本次仅核查源码与实验材料。完整交付包请另加 --binaries。")
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
-    cli.add_argument("--binaries", action="store_true", help="Include both desktop distributions")
+    mode = cli.add_mutually_exclusive_group()
+    mode.add_argument("--binaries", action="store_true", help="Include both desktop distributions")
+    mode.add_argument("--current", action="store_true", help="Check the current documents, original experiments and separate desktop records")
     cli.add_argument("--recheck", action="store_true", help="Re-dissect every file with TShark")
     options = cli.parse_args()
     try:
-        verify(binaries=options.binaries, recheck=options.recheck)
+        verify(binaries=options.binaries, recheck=options.recheck, current=options.current)
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, BadZipFile, ET.ParseError, struct.error) as exc:
         print(f"FAIL  {exc}", file=sys.stderr)
         sys.exit(1)

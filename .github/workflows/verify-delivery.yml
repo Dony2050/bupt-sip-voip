@@ -1,12 +1,20 @@
 name: Verify the course export on Windows
 
-# Consume the exact tested build named in the snapshot. This job does not
-# build, publish, or silently substitute a newer desktop application.
+# Test the recorded desktop build separately from the fresh source rebuild.
 on:
   push:
-    branches: ['review/voip-**']
+    branches: [main, 'review/voip-**']
     paths:
       - 'docs/交付校验.json'
+      - 'docs/桌面发行校验.json'
+      - 'presentation/**'
+      - 'report/**'
+      - 'scripts/package_submission.py'
+      - 'scripts/verify_delivery.py'
+      - 'scripts/verify_desktop.py'
+      - 'scripts/report_facts.py'
+      - 'scripts/test_delivery.py'
+      - 'scripts/pack_windows.py'
       - '.github/workflows/verify-delivery.yml'
   workflow_dispatch:
 
@@ -28,6 +36,11 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: x64
+
       - name: Verify and unpack the committed course source
         run: |
           $ErrorActionPreference = 'Stop'
@@ -47,7 +60,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $spec = (Get-Content -LiteralPath "$env:COURSE_TREE\docs\交付校验.json" -Raw | ConvertFrom-Json).windows
+          $spec = (Get-Content -LiteralPath "$env:COURSE_TREE\docs\桌面发行校验.json" -Raw | ConvertFrom-Json).windows
           if ($spec.runId -notmatch '^\d+$') { throw 'Invalid Windows run ID' }
           $run = gh run view $spec.runId --json headSha,conclusion,workflowName | ConvertFrom-Json
           if ($run.headSha -ne $spec.commit -or $run.conclusion -ne 'success' -or
@@ -61,13 +74,15 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Set-Location $env:COURSE_TREE
-          foreach ($test in 'scripts/verify_delivery.py', 'scripts/test_packet_analysis.py',
+          python -B scripts/verify_delivery.py --current
+          if ($LASTEXITCODE) { throw 'Current source verification failed' }
+          foreach ($test in 'scripts/test_packet_analysis.py',
                           'scripts/test_evidence_integrity.py', 'scripts/test_delivery.py',
                           'server/tests/test_sip_server.py') {
             python -B $test
             if ($LASTEXITCODE) { throw "Failed $test" }
           }
-          python scripts/pack_windows.py --output "$env:RUNNER_TEMP\checked.zip"
+          python scripts/pack_windows.py --report release-windows/verification/e2e_run_report.json --output "$env:RUNNER_TEMP\checked.zip"
           if ($LASTEXITCODE) { throw 'Windows packaging failed' }
           $env:TMP = $env:TEMP = $env:TMPDIR = Join-Path $env:RUNNER_TEMP '现场 原始输入'
           New-Item -ItemType Directory -Path $env:TMP | Out-Null
@@ -95,6 +110,19 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          target: 'desktop'
+          arch: 'win64_msvc2022_64'
+          cache: true
+
+      # The Qt installer changes PATH. Select PyInstaller's interpreter last.
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: x64
+
       - name: Recreate the source ZIP and extract it outside the checkout
         run: |
           $ErrorActionPreference = 'Stop'
@@ -111,13 +139,6 @@ jobs:
           "WINDOWS_IMAGE=$env:ImageVersion" >> $env:GITHUB_ENV
           "VCPKG_DEFAULT_BINARY_CACHE=$env:RUNNER_TEMP\vcpkg-cache" >> $env:GITHUB_ENV
           New-Item -ItemType Directory "$env:RUNNER_TEMP\vcpkg-cache" -Force | Out-Null
-
-      - uses: jurplel/install-qt-action@v4
-        with:
-          version: '6.8.3'
-          target: 'desktop'
-          arch: 'win64_msvc2022_64'
-          cache: true
 
       - uses: actions/cache@v5
         with:
@@ -140,7 +161,8 @@ jobs:
           & (Join-Path $vs 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
           if ($env:SOURCE_TREE -cne $source) { Write-Host 'Developer shell changed SOURCE_TREE, using saved path' }
           Set-Location -LiteralPath $source
-          python -c "import ctypes,os; print('ACP:',ctypes.windll.kernel32.GetACP(),'Source:',os.getcwd())"
+          python -c "import ctypes,os,sys; print('ACP:',ctypes.windll.kernel32.GetACP(),'Source:',os.getcwd()); assert sys.version_info[:2] == (3, 12)"
+          if ($LASTEXITCODE) { throw 'Python 3.12 required for packaging' }
           .\client\scripts\build_windows.ps1 -QtPrefix $env:QT_ROOT_DIR -VcpkgPrefix "$root\installed\x64-windows" -Generator Ninja
           if ($LASTEXITCODE) { throw 'Source build failed' }
           Set-Location -LiteralPath $source
@@ -152,3 +174,5 @@ jobs:
           if ($LASTEXITCODE) { throw 'Freshly built client did not complete the 7 scenarios' }
           $tested = Get-Content -Raw -Encoding utf8 -LiteralPath "$report\e2e_run_report.json" | ConvertFrom-Json
           if ($tested.binarySha256 -ne $digest) { throw 'Different executable used for the calls' }
+          python scripts/test_local_dual.py --binary $exe --platform windows --report (Join-Path $report 'local_dual.json')
+          if ($LASTEXITCODE) { throw 'Freshly built client failed the dual-window test' }

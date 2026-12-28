@@ -22,7 +22,7 @@ def markdown_tables(markdown):
         need(number not in tables, f"duplicate table {number}")
         tables[number] = [[c.strip() for c in row.strip("|").split("|")]
                           for i, row in enumerate(block.splitlines()) if i != 1]
-    need(len(tables) == 17, "expected 17 numbered tables")
+    need(len(tables) == 20, "expected 20 numbered tables")
     return tables
 
 
@@ -50,7 +50,7 @@ def compare_word(markdown, tables, doc, relationships):
                if r.get("TargetMode") == "External" and r.get("Type", "").endswith("/hyperlink")}
     refs = [targets.get(value) for link in doc.findall(".//{*}hyperlink")
             for name, value in link.attrib.items() if name.endswith("}id")]
-    need(len(wanted) == 15 and refs == wanted, "Word reference links")
+    need(len(wanted) == 17 and refs == wanted, "Word reference links")
 
 
 def negotiations(case):

@@ -4,12 +4,14 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from xml.etree import ElementTree as ET
 from zipfile import ZipFile
 
 import report_facts
 from package_submission import allowed
-from verify_delivery import (BASIC, REPORT, ROOT, STAMPS, WIN_ZIP, WINDOWS_DIR, check_run, check_stamps,
-                             check_windows_files, check_long_call, load)
+from verify_delivery import (BASIC, DECK, REPORT, ROOT, STAMPS, WIN_ZIP, WINDOWS_DIR,
+                             check_archived_evidence, check_contributions, check_run, check_stamps,
+                             check_windows_files, check_long_call, load, notes_path, verify)
 
 
 class SnapshotTests(unittest.TestCase):
@@ -171,7 +173,6 @@ class SnapshotTests(unittest.TestCase):
             report_facts.nat_rows(data, outside)
 
     def test_word_must_agree_with_markdown_and_references(self):
-        from xml.etree import ElementTree as ET
         md = (ROOT / (REPORT + ".md")).read_text(encoding="utf-8")
         with ZipFile(ROOT / (REPORT + ".docx")) as z:
             word = ET.fromstring(z.read("word/document.xml"))
@@ -224,6 +225,30 @@ class SnapshotTests(unittest.TestCase):
         target.write_bytes((ROOT / path).read_bytes() + b"\n")
         with self.assertRaisesRegex(ValueError, "Changed since"):
             check_stamps(self.temp.resolve(), {"files": {path: self.stamps["files"][path]}})
+
+    def test_current_export_still_checks_original_experiment(self):
+        check_archived_evidence(ROOT, self.stamps)
+        self.stamps["files"]["release-windows/e2e_run_report.json"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "Changed since"):
+            check_archived_evidence(ROOT, self.stamps)
+        with self.assertRaisesRegex(ValueError, "frozen manifest"):
+            verify(current=True, require_zip=True)
+
+    def test_contributions_match_report_readme_and_linked_notes(self):
+        readme = (ROOT / "README.md").read_text(encoding="utf-8")
+        md = (ROOT / (REPORT + ".md")).read_text(encoding="utf-8")
+        table = report_facts.markdown_tables(md)["3-2"]
+        with ZipFile(ROOT / (DECK + ".pptx")) as z:
+            slide = ET.fromstring(z.read("ppt/slides/slide10.xml"))
+            notes = "".join(ET.fromstring(z.read(notes_path(z, 10))).itertext())
+        check_contributions(readme, table, slide, notes)
+        with self.assertRaisesRegex(ValueError, "README"):
+            check_contributions(readme.replace(table[1][1], "other"), table, slide, notes)
+        with self.assertRaisesRegex(ValueError, "speaker notes"):
+            check_contributions(readme, table, slide, "")
+        table[2][1], table[2][2] = table[2][2], table[2][1]
+        with self.assertRaisesRegex(ValueError, "slides"):
+            check_contributions(readme, table, slide, notes)
 
     def test_private_data_excluded(self):
         for rel in ("demo/profiles/3002.json", "captures/legacy-tap/01.pcapng",

@@ -12,7 +12,8 @@ import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED, ZIP_STORED, BadZipFile
 
-from verify_delivery import ROOT, MAC_ZIP, WIN_ZIP, STAMPS, check, file_hash, load, sha, verify
+from verify_delivery import (ROOT, MAC_ZIP, WIN_ZIP, STAMPS, check, check_fingerprints,
+                             file_hash, load, sha, verify)
 
 PREFIX = "BUPT-SipPhone/"
 SOURCE = "BUPT-SipPhone-源代码.zip"
@@ -60,6 +61,19 @@ def allowed(name):
     rel = name[len(PREFIX):].rstrip("/")
     return (not rel.startswith("/") and ".." not in PurePosixPath(rel).parts
             and not any(rel == part or rel.startswith(part + "/") for part in OMIT))
+
+
+def check_source_export(revision, exported):
+    """Compare every exported file to the clean checkout, including new sources and documents."""
+    names = git("ls-tree", "-r", "-z", "--name-only", revision).decode().rstrip("\0").split("\0")
+    expected = {name for name in names if allowed(PREFIX + name)}
+    actual = {p.relative_to(exported).as_posix() for p in exported.rglob("*") if p.is_file()}
+    check(expected == actual, f"Source export inventory mismatch: {sorted(expected ^ actual)}")
+    fingerprints = {}
+    for name in expected:
+        blob = (ROOT / name).read_bytes()
+        fingerprints[name] = sha(blob if b"\0" in blob else blob.replace(b"\r\n", b"\n"))
+    check_fingerprints(exported.resolve(), fingerprints)
 
 
 def add_entry(target, hashes, entry, contents):
@@ -151,7 +165,7 @@ def package(output, just_source=False):
     # and allowed() checks actual archive names independently.
     diff = git("diff", "--name-only", "-z", "HEAD", "--", ".", *[f":(exclude){p}" for p in OMIT])
     check(not diff, "Uncommitted changes to delivery files. Review and commit the intended files first.")
-    verify(require_zip=not just_source)
+    verify(require_zip=not just_source, current=just_source)
     with TemporaryDirectory(prefix=".bupt-pack-", dir=output.parent) as tmp:
         scratch = Path(tmp)
         bundle = scratch / "bundle"
@@ -173,8 +187,10 @@ def package(output, just_source=False):
             with ZipFile(source) as z:
                 z.extractall(scratch / "复验 副本")
         exported = scratch / "复验 副本" / PREFIX
+        if just_source:
+            check_source_export(revision, exported)
         subprocess.run([sys.executable, "-B", "scripts/verify_delivery.py",
-                        *([] if just_source else ["--binaries"])], cwd=exported, check=True)
+                        "--current" if just_source else "--binaries"], cwd=exported, check=True)
         checksums = "".join(f"{file_hash(f)}  {f.name}\n" for f in sorted(bundle.glob("*.zip")))
         (bundle / "SHA256SUMS.txt").write_bytes(checksums.encode("utf-8"))
         (bundle / "SOURCE_REVISION.txt").write_bytes((revision + "\n").encode("ascii"))
@@ -187,7 +203,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-dir", type=Path, default=ROOT / "交付", help="New directory only")
     mode = parser.add_mutually_exclusive_group()
-    mode.add_argument("--source-only", action="store_true", help="Do not require or include binary archives")
+    mode.add_argument("--source-only", action="store_true", help="Export and verify current HEAD without desktop binaries")
     mode.add_argument("--prepare-manifest", type=Path, help="Check the three runs and write a new candidate JSON only")
     opts = parser.parse_args()
     try:

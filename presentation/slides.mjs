@@ -10,9 +10,33 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const read = p => JSON.parse(readFileSync(join(root, p), 'utf8'));
 const data = read('captures/analysis_summary.json');
 const repeat = read('release-macos/ice_repeated.json');
+const desktop = read('docs/桌面发行校验.json');
+const macNew = read('release-macos/verification/e2e_run_report.json');
+const winNew = read('release-windows/verification/e2e_run_report.json');
+const iceNew = read('release-macos/verification/ice_repeated.json');
+const winVm = read('release-windows/verification/local_dual_vm.json');
+const macOpen = read('release-macos/verification/mac_open.json');
+const p2pDesk = read('docs/p2p-interop/desktop.json');
+const p2pVideo = read('docs/p2p-interop/video/interop.json');
+const p2pMacFirst = read('docs/p2p-interop/mac-first/interop.json');
 const capture = [null, ...Object.values(data.captures).sort((a,b) => a.filename.localeCompare(b.filename))];
 assert.equal(String(data.runId), '52271168766');
 assert.equal(repeat.commit, data.commit);
+assert.equal(desktop.macos.commit, desktop.windows.commit);
+assert.equal(desktop.macos.commit.slice(0,7), '45ca6f7');
+assert.equal(String(desktop.windows.runId), '52318017345');
+assert.equal(Object.keys(desktop.windows.files).length, 54);
+assert.equal(Object.keys(read('release-macos/mach-o.json')).length, 11);
+assert.equal(macNew.commit, desktop.macos.commit);
+assert.equal(winNew.commit, desktop.windows.commit);
+assert.equal(iceNew.commit, desktop.macos.commit);
+assert.ok(iceNew.runs.length === 10 && iceNew.runs.every(r => r.ice_updates === 1));
+assert.ok(winVm.passed && winVm.singleFileOnly && winVm.extractedOnFirstRun && winVm.reusedCache);
+assert.ok(macOpen.passed && macOpen.ivr.confirmed);
+assert.ok(p2pDesk.passed && p2pDesk.commit === desktop.macos.commit && p2pDesk.macResponse === 180);
+assert.equal(p2pMacFirst.calls.length, 14);
+assert.equal(p2pMacFirst.reproductions.length, 2);
+assert.equal(p2pVideo.calls.length, 2);
 assert.equal(capture.length, 15);
 for (const c of capture.slice(1).concat(Object.values(data.recordings))) {
   assert.equal(createHash('sha256').update(readFileSync(join(root,'captures',c.filename))).digest('hex'), c.sha256, c.filename);
@@ -36,6 +60,11 @@ const shot = (n,alt) => {
   const names = readdirSync(imageDir).filter(f => f.startsWith(String(n).padStart(2,'0')+'_') && f.endsWith('.png'));
   assert.equal(names.length, 1);
   return {name: 'docs/screenshots/'+names[0], path:join(imageDir,names[0]), alt};
+};
+const asset = (rel,alt) => {
+  const full = join(root, rel);
+  readFileSync(full);
+  return {name: rel, path: full, alt};
 };
 const trace = (n,f) => {
   const packet = capture[n].sip.find(p => p.frame === f);
@@ -77,6 +106,12 @@ const aud = data.recordings;
 const trials = repeat.runs;
 assert.ok(trials.every(t => t.ice_updates === 1));
 const minDecoded = Math.min(...trials.flatMap(t=>Object.values(t.samples).map(s=>s.remoteFrames)));
+const newIceFrames = iceNew.runs.flatMap(t=>Object.values(t.samples).map(s=>s.remoteFrames));
+const newIceMin = Math.min(...newIceFrames), newIceMax = Math.max(...newIceFrames);
+const p2p180Min = Math.min(...p2pMacFirst.calls.map(c=>c.observed180Ms));
+const p2p180Max = Math.max(...p2pMacFirst.calls.map(c=>c.observed180Ms));
+const deskVideo = p2pDesk.calls.find(c=>c.video);
+assert.ok(deskVideo && deskVideo.last.mac.remoteFrames === 27 && deskVideo.last.win.remoteFrames === 43);
 export const chartSource = 'captures/analysis_summary.json, recordings.recording、muted_at_receiver 的 440 和 660 字段。每段 WAV 中央 0.6 秒的六段投影幅度均值，单位为 16 位 PCM 采样幅度。';
 export const amplitude = ['440','660'].map(hz=>({
   name:hz+' Hz', values:[aud.recording[hz],aud.muted_at_receiver[hz]],
@@ -103,24 +138,24 @@ page(0, '基于 PJSIP 的\n音视频 SIP 通信系统','北京邮电大学计算
 page(0,'从现场通话到逐包复核','两人先接通分机，再解释客户端如何协商媒体、穿越网关和处理中断。',{
   table:table([206,482,480],[
     ['验收环节','两人配合演示','核对依据'],
-    ['现场功能','测试回声、分机通话和无代理回拨','两个窗口的声音、图像和记录'],
-    ['环境与协作','对照编译环境和分工讲解联调','构建清单、回归记录和便携包'],
-    ['系统实现','跟踪来电、视频授权和静音','回调、媒体方向和录音幅度'],
+    ['现场功能','按需本地双开、12345 回声与无代理回拨','两个窗口的声音、图像和三步配置'],
+    ['环境与协作','对照三平台发行包、单文件入口与跨机互通','构建清单、本地双开与 14 次首拨记录'],
+    ['系统实现','跟踪来电、视频授权、生命周期和静音','回调、媒体方向和录音幅度'],
     ['NAT 穿越','对照内外侧地址与最终媒体路径','注册响应、候选对和中继数据'],
     ['消息收发','从注册讲到拆线，再定位单向中断','14 份接口抓包和双端应用记录'],
-  ]),foot:'文件编号 01 至 14 对应离线复核页的场景。# 后的数字是该文件内的帧号。'
+  ]),foot:'文件编号 01 至 14 对应离线复核页的场景。# 后的数字是该文件内的帧号。现场操作见 6 页图文手册。'
 },[
-  '先在两个窗口确认不同的分机号、配置目录和实际监听端口，保留诊断页。若只有一台电脑，需说明采用同机双进程。',
-  '现场运行和保存的抓包来自不同轮次。打开 docs/抓包复核.html，选择同一份文件，再定位具体帧。'
-],['《计算机网络实验》线下当面验收流程','docs/验收与验证.md','docs/抓包索引.md']);
+  '单机演示直接双击应用，在右上角选「本地双端」即可自动启动内嵌服务与 3002 窗口，无需另开脚本。',
+  '现场运行和保存的抓包来自不同轮次。打开 docs/抓包复核.html 定位具体帧，按 output/pdf/现场验收操作手册.pdf 核对步骤。'
+],['《计算机网络实验》线下当面验收流程','docs/验收与验证.md','docs/现场验收操作手册.html','docs/抓包索引.md']);
 
 page(1,'主画面显示对端，画中画显示本机','3002 收到 3001 发来的 H.264 视频，窗口已解码 162 帧。',
   view(shot(1,'Windows 分机 3002 正在接收 640×480 的 Studio Cam 画面，本地预览为彩条'),[
-    ['从语音开始','先拨 12345 检查回声，再由 3001 呼叫 3002。接听后双方轮流说话。'],
+    ['从语音开始','选「本地双端」注册后，先拨 12345 试音，再由 3001 呼叫 3002。'],
     ['接收与发送分开','抓包 09 的 #168 中，被叫先只接收视频。被叫开启发送后，#326 确认双向视频。'],
     ['只暂停图像','关掉视频发送，检查对端声音是否持续。再次开启时核对解码帧增量。'],
   ]),[
-    '林艺翔演示，李宇星在接听端说明应答时的媒体选择。用耳机做真人通话，虚拟模式下只核对测试源和计数。',
+    '林艺翔演示，李宇星在接听端说明应答时的媒体选择。单机启动 3002 默认使用 Studio Cam 与空声卡，避免硬件争用；真人通话请戴耳机。',
     '图中测试片和彩条方向不同，便于发现误把本地预览贴到远端窗口的问题。画面上的 162 是解码累计值。WAV 输入时不外放，音量面板只调发送音量。'
   ],['release-windows/e2e_run_report.json',...files(9),report+'3.2、5.5 节']);
 
@@ -145,49 +180,70 @@ page(1,'从信令状态定位到实际媒体流','诊断页用 Call-ID 聚焦对
     '本页为 Windows 窗口。应用序号与后面 Linux 抓包的帧号彼此独立。导出内容仍可能含网络地址，展示前需复核。'
   ],['client/src/core/SipTrace.cpp','client/src/ui/SipInspectorWidget.cpp','client/src/core/MediaStatsCollector.cpp']);
 
-page(1,'无代理回拨要保留对端的实际端口','切换到直连模式后，双方交换界面显示的完整 SIP 地址。',
+page(1,'单窗口启动，按需双开与三步引导','选「本地双端」才拉起内嵌回环服务与 3002，右侧标签预览不误切当前配置。',{
+  ...view(asset('docs/acceptance/local.png','客户端通话页显示四模式切换、右侧三步通话配置、默认配置与演示分机速查'),[
+    ['内嵌本地服务免脚本','打包 BUPT-LocalSIP 绑定 127.0.0.1:5060，端口占用自动回退，退出同步释放。'],
+    ['重选唤回与生命周期','经私有通道连接 3002 副窗口，重选直接唤回，关后可补开，切模式一并关闭。'],
+    ['三步引导与角色分机','按本机、对端、拨号三步给出参数与默认值，3001–3006 分角色减少演示冲突。'],
+  ]),foot:'独立版 45ca6f7 实测界面。本地服务端口回退时保留演示密码，3002 默认用 Studio Cam 与空声卡。'
+},[
+  '双击 Mac 的 app 或 Windows 单文件 exe 先开单窗口，不预启服务。点击右侧标签显示「预览 · 未切换」，不会改变当前账号或拨号目标。',
+  '右上角选「本地双端」才拉起回环服务与 3002。Windows 虚拟机实测重选复用 PID '+winVm.firstPid+'，关后补开 PID '+winVm.reopenedPid+'，5060 占用自动回退至 '+winVm.fallbackPort+'。'
+],['client/src/ui/LocalDualSession.cpp','client/src/core/SceneGuide.cpp','server/sip_server/local_service.py','release-windows/verification/local_dual_vm.json','release-macos/verification/mac_open.json',report+'2.2、2.4、7.2 节']);
+
+page(1,'无代理直连、网卡切换与映射探测','跨设备直连两端独立选可达 IPv4，无服务器免密码，回拨保留对端实际端口。',
   view(shot(5,'macOS 账号和网络设置，提供 4 模式一键预设、编辑当前 STUN 目标并检查 Binding 结果'),[
-    ['四模式快捷切换','顶栏与设置页一键切换本地双端、局域网跨设备、P2P 直连和北邮校内，自动探测本机 IPv4。'],
+    ['两端独立配置直连','主端 3001:5062、对端 3004:5068，实体机与虚拟机步骤一致，回环地址不可外发。'],
     ['再试历史回拨','抓包 02 中，3002 把消息发回 45034 端口，随后按这条记录重新发起语音。'],
     ['单独验证映射','设置页按当前输入异步探测。本次回环探测仅反映该套接字的映射。'],
   ]),[
-    '保存当前测试设置，切换直连时先结束原通话。演示两端主题与历史独立，地址变化后重新复制当前 URI。',
-    '抓包 10 的两端使用独立虚拟网卡。在 #2、#9、#14 和 #272、#273 中核对端点，实机还须排除无线隔离与防火墙影响。'
-  ],['client/src/core/StunProbe.cpp','client/src/ui/SettingsDialog.cpp',...files(2,10)]);
+    '切换至 P2P 只配置本机，不再预设固定虚拟机地址或外部脚本。点「切换网卡」选可达 IPv4，保存后在通话页复制实际 SIP URI 交换拨号。',
+    '抓包 10 的两端使用独立虚拟网卡，在 #2、#9、#14 和 #272、#273 核对端点；跨机演示另须排除无线隔离与入站防火墙拦截。'
+  ],['client/src/core/StunProbe.cpp','client/src/ui/SettingsDialog.cpp','client/src/core/SceneGuide.cpp',...files(2,10),report+'2.4、4.2 节']);
 
-page(2,'同一份客户端源码在三个系统上运行','C++17 与 Qt Widgets 实现界面，PJSIP 2.18 处理信令和媒体。',{
-  table:table([232,395,541],[
+page(2,'同一份客户端源码在三个系统上运行','C++17 与 Qt Widgets 实现界面，PJSIP 2.18 处理信令与媒体，桌面包内嵌本地服务。',{
+  table:table([218,392,558],[
     ['运行平台','构建与部署','实测范围'],
-    ['Windows x64','MSVC 19.52、Qt 6.8.3','在中文路径中验证便携包和 7 个场景'],
-    ['macOS arm64','Apple Clang、Qt 6.8.3','解压后跑 9 个场景，另测 Cocoa 直连'],
-    ['Ubuntu 24.04','CMake、独立网络命名空间','9 个回环场景，3 种网络实验，另测容器'],
-  ]),summary:'两个桌面平台都使用虚拟音视频源。Mac 的 Cocoa 直连由同一台机器上的两个进程完成。',
-  foot:'应用提交 '+data.commit.slice(0,7)+'。Windows 构建 52271168714，Linux 构建及采集 52271168766。'
+    ['Windows x64','MSVC 19.52、Qt 6.8.3、单文件 EXE','便携包 54 文件，7 场景回归，空目录首启 14.8 s / 复用 7.2 s'],
+    ['macOS arm64','Apple Clang、Qt 6.8.3、11 个 Mach-O','9 场景与 10 轮 ICE，系统启动、Cocoa 双开与直连全通过'],
+    ['Ubuntu 24.04','CMake、独立网络命名空间、dumpcap','9 个回环场景、3 种网络拓扑、14 份原始接口抓包与容器复验'],
+  ]),summary:'14 份接口抓包基线对应 03b6aec，独立桌面发行版迭代至 45ca6f7；桌面实测采用虚拟音视频源。',
+  foot:'Linux 采集 52271168766（03b6aec）；Windows 45ca6f7 构建 '+desktop.windows.runId+'；verify_desktop.py 离线核对。'
 },[
-  '林艺翔打开构建清单。Windows 保留插件、编解码器和运行库。中文目录曾导致 WAV 读取失败。启用进程 UTF-8 后，在同为代码页 1252 的环境通过。Mac 保留框架链接并使用临时签名。',
-  '两端代码一致，平台依赖版本有差异。Mac 在 27.0.1 上运行，部署目标为 13.0。Windows 执行环境为 Server 2025，仍需在教室验证设备。'
-],['release-windows/BUILD_VERIFICATION.txt','release-macos/README_macOS使用说明.txt',ci+'52271168714',ci+'52271168766','docs/windows-path/before.txt','docs/windows-path/after.txt']);
+  '林艺翔介绍两批成果的严格区分：03b6aec 保留三平台协议基线与 14 份 Linux 抓包；45ca6f7 在双平台打包 PyInstaller 6.16.0 封装的 BUPT-LocalSIP，并用 .NET Framework 4.8 生成可单独复制的 Windows 单文件 BUPT-SipPhone.exe。',
+  'Windows 仍含进程 UTF-8 清单以通过代码页 1252 中文路径测试；单文件版优先复用同目录便携包，首次空目录展开耗时 '+(winVm.startupMs0/1000).toFixed(1)+' s，缓存复用 '+(winVm.startupMs1/1000).toFixed(1)+' s。Mac 含 11 个 arm64 Mach-O 与临时签名。'
+],['docs/桌面发行校验.json','release-windows/BUILD_VERIFICATION.txt','release-macos/README_macOS使用说明.txt',ci+desktop.windows.runId,ci+'52271168766','scripts/WindowsSingle.cs',report+'3.1、7.1、7.2 节']);
 
-page(2,'两人怎样验证同一个通话操作？','李宇星负责协议栈与测试服务，林艺翔负责桌面交互、诊断和跨平台交付。',{
-  table:table([206,482,480],[
-    ['联调对象','李宇星','林艺翔'],
-    ['账号与网络','生成注册、传输和 ICE 配置','校验输入，保存成功生效的配置'],
-    ['通话状态','复制回调信息，报告接通和保持','按通话编号刷新按钮与当前对端'],
-    ['音视频','连接媒体桥，反馈发送状态与帧','显示远端画面、本地预览和计数'],
-    ['实验取证','运行呼叫中心，分析接口抓包','核对诊断页和便携目录的实测结果'],
-  ]),summary:'主叫在代理通话中暂停视频。观察期间，被叫仍收到 75 个音频包，未收到新的视频包。'
+page(2,'Mac 与 Windows 跨系统 P2P 互通与防火墙定位','实测双向 H.264 视频与 Opus 语音，借安全审计事件 5152 / 5157 定位首拨无响铃。',{
+  ...view(asset('docs/p2p-interop/mac-first/video-connected-win.png','Windows 11 虚拟机在 P2P 直连中解码 Mac 发来的 640×480 H.264 视频并显示本地彩条'),[
+    ['双向媒体与中文消息','5f54b9f 四通双向音视频 0 丢包、消息 1/1 送达；45ca6f7 复验 Mac 语音收 180、Win 视频解码 27 / 43 帧。'],
+    ['定位临时目录被拦截','临时路径触发公用网络显式阻止规则，5 次 INVITE 均被 WFP 丢弃，客户端 SIP 计数为 0。'],
+    ['固定路径 14 / 14 全通','同版切至已获准目录后丢弃归零；4 次重启 Windows，Mac 首拨 14 次全通（'+p2p180Min+'–'+p2p180Max+' ms 见 180）。'],
+  ]),foot:'左图为 Windows 11 虚拟机接收 Mac 发来的 640×480 H.264 画面。单文件版优先复用同目录以保持路径稳定。'
 },[
-  '李宇星打开 SipTypes.h 说明配置和媒体样本。林艺翔展示 MainWindow 如何把动作回执变成界面状态。',
-  '以抓包 03 对应的应用自动化记录为例。音频增量来自接收计数，停发后还需重新开启并验证解码继续增长。'
-],['client/src/core/SipTypes.h','captures/e2e_run_report.json',report+'3.2、4.4 节']);
+  '李宇星讲排查过程：早期 Mac 首拨 Windows 5068 无响铃，对比临时解压目录与固定目录并短暂开启 WFP 审计，抓到 Event 5152 丢包和 Event 5157 连接阻止，确认是按路径绑定的公用网络 UDP Query User 显式阻止规则拦截了报文。',
+  '切到已获准固定目录后，4 组独立重启 Windows（含固定 5068 与自动端口 56948）由 Mac 首次主叫 14 次全部接通，语音视频各 7 次。新版 45ca6f7 也复验了 Mac 先拨语音与 Windows 回拨视频。'
+],['docs/P2P互通实测.md','docs/p2p-interop/desktop.json','docs/p2p-interop/mac-first/interop.json','docs/p2p-interop/video/interop.json','scripts/verify_desktop.py',report+'7.2 节']);
+
+page(2,'两人怎样验证同一个通话操作？','两人共同联调通话功能，核对界面显示、信令记录和实际音视频收发情况是否一致。',{
+  table:table([206,482,480],[
+    ['工作环节','李宇星（2026110864）','林艺翔（2026110865）'],
+    ['功能开发','呼叫服务与音视频传输','终端交互与通话控制'],
+    ['系统联调','信令交互与网络连通性分析','通话状态与媒体质量分析'],
+    ['测试与交付','服务端测试与协议验证','端到端测试与跨平台部署'],
+  ]),summary:'主叫在代理通话中暂停视频，观察期间被叫仍收到 75 个音频包、0 个新视频包；联调以界面显示、信令记录与收发计数互相印证。'
+},[
+  '两人共同联调通话功能，核对界面显示、信令记录和实际音视频收发情况是否一致。功能开发上，李宇星侧重呼叫服务与音视频传输，林艺翔侧重终端交互与通话控制。',
+  '系统联调与测试交付中，李宇星侧重信令交互、网络连通性分析及服务端测试与协议验证；林艺翔侧重通话状态、媒体质量分析及端到端测试与跨平台部署。'
+],['client/src/core/SipTypes.h','captures/e2e_run_report.json','scripts/verify_desktop.py',report+'3.2、4.4、7.2 节']);
 
 page(3,'同一次通话中，信令和媒体各走哪条路？','抓包 03 的 SIP 信令经过代理。通话建立后，两端通过协商好的端口直接交换音视频。',{
   architecture:true, foot:'此图对应普通代理呼叫。无代理时终端直接发送 SIP 请求。ICE 也可选择经 TURN 转发媒体。'
 },[
-  '林艺翔先看两侧的 Qt 页面。来电由工作线程复制信息，界面按引擎实例和通话编号复核。每个视频方向只保留一个待显示事件。',
-  '李宇星讲中间的注册和代理。PJSIP 观察模块复制必要字段后返回 PJ_FALSE。PJSUA 管理单个通话槽，忙时返回 486，PJMEDIA 连接设备、编码器与网络。',
-  '关闭时先断开控制连接，停止统计与探测，再结束录音与预览。协议栈停止回调后才释放接收对象。旧版曾在退出时访问已销毁的缓冲表，现由各连接自行缓冲。'
-],['client/src/core/SipPacketSniffer.cpp','client/src/core/SipEngine.cpp','client/src/core/VideoFrameSink.cpp','server/sip_server/bupt_sip_server.py',...files(3,7)]);
+  '林艺翔先看两侧终端交互与通话控制：来电由工作线程复制信息，界面按引擎实例和通话编号复核，每个视频方向只保留一个待显示事件；本地双端按需拉起副窗口并同步回收。',
+  '李宇星讲呼叫服务与音视频传输：观察模块复制必要字段后返回 PJ_FALSE，PJSUA 管理单路通话槽并在忙时返回 486，PJMEDIA 连接设备、编码器与网络。',
+  '关闭时先断开控制连接并回收本地双开子进程，停止统计与探测，再结束录音与预览。协议栈停止回调后才释放接收对象。'
+],['client/src/core/SipPacketSniffer.cpp','client/src/core/SipEngine.cpp','client/src/core/VideoFrameSink.cpp','client/src/ui/LocalDualSession.cpp','server/sip_server/bupt_sip_server.py',...files(3,7)]);
 
 page(3,'3001 静音后，录音里还剩谁的声音？','3001 输入 440 Hz 测试音，3002 输入 660 Hz。静音前后都由 3002 录制混音。',{
   chart:amplitude,chartTitle:'录音中的两种测试音幅度（PCM 采样值）',
@@ -234,13 +290,13 @@ page(4,'一次 ICE 协商为何触发数百条 UPDATE？','代理看到了数百
     ['Mac 实验','入站 UPDATE 数','可复核的结果'],
     ['修复前第一次','347','代理收到的响应含 343 个不同的 CSeq'],
     ['修复前第二次','364','代理收到的响应含 361 个不同的 CSeq'],
-    ['修复后 '+trials.length+' 轮','每轮 1 条','每轮重新启动双端，末次各解码至少 '+minDecoded+' 帧'],
+    ['修复后 '+trials.length+' 轮','每轮 1 条','每轮重启双端，末次解码至少 '+minDecoded+' 帧（新版 '+newIceMin+'–'+newIceMax+' 帧）'],
   ]),summary:'地址差异可能持续存在。程序每轮只自动更新一次，ICE 重新协商时再重置标记。',
   foot:'前两次为带调试改动的开发构建。复测使用最终便携版。仅统计代理接收请求的一跳。'
 },[
   '李宇星打开 CMake 中对固定版本的调整。地址不同时，原始条件绕过了本轮已经发送的检查。更换上游代码后要重新审阅此处。',
-  '自动 UPDATE 的限制不阻止用户发起保持或恢复。在抓包 04 中，#145 至 #148 是两跳的一轮请求与响应。'
-],['docs/ice-baseline/','client/config/pj_ice_update.cmake','release-macos/ice_repeated.json',...files(4),...rfc(3311)]);
+  '自动 UPDATE 的限制不阻止用户发起保持或恢复。在抓包 04 中，#145 至 #148 是两跳的一轮请求与响应。新版 45ca6f7 的 Mac 发行包也重跑 10 轮独立 ICE，同样每轮 1 条 UPDATE，解码 '+newIceMin+' 至 '+newIceMax+' 帧。'
+],['docs/ice-baseline/','client/config/pj_ice_update.cmake','release-macos/ice_repeated.json','release-macos/verification/ice_repeated.json',...files(4),...rfc(3311)]);
 
 page(5,'注册成功后，用 12345 验证语音回程','本地呼叫中心先核对注册身份，再由语音分机应答邀请。',{
   table:table([234,375,559],[
@@ -374,17 +430,17 @@ page(5,'中断时，只有 3002 发出的媒体出现缺包','从 3002 到 3001 
   '168 除以 256 得约 65.62%。RTCP 报告区间和整通电话的分母不同。打开 14 的 3002 音频，对照 09 的视频，前者从 12803 跳到 12974，后者序号连续。'
 ],[...files(9,13,14),'captures/analysis_summary.json 中 linkComparison 字段',report+'6.4 节',...rfc(3550)]);
 
-page(6,'哪些结论还需要在教室确认？','桌面程序与隔离网络分别完成了功能验证，现场还要检查真实设备和校园网。',{
+page(6,'哪些结论还需要在教室确认？','桌面发行版、虚拟机互通与隔离网络已完成验证，现场还须确认实体设备与校园网。',{
   closing:true,points:[
     ['校内呼叫中心','使用获配账号注册，按当日指定短号测试回声，再进行分机互拨。保留实际响应与帧号。'],
-    ['两台实体电脑','戴耳机试双向语音，切换摄像头，检查双向收发。交换实际地址，核对跨机回拨与网络策略。'],
-    ['按一次通话复核','记录 Call-ID、编码和选中路径。对照双端声音、解码帧和拆线结果，保留失败与重试记录。'],
+    ['两台实体电脑','戴耳机试双向语音并切换实体摄像头；跨机直连时核对 EXE 路径入站规则并实测首拨响铃。'],
+    ['按手册与表单复核','对照 6 页图文手册分步演示，记录 Call-ID、编码、选中路径与拆线结果，保留失败与重试记录。'],
   ],foot:'本地服务使用教学凭据，信令和媒体未加密。仅用于受控实验网络。'
 },[
-  '两人可用 docs/现场记录表.html 离线填写实际网络、系统、设备和结果，导出后核对文件。讲义中的地址与短号由课程现场确认。',
-  '如需复查，打开离线页和 Wireshark。现场没有校园网时，只展示本地实验，并明确留下校内项目待测。'
-],['docs/现场记录表.html','docs/现场记录表.md','docs/验收与验证.md',report+'7.2 节']);
-assert.equal(slides.length,22);
+  '两人可带 output/pdf/现场验收操作手册.pdf 到教室，并用 docs/现场记录表.html 离线填写实际网络、系统、设备和结果，导出后核对文件。讲义中的地址与短号由课程现场确认。',
+  '如需复查，运行 python3 scripts/verify_desktop.py 核对新版桌面包与跨设备互通记录，或打开离线复核页和 Wireshark。现场无校园网时仅展示本地与隔离实验，并明确留下校内项目待测。'
+],['output/pdf/现场验收操作手册.pdf','docs/现场记录表.html','scripts/verify_desktop.py','docs/验收与验证.md',report+'7.3 节']);
+assert.equal(slides.length,24);
 if (process.argv[1]===fileURLToPath(import.meta.url)) {
-  console.log('Verified',slides.length,'slides. Capture run',data.runId,'Windows',win.runId,'revision',data.commit);
+  console.log('Verified',slides.length,'slides. Capture run',data.runId,'Windows',win.runId,'Desktop',desktop.macos.commit.slice(0,7),'WinCI',desktop.windows.runId);
 }
