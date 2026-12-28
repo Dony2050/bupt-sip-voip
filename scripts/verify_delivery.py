@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Read-only, offline checks for this course snapshot. Python 3.9+, no GUI needed."""
+"""Check current course materials or an explicitly requested frozen delivery. Python 3.9+."""
 from __future__ import annotations
 
 import argparse
@@ -485,15 +485,23 @@ def verify(root=ROOT, *, binaries=False, require_zip=False, recheck=False, candi
         print("本次仅核查源码与实验材料。完整交付包请另加 --binaries。")
 
 
-if __name__ == "__main__":
+def parse_args(argv=None):
     cli = argparse.ArgumentParser(description=__doc__)
     mode = cli.add_mutually_exclusive_group()
-    mode.add_argument("--binaries", action="store_true", help="Include both desktop distributions")
-    mode.add_argument("--current", action="store_true", help="Check the current documents, original experiments and separate desktop records")
+    mode.add_argument("--current", dest="scope", action="store_const", const="current", default="current",
+                      help="Check current documents, original experiments and desktop records (default)")
+    mode.add_argument("--snapshot", dest="scope", action="store_const", const="snapshot",
+                      help="Require the exact frozen course source and document fingerprints")
+    mode.add_argument("--binaries", dest="scope", action="store_const", const="binaries",
+                      help="Require the frozen snapshot and both matching desktop distributions")
     cli.add_argument("--recheck", action="store_true", help="Re-dissect every file with TShark")
-    options = cli.parse_args()
+    return cli.parse_args(argv)
+
+
+if __name__ == "__main__":
+    options = parse_args()
     try:
-        verify(binaries=options.binaries, recheck=options.recheck, current=options.current)
+        verify(binaries=options.scope == "binaries", recheck=options.recheck, current=options.scope == "current")
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, BadZipFile, ET.ParseError, struct.error) as exc:
         print(f"FAIL  {exc}", file=sys.stderr)
         sys.exit(1)

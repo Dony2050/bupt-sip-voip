@@ -11,7 +11,7 @@ import report_facts
 from package_submission import allowed
 from verify_delivery import (BASIC, DECK, REPORT, ROOT, STAMPS, WIN_ZIP, WINDOWS_DIR,
                              check_archived_evidence, check_contributions, check_run, check_stamps,
-                             check_windows_files, check_long_call, load, notes_path, verify)
+                             check_windows_files, check_long_call, load, notes_path, parse_args, verify)
 
 
 class SnapshotTests(unittest.TestCase):
@@ -225,6 +225,12 @@ class SnapshotTests(unittest.TestCase):
         target.write_bytes((ROOT / path).read_bytes() + b"\n")
         with self.assertRaisesRegex(ValueError, "Changed since"):
             check_stamps(self.temp.resolve(), {"files": {path: self.stamps["files"][path]}})
+
+    def test_report_recheck_and_frozen_delivery_are_separate(self):
+        self.assertEqual(parse_args([]).scope, "current")
+        self.assertEqual(parse_args(["--recheck"]), parse_args(["--current", "--recheck"]))
+        self.assertEqual(parse_args(["--snapshot"]).scope, "snapshot")
+        self.assertEqual(parse_args(["--binaries", "--recheck"]).scope, "binaries")
 
     def test_current_export_still_checks_original_experiment(self):
         check_archived_evidence(ROOT, self.stamps)
