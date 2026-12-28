@@ -776,11 +776,11 @@ QWidget* MainWindow::buildCallPage() {
         idleUriEdit_->setText(c3002->toolTip());
     });
 
-    auto* cLanMate = quickLanMate_ = new QPushButton(QStringLiteral("队友 3004"), callCard);
-    cLanMate->setProperty("btnRole", "chip");
-    cLanMate->setVisible(false);
-    connect(cLanMate, &QPushButton::clicked, this, [this, cLanMate]() {
-        idleUriEdit_->setText(cLanMate->toolTip());
+    auto* cLanComputer = quickLanComputer_ = new QPushButton(QStringLiteral("电脑端 3004"), callCard);
+    cLanComputer->setProperty("btnRole", "chip");
+    cLanComputer->setVisible(false);
+    connect(cLanComputer, &QPushButton::clicked, this, [this, cLanComputer]() {
+        idleUriEdit_->setText(cLanComputer->toolTip());
     });
 
     auto* cIvr = quickIvr_ = new QPushButton(QStringLiteral("测试 IVR 12345"), callCard);
@@ -790,7 +790,7 @@ QWidget* MainWindow::buildCallPage() {
     });
 
     chipRow->addWidget(c3002);
-    chipRow->addWidget(cLanMate);
+    chipRow->addWidget(cLanComputer);
     chipRow->addWidget(cIvr);
     chipRow->addStretch(1);
     ccLayout->addLayout(chipRow);
@@ -873,7 +873,7 @@ QWidget* MainWindow::buildCallPage() {
     extLayout->setSpacing(8);
 
     auto* extHead = new QHBoxLayout();
-    auto* extTitle = new QLabel(QStringLiteral("分机号分工速查"), extCard);
+    auto* extTitle = new QLabel(QStringLiteral("演示分机速查"), extCard);
     extTitle->setProperty("role", "sectionTitle");
     auto* extMeta = new QLabel(QStringLiteral("默认端口 SIP 5060 · TURN 3478 · IVR 12345"), extCard);
     extMeta->setProperty("role", "caption");
@@ -893,14 +893,13 @@ QWidget* MainWindow::buildCallPage() {
     const struct {
         const char* ext;
         const char* role;
-        const char* p2pPort;
     } extRows[6] = {
-        {"3001", "本机主端", "5062"},
-        {"3002", "本机对端", "5064"},
-        {"3003", "手机端", "5066"},
-        {"3004", "队友电脑", "5068"},
-        {"3005", "校内预留", "5070"},
-        {"3006", "其他设备", "5072"},
+        {"3001", "主窗口"},
+        {"3002", "副窗口"},
+        {"3003", "手机端"},
+        {"3004", "电脑端"},
+        {"3005", "校内预留"},
+        {"3006", "其他设备"},
     };
     for (int i = 0; i < 6; ++i) {
         auto* cell = new QHBoxLayout();
@@ -912,7 +911,7 @@ QWidget* MainWindow::buildCallPage() {
         numLbl->setFont(nf);
         auto* roleLbl = new QLabel(QString::fromUtf8(extRows[i].role), extBox);
         roleLbl->setProperty("role", "muted");
-        auto* portLbl = new QLabel(QStringLiteral("P2P :%1").arg(QString::fromLatin1(extRows[i].p2pPort)), extBox);
+        auto* portLbl = new QLabel(QStringLiteral("P2P :%1").arg(AccountConfig::defaultP2pPort(QString::fromLatin1(extRows[i].ext))), extBox);
         portLbl->setProperty("role", "caption");
         portLbl->setProperty("mono", true);
         cell->addWidget(numLbl);
@@ -1111,19 +1110,19 @@ QWidget* MainWindow::buildSceneGuideCard(QWidget* parent) {
     // Header row: title + status badge + copy config button
     auto* headRow = new QHBoxLayout();
     headRow->setSpacing(8);
-    auto* titleLbl = new QLabel(QStringLiteral("场景配置与对端接入提示"), card);
+    auto* titleLbl = new QLabel(QStringLiteral("通话配置"), card);
     titleLbl->setProperty("role", "cardTitle");
 
-    guideActivePill_ = new QLabel(QStringLiteral("当前生效"), card);
+    guideActivePill_ = new QLabel(QStringLiteral("当前模式"), card);
     setPillStyle(guideActivePill_, "online");
 
-    auto* copyBtn = new QPushButton(QStringLiteral("复制参数"), card);
+    auto* copyBtn = guideCopyBtn_ = new QPushButton(QStringLiteral("复制给对方"), card);
     copyBtn->setProperty("btnRole", "ghost");
-    copyBtn->setToolTip(QStringLiteral("复制当前场景的对端填写参数，便于发给手机或队友"));
+    copyBtn->setObjectName(QStringLiteral("GuideCopy"));
     connect(copyBtn, &QPushButton::clicked, this, [this]() {
         if (guideCopyText_.isEmpty()) return;
         QApplication::clipboard()->setText(guideCopyText_);
-        showNotice(QStringLiteral("已复制该场景配置参数到剪贴板"));
+        showNotice(QStringLiteral("已复制接入说明"));
     });
 
     headRow->addWidget(titleLbl);
@@ -1186,18 +1185,28 @@ QWidget* MainWindow::buildSceneGuideCard(QWidget* parent) {
     bodyLayout->setContentsMargins(0, 0, 2, 0);
     bodyLayout->setSpacing(10);
     scroll->setWidget(guideBodyWidget_);
+    connect(segGroup, &QButtonGroup::idClicked, scroll, [scroll] {
+        scroll->verticalScrollBar()->setValue(0);
+    });
     col->addWidget(scroll, 1);
 
     auto* div = new QFrame(card);
     div->setProperty("divider", true);
     col->addWidget(div);
 
-    // Footer tip + contextual action button
+    // Keep factory defaults visually separate from active values.
     auto* footRow = new QHBoxLayout();
     footRow->setSpacing(10);
-    guideFooterTipLabel_ = new QLabel(card);
-    guideFooterTipLabel_->setProperty("role", "caption");
-    guideFooterTipLabel_->setWordWrap(true);
+    auto* defaultCol = new QVBoxLayout();
+    defaultCol->setSpacing(3);
+    auto* defaultsTitle = new QLabel(QStringLiteral("默认配置"), card);
+    defaultsTitle->setProperty("role", "sectionTitle");
+    defaultCol->addWidget(defaultsTitle);
+    guideDefaultsLabel_ = new QLabel(card);
+    guideDefaultsLabel_->setProperty("role", "muted");
+    guideDefaultsLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    defaultCol->addWidget(guideDefaultsLabel_);
+    guideDefaultsLabel_->setWordWrap(true);
 
     guideActionBtn_ = new QPushButton(QStringLiteral("打开设置"), card);
     guideActionBtn_->setProperty("btnRole", "ghost");
@@ -1212,7 +1221,7 @@ QWidget* MainWindow::buildSceneGuideCard(QWidget* parent) {
         }
     });
 
-    footRow->addWidget(guideFooterTipLabel_, 1);
+    footRow->addLayout(defaultCol, 1);
     footRow->addWidget(guideActionBtn_);
     col->addLayout(footRow);
 
@@ -1962,7 +1971,7 @@ void MainWindow::activatePresetByKey(const QString& key) {
             return;
         }
         if (applyNewConfig(nextCfg)) {
-            showNotice(QStringLiteral("已切至局域网 %1:%2 — 手机连 3003 / 队友连 3004 / 其他连 3006")
+            showNotice(QStringLiteral("已切至局域网 %1:%2，请将接入参数复制给对方")
                            .arg(lanHost)
                            .arg(nextCfg.registrarPort));
         }
@@ -2703,25 +2712,25 @@ void MainWindow::syncDialTargets() {
     const QString peer = isLan
                              ? (config_.username == QStringLiteral("3003") ? QStringLiteral("3001") : QStringLiteral("3003"))
                              : (isB ? QStringLiteral("3001") : QStringLiteral("3002"));
-    const QString lanMate = (config_.username == QStringLiteral("3004"))
+    const QString lanComputer = (config_.username == QStringLiteral("3004"))
                                 ? QStringLiteral("3001")
                                 : QStringLiteral("3004");
     const bool demo = !config_.p2pMode && config_.registrarHost != QStringLiteral("10.105.240.15");
     const QString ext = demo ? dialUri(peer, config_) : QString();
-    const QString mateUri = isLan ? dialUri(lanMate, config_) : QString();
+    const QString computerUri = isLan ? dialUri(lanComputer, config_) : QString();
     const QString ivr = config_.p2pMode ? QString() : dialUri(QStringLiteral("12345"), config_);
-    quickExtension_->setText(isLan ? (peer == QStringLiteral("3003") ? QStringLiteral("手机 3003") : QStringLiteral("主端 3001"))
+    quickExtension_->setText(isLan ? (peer == QStringLiteral("3003") ? QStringLiteral("手机 3003") : QStringLiteral("主机 3001"))
                                    : (QStringLiteral("分机 ") + peer));
     quickExtension_->setVisible(demo);
     quickExtension_->setToolTip(ext);
-    if (quickLanMate_) {
-        quickLanMate_->setText(lanMate == QStringLiteral("3004") ? QStringLiteral("队友 3004") : QStringLiteral("主端 3001"));
-        quickLanMate_->setVisible(isLan && !mateUri.isEmpty());
-        quickLanMate_->setToolTip(mateUri);
+    if (quickLanComputer_) {
+        quickLanComputer_->setText(lanComputer == QStringLiteral("3004") ? QStringLiteral("电脑端 3004") : QStringLiteral("主机 3001"));
+        quickLanComputer_->setVisible(isLan && !computerUri.isEmpty());
+        quickLanComputer_->setToolTip(computerUri);
     }
     quickIvr_->setVisible(!ivr.isEmpty());
     quickIvr_->setToolTip(ivr);
-    idleUriEdit_->setPlaceholderText(config_.p2pMode ? QStringLiteral("粘贴对方的 SIP 地址，如 sip:3004@192.168.1.8:5068")
+    idleUriEdit_->setPlaceholderText(config_.p2pMode ? QStringLiteral("粘贴对方复制的完整 SIP 地址")
                                                      : QStringLiteral("请输入分机号或完整 SIP URI"));
     // A local binding tells us nothing about the other endpoint.
     const QString target = demo ? ext : ivr;
@@ -2929,21 +2938,26 @@ void MainWindow::refreshSceneGuide(bool syncToActive) {
     const QString localUri = (engine_ && engine_->isInitialized()) ? engine_->localSipUri() : QString();
     const int boundPort = (engine_ && engine_->isInitialized()) ? engine_->boundSipPort() : config_.localUdpPort;
     const SceneGuide guide = buildSceneGuide(guideSelectedKey_, config_, resolveLanPresetHost(),
-                                             localUri, boundPort, rememberedLocalPort_, rememberedTurnPort_);
+                                             localUri, boundPort, rememberedLocalPort_);
     guideCopyText_ = guide.copyText;
+    guideCopyBtn_->setText(guide.key == "local" ? QStringLiteral("复制配置") : QStringLiteral("复制给对方"));
+    guideCopyBtn_->setEnabled(!guideCopyText_.isEmpty());
+    guideCopyBtn_->setToolTip(guideCopyText_.isEmpty()
+        ? QStringLiteral("请先切换到此模式并确认可用地址")
+        : QStringLiteral("复制对方需要填写的参数和拨号方法"));
 
     const bool isCurrent = (guide.key == currentMode);
     if (guideActivePill_) {
         const bool unbound = isCurrent && config_.p2pMode && localUri.isEmpty();
-        guideActivePill_->setText(!isCurrent ? QStringLiteral("参数预览")
-                                           : unbound ? QStringLiteral("尚未监听") : QStringLiteral("当前生效"));
-        setPillStyle(guideActivePill_, !isCurrent ? "info" : unbound ? "offline" : "online");
+        guideActivePill_->setText(!isCurrent ? QStringLiteral("预览 · 未切换")
+                                           : unbound ? QStringLiteral("尚未监听") : QStringLiteral("当前模式"));
+        setPillStyle(guideActivePill_, !isCurrent ? "info" : unbound ? "offline" : "p2p");
     }
     if (guideSubtitleLabel_) {
         guideSubtitleLabel_->setText(guide.subtitle);
     }
-    if (guideFooterTipLabel_) {
-        guideFooterTipLabel_->setText(guide.footerTip);
+    if (guideDefaultsLabel_) {
+        guideDefaultsLabel_->setText(guide.defaults);
     }
     if (guideActionBtn_) {
         if (isCurrent) {
@@ -2973,30 +2987,45 @@ void MainWindow::refreshSceneGuide(bool syncToActive) {
         delete item;
     }
 
+    auto addStep = [](QVBoxLayout* layout, QFrame* frame, int step, const QString& heading) {
+        auto* row = new QHBoxLayout();
+        row->setSpacing(8);
+        auto* number = new QLabel(QString::number(step), frame);
+        number->setObjectName(QStringLiteral("GuideNumber"));
+        number->setFixedSize(21, 21);
+        number->setAlignment(Qt::AlignCenter);
+        auto* title = new QLabel(heading, frame);
+        title->setTextFormat(Qt::PlainText);
+        title->setProperty("role", "sectionTitle");
+        title->setWordWrap(true);
+        row->addWidget(number, 0, Qt::AlignTop);
+        row->addWidget(title, 1);
+        layout->addLayout(row);
+    };
+    int step = 0;
     for (const auto& sec : guide.sections) {
         auto* block = new QFrame(guideBodyWidget_);
         block->setObjectName(QStringLiteral("GuideBlock"));
         auto* bLay = new QVBoxLayout(block);
-        bLay->setContentsMargins(13, 10, 13, 10);
-        bLay->setSpacing(6);
+        bLay->setContentsMargins(14, 12, 14, 12);
+        bLay->setSpacing(8);
 
-        auto* headingLbl = new QLabel(sec.heading, block);
-        headingLbl->setProperty("role", "sectionTitle");
-        bLay->addWidget(headingLbl);
+        addStep(bLay, block, ++step, sec.heading);
 
         auto* grid = new QGridLayout();
         grid->setHorizontalSpacing(10);
-        grid->setVerticalSpacing(5);
+        grid->setVerticalSpacing(7);
         grid->setColumnStretch(1, 1);
 
         for (int r = 0; r < sec.rows.size(); ++r) {
             const auto& rowData = sec.rows[r];
             auto* kLbl = new QLabel(rowData.label, block);
             kLbl->setProperty("role", "muted");
-            kLbl->setMinimumWidth(92);
+            kLbl->setMinimumWidth(90);
             kLbl->setAlignment(Qt::AlignLeft | Qt::AlignTop);
 
             auto* vLbl = new QLabel(rowData.value, block);
+            vLbl->setTextFormat(Qt::PlainText);
             if (rowData.mono) {
                 vLbl->setProperty("mono", true);
             }
@@ -3011,13 +3040,19 @@ void MainWindow::refreshSceneGuide(bool syncToActive) {
 
         if (!sec.note.isEmpty()) {
             auto* noteLbl = new QLabel(sec.note, block);
-            noteLbl->setProperty("role", "caption");
+            noteLbl->setProperty("role", "muted");
             noteLbl->setWordWrap(true);
             bLay->addWidget(noteLbl);
         }
 
         bodyLayout->addWidget(block);
     }
+    auto* dial = new QFrame(guideBodyWidget_);
+    dial->setObjectName(QStringLiteral("GuideDial"));
+    auto* dialLayout = new QVBoxLayout(dial);
+    dialLayout->setContentsMargins(14, 12, 14, 12);
+    addStep(dialLayout, dial, ++step, guide.dialTip);
+    bodyLayout->addWidget(dial);
     bodyLayout->addStretch(1);
 }
 

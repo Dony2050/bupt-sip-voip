@@ -68,6 +68,24 @@ QFrame#NatResultCard, QFrame#GuideBlock {
     border-radius: 8px;
 }
 
+QPushButton#GuideCopy:disabled {
+    color: #798BA6;
+}
+
+QLabel#GuideNumber {
+    background-color: #3466B6;
+    color: #FFFFFF;
+    border-radius: 10px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+QFrame#GuideDial {
+    background-color: #142A47;
+    border: 1px solid #2D4E77;
+    border-radius: 8px;
+}
+
 QScrollArea#GuideScrollArea, QWidget#GuideScrollContent {
     background: transparent;
     border: none;

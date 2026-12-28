@@ -141,7 +141,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
 
     auto* lanBtn = new QPushButton(QStringLiteral("局域网跨设备"), card);
     lanBtn->setProperty("btnRole", "chip");
-    lanBtn->setToolTip(QStringLiteral("自动填入本机局域网 IPv4，适合电脑与手机/队友互通"));
+    lanBtn->setToolTip(QStringLiteral("服务器在本机时使用自动填入的 IPv4，其他设备请填服务器所在电脑的地址"));
     connect(lanBtn, &QPushButton::clicked, this, [this, activeDemoPort, activeTurnPort]() {
         const QString user = usernameEdit_->text().trimmed().isEmpty()
                                  ? QStringLiteral("3001")
@@ -255,7 +255,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     transportRow->addWidget(localPortSpin_);
     transportRow->addWidget(transportCombo_, 2);
 
-    p2pModeCheck_ = new QCheckBox(QStringLiteral("无代理 P2P 直连模式（直接拨打 sip:IP:Port）"), card);
+    p2pModeCheck_ = new QCheckBox(QStringLiteral("P2P 直连（免注册，拨对方的完整 SIP 地址）"), card);
     connect(transportCombo_, &QComboBox::currentIndexChanged, this, &SettingsPageWidget::updateP2pFieldStates);
     connect(p2pModeCheck_, &QCheckBox::toggled, this, &SettingsPageWidget::updateP2pFieldStates);
 

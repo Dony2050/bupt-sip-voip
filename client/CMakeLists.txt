@@ -91,6 +91,7 @@ endif()
 
 set(BUPT_CORE_SOURCES
     src/core/SipTypes.h
+    src/core/SceneGuide.cpp
     src/core/StunProbe.h
     src/core/StunProbe.cpp
     src/core/CallStorage.h
@@ -201,7 +202,7 @@ endif()
 option(BUPT_BUILD_TESTS "Build client regression tests" ON)
 if(BUPT_BUILD_TESTS)
     enable_testing()
-    add_executable(bupt-core-tests tests/core_tests.cpp src/core/CallStorage.cpp src/core/SipTrace.cpp)
+    add_executable(bupt-core-tests tests/core_tests.cpp src/core/SceneGuide.cpp src/core/CallStorage.cpp src/core/SipTrace.cpp)
     target_include_directories(bupt-core-tests PRIVATE src/core)
     target_link_libraries(bupt-core-tests PRIVATE Qt6::Core)
     if(MSVC)

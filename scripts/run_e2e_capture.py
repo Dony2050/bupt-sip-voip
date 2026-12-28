@@ -596,6 +596,12 @@ def lifecycle(lab):
     a.wait("correct chat", lambda s: s["delivered"] == 1 and s["visibleChatCount"] == 1)
     hangup(b, a)
     old = a.status()
+    # Browsing the right-hand guide must not switch accounts or change the dial target.
+    for scene in ("lan", "p2p", "bupt", "local"):
+        a.command("select_guide", scene=scene)
+        viewed = a.status()
+        require(viewed["guideScene"] == scene and all(viewed[k] == old[k] for k in
+                ("activeScene", "owner", "localUri", "registered", "dialTarget")), "Guide changed the active account")
     # The registrar already owns this UDP port. Reinitialization must fail
     # cleanly, keep the same account and bring its preview/registration back.
     a.command("apply_preset", preset="local", user="3003", localIp=HOST,

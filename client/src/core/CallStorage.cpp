@@ -173,10 +173,10 @@ QList<ContactItem> CallStorage::defaultContacts(const QString& registrarHost, in
         QStringLiteral("手机端分机 (bupt3003)")
     });
     items.append(ContactItem{
-        QStringLiteral("队友 3004"),
+        QStringLiteral("电脑端 3004"),
         QStringLiteral("sip:3004@%1").arg(hostPort),
         QStringLiteral("跨设备分机"),
-        QStringLiteral("队友电脑分机 (bupt3004)")
+        QStringLiteral("电脑端分机 (bupt3004)")
     });
     items.append(ContactItem{
         QStringLiteral("校内 3005"),
@@ -387,7 +387,20 @@ void CallStorage::setAccountConfig(const AccountConfig& cfg) {
 }
 
 QList<ContactItem> CallStorage::contacts() const {
-    return m_contacts.value(canonicalAccountKey(m_accountConfig));
+    auto entries = m_contacts.value(canonicalAccountKey(m_accountConfig));
+    // Present the new label for the old bundled entry without rewriting saved contacts.
+    if (!m_accountConfig.p2pMode) {
+        const auto originalUri = QStringLiteral("sip:3004@%1:%2")
+                                     .arg(m_accountConfig.registrarHost).arg(m_accountConfig.registrarPort);
+        for (auto& entry : entries) {
+            if (entry.sipUri == originalUri && entry.name == QStringLiteral("队友 3004") &&
+                entry.group == QStringLiteral("跨设备分机") && entry.note == QStringLiteral("队友电脑分机 (bupt3004)")) {
+                entry.name = QStringLiteral("电脑端 3004");
+                entry.note = QStringLiteral("电脑端分机 (bupt3004)");
+            }
+        }
+    }
+    return entries;
 }
 
 void CallStorage::setContacts(const QList<ContactItem>& contacts) {

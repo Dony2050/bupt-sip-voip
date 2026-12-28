@@ -28,7 +28,7 @@ Windows 使用 `python` 或运行 `demo/win_start_server.bat`，按 Ctrl+C 结�
 
 | 服务 | 实验取值 |
 |---|---|
-| SIP 域与账号 | `bupt-voip`。双端 3001/bupt3001、3002/bupt3002；手机端 3003/bupt3003；队友 3004/bupt3004；校内预留 3005/bupt3005；其他 3006/bupt3006。另有 alice、bob（bupt1234） |
+| SIP 域与账号 | `bupt-voip`。双端 3001/bupt3001、3002/bupt3002；手机端 3003/bupt3003；电脑端 3004/bupt3004；校内预留 3005/bupt3005；其他 3006/bupt3006。另有 alice、bob（bupt1234） |
 | 回声分机 | 12345。先播放提示音，后返回协商的 G.711 音频 |
 | TURN 长期凭据 | 域 `bupt-voip.local`，用户名 bupt，口令 bupt2026。普通 STUN Binding 探测无须此口令 |
 

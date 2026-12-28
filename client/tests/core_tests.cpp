@@ -69,44 +69,64 @@ int main(int argc, char** argv) {
     CHECK(activeSceneKey(AccountConfig::p2pDirectPreset("3001", 5062)) == "p2p");
     CHECK(activeSceneKey(campusPreset) == "bupt");
 
-    const auto gLocal = buildSceneGuide("local", AccountConfig::localServerPreset("3001", "bupt3001"), "10.29.65.235");
+    const auto visible = [](const SceneGuide& guide) {
+        QString text = guide.subtitle + guide.defaults + guide.dialTip;
+        for (const auto& sec : guide.sections) {
+            text += sec.heading + sec.note;
+            for (const auto& row : sec.rows) text += row.label + row.value;
+        }
+        return text;
+    };
+    const auto gLocal = buildSceneGuide("local", AccountConfig::localServerPreset(), {});
     CHECK(gLocal.key == "local" && gLocal.sections.size() == 2);
-    CHECK(gLocal.copyText.contains("127.0.0.1 : 5060") && gLocal.copyText.contains("3002 / bupt3002"));
-    const auto gLocalB = buildSceneGuide("local", AccountConfig::localServerPreset("3002", "bupt3002"), "10.29.65.235");
-    CHECK(gLocalB.copyText.contains("3001 / bupt3001") && gLocalB.copyText.contains("sip:3002@127.0.0.1:5060"));
+    CHECK(gLocal.defaults.contains("127.0.0.1:5060") && gLocal.defaults.contains("UDP") &&
+          gLocal.copyText.contains("3002 / bupt3002") && gLocal.dialTip.contains("拨 3002"));
+    const auto gLocalB = buildSceneGuide("local", localCustom, {});
+    CHECK(gLocalB.copyText.contains("3001 / bupt3001") && gLocalB.copyText.contains("127.0.0.1:5070") &&
+          gLocalB.dialTip.contains("拨 3001") && gLocalB.defaults == gLocal.defaults);
 
-    const auto gLan = buildSceneGuide("lan", lanPreset, "10.29.65.235");
-    CHECK(gLan.key == "lan" && gLan.sections.size() == 2);
-    CHECK(gLan.copyText.contains("10.29.65.235:5060") && gLan.copyText.contains("3003 / bupt3003") &&
-          gLan.copyText.contains("3004 / bupt3004") && gLan.copyText.contains("10.29.65.235:3478"));
+    const auto gLan = buildSceneGuide("lan", lanPreset, "192.168.1.91");
+    CHECK(gLan.key == "lan" && gLan.sections.size() == 2 && gLan.defaults.contains("5060"));
+    CHECK(gLan.copyText.contains("10.29.65.235\n端口 5060") && gLan.copyText.contains("3003 / bupt3003") &&
+          gLan.copyText.contains("3004 / bupt3004") && gLan.copyText.contains("3006 / bupt3006") &&
+          gLan.copyText.contains("bupt-voip") && !gLan.copyText.contains("3478"));
+    auto lanComputer = AccountConfig::lanServerPreset("192.168.1.31", "3004", "private-test-value", 5088);
+    lanComputer.useTcp = true;
+    const auto gComputer = buildSceneGuide("lan", lanComputer, "192.168.1.91");
+    CHECK(gComputer.defaults == gLan.defaults && gComputer.copyText.contains("192.168.1.31\n端口 5088 · TCP") &&
+          !gComputer.copyText.contains("bupt3004") && gComputer.copyText.contains("3001 / bupt3001") &&
+          !visible(gComputer).contains(lanComputer.password) && !gComputer.copyText.contains(lanComputer.password));
     const auto gLanFallback = buildSceneGuide("lan", AccountConfig::localServerPreset(), "127.0.0.1");
-    CHECK(gLanFallback.copyText.contains("<本机局域网IP>"));
+    CHECK(gLanFallback.copyText.isEmpty() && visible(gLanFallback).contains("未检测到局域网 IPv4"));
 
     const auto preview = buildSceneGuide("p2p", lanPreset, "192.168.1.20", "sip:3001@192.168.1.21:60123", 60123);
-    CHECK(!preview.copyText.contains("sip:") && preview.copyText.contains("切换并监听成功后显示"));
+    CHECK(preview.copyText.isEmpty() && !visible(preview).contains("sip:") && !visible(preview).contains("60123"));
     const auto directA = AccountConfig::p2pDirectPreset("3001", 0);
     const auto notReady = buildSceneGuide("p2p", directA, "192.168.1.20");
-    CHECK(!notReady.copyText.contains("sip:") && notReady.copyText.contains("尚未监听"));
+    CHECK(notReady.copyText.isEmpty() && visible(notReady).contains("尚未监听"));
     const auto gP2p = buildSceneGuide("p2p", directA, "192.168.1.20", "sip:3001@10.211.55.2:57123", 57123);
     CHECK(gP2p.key == "p2p" && gP2p.title == "P2P 直连" && gP2p.sections.size() == 2);
+    CHECK(gP2p.defaults.contains("5062") && gP2p.defaults.contains("5068") && !gP2p.defaults.contains("57123"));
     CHECK(gP2p.copyText.contains("sip:3001@10.211.55.2:57123") && gP2p.copyText.count("sip:") == 1 &&
           !gP2p.copyText.contains("192.168.1.20") && gP2p.copyText.contains("3004") &&
           gP2p.copyText.contains("5068 · UDP") && gP2p.copyText.contains("保存并应用"));
-
     auto directB = AccountConfig::p2pDirectPreset("3004", 5068);
     directB.useTcp = true;
     const auto peerGuide = buildSceneGuide("p2p", directB, "10.211.55.3", "sip:3004@10.211.55.3:5068;transport=tcp", 5068);
     CHECK(peerGuide.title == gP2p.title && peerGuide.copyText.contains("sip:3004@10.211.55.3:5068;transport=tcp") &&
           peerGuide.copyText.count("sip:") == 1 && peerGuide.copyText.contains("3001") && peerGuide.copyText.contains("5062 · TCP") &&
           !peerGuide.copyText.contains("10.211.55.2") && !peerGuide.copyText.contains("UDP"));
-
     const auto loopback = buildSceneGuide("p2p", directA, "192.168.1.20", "sip:3001@127.0.0.1:5062", 5062);
-    CHECK(loopback.copyText.contains("只能在本机使用") && loopback.copyText.contains("切换网卡") &&
-          !loopback.copyText.contains("将本机 SIP 地址发给对方"));
+    CHECK(loopback.copyText.isEmpty() && visible(loopback).contains("只能在本机使用") && visible(loopback).contains("切换网卡"));
 
-    const auto gBupt = buildSceneGuide("bupt", campusPreset, "10.29.65.235");
-    CHECK(gBupt.key == "bupt" && gBupt.copyText.contains("10.105.240.15 : 5060") &&
-          gBupt.copyText.contains("3005") && gBupt.copyText.contains("sip:12345@10.105.240.15:5060"));
+    const auto gBupt = buildSceneGuide("bupt", AccountConfig::buptCampusPreset("student", "campus-secret"), {});
+    CHECK(gBupt.defaults.contains("10.105.240.15:5060") && gBupt.defaults.contains("3005 仅为占位"));
+    CHECK(!visible(gBupt).contains("campus-secret") && !gBupt.copyText.contains("campus-secret") &&
+          !gBupt.copyText.contains("student") && gBupt.dialTip.contains("12345"));
+    for (const auto& guide : {gLocal, gLan, gP2p, gBupt}) {
+        CHECK(!guide.defaults.isEmpty() && !guide.dialTip.isEmpty() && !guide.copyText.isEmpty());
+        CHECK(!visible(guide).contains("队友") && !guide.copyText.contains("队友"));
+    }
 
     const auto p2p = AccountConfig::p2pDirectPreset();
     CHECK(replyUri("sip:3002@127.0.0.1", "<sip:3002@127.0.0.1:61555;ob>", p2p) == "sip:3002@127.0.0.1:61555");
@@ -153,6 +173,11 @@ int main(int argc, char** argv) {
     CallStorage loadedBook("direct", dir.path());
     CHECK(loadedBook.load() && loadedBook.contacts().size() == 1 &&
           loadedBook.contacts().first().sipUri == "sip:3001@192.168.1.45:5062");
+    CallStorage book("book", dir.path());
+    book.setAccountConfig(AccountConfig::localServerPreset());
+    book.setContacts({{"队友 3004", "sip:3004@127.0.0.1:5060", "跨设备分机", "队友电脑分机 (bupt3004)"},
+                      {"我的联系人", "sip:3004@127.0.0.1:5060", "跨设备分机", "自定义备注"}});
+    CHECK(book.contacts().at(0).name == "电脑端 3004" && book.contacts().at(1).name == "我的联系人");
     CallStorage store("tests", dir.path());
     CHECK(!store.load());
     store.setAccountConfig(cfg);

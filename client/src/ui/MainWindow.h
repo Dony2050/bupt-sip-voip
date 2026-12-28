@@ -186,7 +186,7 @@ private:
     QPushButton* idleVoiceBtn_ = nullptr;
     QPushButton* idleSourceBtn_ = nullptr;
     QPushButton* quickExtension_ = nullptr;
-    QPushButton* quickLanMate_ = nullptr;
+    QPushButton* quickLanComputer_ = nullptr;
     QPushButton* quickIvr_ = nullptr;
     QString callStateText_ = QStringLiteral("待机中");
     QString activePeerUri_;
@@ -222,11 +222,12 @@ private:
     QPushButton* idlePreviewToggleBtn_ = nullptr;
     QString guideSelectedKey_ = QStringLiteral("local");
     QString guideCopyText_;
+    QPushButton* guideCopyBtn_ = nullptr;
     QLabel* guideActivePill_ = nullptr;
     QPushButton* guideTabBtns_[4] = {nullptr, nullptr, nullptr, nullptr};
     QLabel* guideSubtitleLabel_ = nullptr;
     QWidget* guideBodyWidget_ = nullptr;
-    QLabel* guideFooterTipLabel_ = nullptr;
+    QLabel* guideDefaultsLabel_ = nullptr;
     QPushButton* guideActionBtn_ = nullptr;
 
     VideoStageWidget* videoStage_ = nullptr;
