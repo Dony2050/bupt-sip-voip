@@ -32,11 +32,13 @@ macOS 的 app 为本地临时签名，未做公证。部署目标为 13.0，本�
 ./demo/start_dual_demo.command --virtual --no-turn
 # 课堂多场景一键启动（同时支持窗口右上角切换 本地双端 / 局域网跨设备 / P2P 直连 / 北邮校内）
 ./demo/start_classroom_demo.command
+# （可选，首次在另一台 Mac + Parallels Windows 虚拟机启用 P2P 自动联动时运行一次）
+./demo/setup_parallels_win_p2p.command
 # 在 3001 拨 3002，另一窗口接听。演示结束后执行
 ./demo/stop_demo.command
 ```
 
-移除 `--virtual` 让 3001 使用本机音视频设备。3002 始终用 Studio Cam 和空声卡，避免争用硬件。`--virtual` 让两端都只用媒体时钟，能看视频，听不到人声。要验证双向音频和静音效果，使用下文的双音回归或两台实体设备。要用真人耳机听回声，从 3001 拨 12345。要演示 ICE，安装 coturn 并停止上一轮，再运行 `./demo/start_dual_demo.command --virtual --ice`。全局统一使用标准端口 SIP 5060 与 STUN/TURN 3478：纯本机双开脚本 `start_dual_demo.command` 仅绑定回环 `127.0.0.1:5060`，课堂多场景脚本 `start_classroom_demo.command`（Windows 对应 `demo/win_start_classroom.bat`）绑定 `0.0.0.0:5060` 与本机局域网 IP `:3478`，启动后可直接在窗口右上角下拉框一键切换「本地双端」「局域网 (<本机IP>)」「P2P 直连」「北邮校内」（macOS 检测到 Parallels Windows 11 虚拟机运行时，选「P2P 直连 (Mac ↔ Win)」会自动绑定共享网桥并拉起 Windows 端 3004，切回「本地双端」也会在缺少 3002 时自动拉起对端），主页面右侧的「场景配置与对端接入提示」面板会实时展示当前及各场景的具体 IP、端口、分机账号密码与手机/队友接入参数（并支持一键复制）。脚本优先使用 app，找不到才用 `client/build/BUPT-SipPhone`。可用 `BUPT_CLIENT_BIN` 显式指定。
+移除 `--virtual` 让 3001 使用本机音视频设备。3002 始终用 Studio Cam 和空声卡，避免争用硬件。`--virtual` 让两端都只用媒体时钟，能看视频，听不到人声。要验证双向音频和静音效果，使用下文的双音回归或两台实体设备。要用真人耳机听回声，从 3001 拨 12345。要演示 ICE，安装 coturn 并停止上一轮，再运行 `./demo/start_dual_demo.command --virtual --ice`。全局统一使用标准端口 SIP 5060 与 STUN/TURN 3478：纯本机双开脚本 `start_dual_demo.command` 仅绑定回环 `127.0.0.1:5060`，课堂多场景脚本 `start_classroom_demo.command`（Windows 对应 `demo/win_start_classroom.bat`）绑定 `0.0.0.0:5060` 与本机局域网 IP `:3478`，启动后可直接在窗口右上角下拉框一键切换「本地双端」「局域网 (<本机IP>)」「P2P 直连」「北邮校内」（macOS 检测到 Parallels Windows 11 虚拟机时，选「P2P 直连 (Mac ↔ Win)」会自动绑定共享网桥、弹出虚拟机窗口并拉起 Windows 端 3004；换新电脑时先运行一次 `./demo/setup_parallels_win_p2p.command` 完成虚拟机内一键部署即可；切回「本地双端」也会在缺少 3002 时自动拉起对端），主页面右侧的「场景配置与对端接入提示」面板会实时展示当前及各场景的具体 IP、端口、分机账号密码与手机/队友接入参数（并支持一键复制）。脚本优先使用 app，找不到才用 `client/build/BUPT-SipPhone`。可用 `BUPT_CLIENT_BIN` 显式指定。
 
 **Windows** 在装有 Python 3.9+ 且 `python --version` 可用的电脑上依次运行 `demo/win_start_server.bat`、`demo/win_start_3001.bat` 和 `demo/win_start_3002.bat`。确认两端均已注册。此服务只启动本机 SIP 5060，3001 使用本机设备，3002 用虚拟输入。在客户端退出后，于服务端窗口按 Ctrl+C 结束。Windows 客户端本身不依赖 Python。
 
