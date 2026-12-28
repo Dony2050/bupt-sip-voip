@@ -2998,13 +2998,10 @@ void MainWindow::ensureParallelsWindowsP2pRunning() {
     if (!hasParallelsWindowsP2p()) {
         return;
     }
-    const QString script = QStringLiteral(
-        "vm=\"$1\"; "
-        "/usr/local/bin/prlctl exec \"$vm\" -- powershell.exe -NoProfile -NonInteractive -Command "
-        "\"if (-not (Get-Process -Name 'BUPT-SipPhone' -ErrorAction SilentlyContinue)) { "
-        "Start-ScheduledTask -TaskName 'BUPT_P2P_Demo' }\" >/dev/null 2>&1 || true");
-    QProcess::startDetached(QStringLiteral("/bin/sh"),
-                            {QStringLiteral("-c"), script, QStringLiteral("_"), parallelsVmName_});
+    QProcess::startDetached(QStringLiteral("/usr/local/bin/prlctl"),
+                            {QStringLiteral("exec"), parallelsVmName_,
+                             QStringLiteral("cmd.exe"), QStringLiteral("/c"),
+                             QStringLiteral("schtasks /Run /TN BUPT_P2P_Demo")});
 #endif
 }
 
