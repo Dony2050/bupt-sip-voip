@@ -122,6 +122,8 @@ set(BUPT_UI_SOURCES
     src/ui/SipInspectorWidget.cpp
     src/ui/SettingsDialog.h
     src/ui/SettingsDialog.cpp
+    src/ui/LocalDualSession.h
+    src/ui/LocalDualSession.cpp
     src/ui/MainWindow.h
     src/ui/MainWindow.cpp
 )
@@ -136,6 +138,12 @@ add_executable(BUPT-SipPhone
     ${BUPT_UI_SOURCES}
     ${BUPT_RESOURCES}
 )
+
+# Source builds run the same server with the developer's Python. Portable
+# applications use the frozen helper installed by the platform packager.
+foreach(module IN ITEMS local_service bupt_sip_server)
+    configure_file("../server/sip_server/${module}.py" "dev-sip/${module}.py" COPYONLY)
+endforeach()
 
 if(MSVC)
     # PJMEDIA receives UTF-8 names from Qt and opens WAV files with Win32's

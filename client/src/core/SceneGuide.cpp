@@ -32,8 +32,9 @@ SceneGuide buildSceneGuide(const QString& requestedKey, const AccountConfig& act
     const bool current = g.key == activeSceneKey(activeCfg);
     const QString protocol = current && activeCfg.useTcp ? QStringLiteral("TCP") : QStringLiteral("UDP");
     const auto defaults = AccountConfig::localServerPreset();
-    const QString user = activeCfg.username.trimmed().isEmpty() ? defaults.username : activeCfg.username.trimmed();
-    const int serverPort = current ? activeCfg.registrarPort : demoSipPort;
+    const bool previewLocal = g.key == "local" && !current;
+    const QString user = previewLocal || activeCfg.username.trimmed().isEmpty() ? defaults.username : activeCfg.username.trimmed();
+    const int serverPort = current ? activeCfg.registrarPort : previewLocal ? defaults.registrarPort : demoSipPort;
     const int port = serverPort > 0 && serverPort <= 65535 ? serverPort : defaults.registrarPort;
     SceneGuideSection self, peer;
 
@@ -143,13 +144,13 @@ SceneGuide buildSceneGuide(const QString& requestedKey, const AccountConfig& act
             }
         } else {
             const auto other = user == "3002" ? QStringLiteral("3001") : QStringLiteral("3002");
-            g.subtitle = QStringLiteral("先启动本机 SIP 服务，两个窗口各用一个分机。");
+            g.subtitle = QStringLiteral("右上角选择「本地双端」，自动启动服务和两个窗口。");
             peer.heading = QStringLiteral("另一窗口 · 使用分机 %1").arg(other);
             peer.rows = {
                 {QStringLiteral("用户名 / 密码"), demoLogin(other)},
                 {QStringLiteral("服务器地址"), QStringLiteral("与当前窗口相同"), false},
             };
-            peer.note = QStringLiteral("在 3001 窗口选择「本地双端」，可自动打开 3002 窗口。");
+            peer.note = QStringLiteral("3002 已关闭时，在主窗口重新选择「本地双端」即可补开。");
             g.dialTip = QStringLiteral("两端注册后，本机拨 %1，对方拨 %2。拨 12345 试音。").arg(other, user);
             g.defaults = QStringLiteral("%1:%2 · UDP · 本机端口 0\n主窗口 3001 / bupt3001 · 副窗口 3002 / bupt3002")
                              .arg(defaults.registrarHost).arg(defaults.registrarPort);

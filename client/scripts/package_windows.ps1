@@ -58,10 +58,23 @@ $versions = foreach ($lib in @("sdl2","openh264","libvpx","opus")) {
 }
 Set-Content (Join-Path $notices "VCPKG_VERSIONS.txt") $versions -Encoding ascii
 $repository = Join-Path $PSScriptRoot "..\.."
+# Freeze the loopback helper on the build host, not on the user's computer.
+$freezer = Join-Path ([IO.Path]::GetTempPath()) ([IO.Path]::GetRandomFileName())
+try {
+    python -m venv $freezer
+    if ($LASTEXITCODE -ne 0) { throw "Cannot create the helper build environment" }
+    $python = Join-Path $freezer "Scripts\python.exe"
+    & $python -m pip install "pyinstaller==6.16.0"
+    if ($LASTEXITCODE -ne 0) { throw "Cannot install PyInstaller" }
+    & $python (Join-Path $PSScriptRoot "package_local_sip.py") (Join-Path $pkg "helpers") $notices
+    if ($LASTEXITCODE -ne 0) { throw "Cannot package the local SIP service" }
+} finally {
+    if (Test-Path $freezer) { Remove-Item -Recurse -Force -LiteralPath $freezer }
+}
 if (Test-Path (Join-Path $repository ".git")) {
     $stamp = & git -C $repository rev-parse HEAD
     if ($LASTEXITCODE -ne 0) { throw "Cannot determine source revision" }
-    if (& git -C $repository status --porcelain -- client) { $stamp += " (modified build inputs)" }
+    if (& git -C $repository status --porcelain -- client server/sip_server) { $stamp += " (modified build inputs)" }
     Set-Content (Join-Path $pkg "SOURCE_COMMIT.txt") $stamp -Encoding ascii
 }
 $originalPath = $env:PATH

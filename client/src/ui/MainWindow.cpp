@@ -14,7 +14,6 @@
 #include <QHBoxLayout>
 #include <QHostAddress>
 #include <QJsonDocument>
-#include <QLockFile>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -439,10 +438,12 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
                        std::unique_ptr<bupt::CallStorage> storage,
                        bool autoAnswer,
                        int controlPort,
+                       bool externalServer,
                        QWidget* parent)
     : QMainWindow(parent),
       config_(initialConfig),
       storage_(std::move(storage)),
+      externalServer_(externalServer),
       autoAnswer_(autoAnswer),
       controlPort_(controlPort) {
     setWindowTitle(QStringLiteral("BUPT-SipPhone · 北邮音视频 SIP 通信终端"));
@@ -452,9 +453,26 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
     resize(QGuiApplication::platformName() == QStringLiteral("offscreen") ? preferred : preferred.boundedTo(available));
 
     engine_ = new SipEngine(this);
+    localSession_ = new LocalDualSession(this);
+    awaitingMode_ = !externalServer_ && activeSceneKey(config_) == "local" &&
+                    config_.username == "3001" && config_.password == AccountConfig::demoPassword("3001");
+    if (awaitingMode_) {
+        // A previous private port may already belong to someone else. Wait for
+        // the user's selection before registering or opening any devices.
+        auto idle = AccountConfig::localServerPreset();
+        idle.copyMediaFrom(config_);
+        idle.profileName = config_.profileName;
+        idle.localAddress = "127.0.0.1";
+        config_ = idle;
+    }
     rememberServerEndpoints(config_);
 
     buildUi();
+    connect(localSession_, &LocalDualSession::ready, this, &MainWindow::startLocalPair);
+    connect(localSession_, &LocalDualSession::failed, this, [this](const QString& message) {
+        refreshLocalState();
+        showNotice(message);
+    });
     connectEngineSignals();
     applyTheme(false);  // Crisp Light Theme by default!
     selectPage(0);
@@ -472,7 +490,8 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
 
     syncDialTargets();
 
-    QTimer::singleShot(40, this, [this]() {
+    if (!awaitingMode_) QTimer::singleShot(40, this, [this]() {
+        if (engineInitialized_ || localSession_->starting()) return;
         const bool ok = engine_->initialize(config_);
         engineInitialized_ = ok;
         syncDialTargets();
@@ -518,6 +537,7 @@ void MainWindow::closeEvent(QCloseEvent* event) {
     if (engine_) {
         engine_->shutdown();
     }
+    localSession_->stop();
     QMainWindow::closeEvent(event);
 }
 
@@ -643,6 +663,7 @@ QWidget* MainWindow::buildHeaderBar() {
     // (2) Compact 4-mode scenario preset selector
     presetCombo_ = new QComboBox(bar);
     presetCombo_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    presetCombo_->setPlaceholderText(QStringLiteral("请选择通话模式"));
     presetCombo_->setFixedHeight(32);
     presetCombo_->setMinimumWidth(214);
     presetCombo_->addItem(QStringLiteral("本地双端 (127.0.0.1)"), QStringLiteral("local"));
@@ -1213,7 +1234,7 @@ QWidget* MainWindow::buildSceneGuideCard(QWidget* parent) {
     guideActionBtn_->setFixedHeight(32);
     connect(guideActionBtn_, &QPushButton::clicked, this, [this]() {
         const QString currentActive = activeSceneKey(config_);
-        if (guideSelectedKey_ == currentActive) {
+        if (!awaitingMode_ && guideSelectedKey_ == currentActive) {
             selectPage(4);
             if (config_.p2pMode) settingsPage_->focusLocalAddress();
         } else {
@@ -1932,6 +1953,19 @@ void MainWindow::onHeaderPresetActivated(int comboIdx) {
 }
 
 void MainWindow::activatePresetByKey(const QString& key) {
+    if (localSession_->starting() || activeCallId_ >= 0 || incomingCallId_ >= 0 || engine_->currentCallId() >= 0) {
+        updatePresetComboFromConfig();
+        return;
+    }
+    if (key == "local" && !externalServer_) {
+        if (localSession_->port()) {
+            startLocalPair(localSession_->port());
+        } else {
+            localSession_->startServer();
+            refreshLocalState();
+        }
+        return;
+    }
     AccountConfig nextCfg;
     const QString user = config_.username.isEmpty() ? QStringLiteral("3001") : config_.username;
     const QString pass = AccountConfig::demoPassword(user);
@@ -1994,19 +2028,18 @@ void MainWindow::activatePresetByKey(const QString& key) {
         showNotice(QStringLiteral("请填写该服务器的分机和密码，保存后才会切换"));
         return;
     }
-    if (applyNewConfig(nextCfg) && key == QStringLiteral("local")) {
-        const int companion = ensureLocalDualCompanionRunning();
-        if (companion == 2) {
-            showNotice(QStringLiteral("已切至本地双端 (127.0.0.1:%1) — 已自动加载对端分机 3002")
-                           .arg(nextCfg.registrarPort));
-        } else if (companion == 1) {
-            showNotice(QStringLiteral("已切至本地双端 (127.0.0.1:%1) — 本机双端 3001 / 3002 已就绪")
-                           .arg(nextCfg.registrarPort));
-        }
+    if (applyNewConfig(nextCfg) && key == "local" && user == "3001" && !controlPort_) {
+        // Explicit classroom scripts already own the proxy and normally 3002.
+        localSession_->openPeer(storage_->dataDirectory(), "3002", nextCfg.registrarPort, 0);
     }
 }
 
 void MainWindow::onStartCall(const QString& rawUri, bool withVideo) {
+    if (awaitingMode_ || localSession_->starting()) {
+        showNotice(localSession_->starting() ? QStringLiteral("正在启动本地双端，请稍候")
+                                             : QStringLiteral("请先在右上角选择通话模式"));
+        return;
+    }
     if (!engine_ || activeCallId_ >= 0 || engine_->currentCallId() >= 0) {
         showNotice(QStringLiteral("请先结束当前通话"));
         return;
@@ -2168,6 +2201,11 @@ void MainWindow::onSendImClicked() {
 }
 
 bool MainWindow::sendInstantMessageTo(const QString& rawUri, const QString& rawText) {
+    if (awaitingMode_ || localSession_->starting()) {
+        showNotice(localSession_->starting() ? QStringLiteral("正在启动本地双端，请稍候")
+                                             : QStringLiteral("请先在右上角选择通话模式"));
+        return false;
+    }
     const QString text = rawText.trimmed();
     const QString target = normalizeSipUri(rawUri);
     if (text.isEmpty() || target.isEmpty() || !engine_) {
@@ -2591,7 +2629,13 @@ void MainWindow::refreshHeaderBadges() {
     const QString localUri = engine_ ? engine_->localSipUri() : QString();
     const int port = engine_ ? engine_->boundSipPort() : config_.localUdpPort;
 
-    if (!engineInitialized_ && !lastError_.isEmpty()) {
+    if (localSession_->starting()) {
+        regStatusPill_->setText(QStringLiteral("● 正在启动本地双端"));
+        setPillStyle(regStatusPill_, "ringing");
+    } else if (awaitingMode_) {
+        regStatusPill_->setText(QStringLiteral("● 待选择模式"));
+        setPillStyle(regStatusPill_, "offline");
+    } else if (!engineInitialized_ && !lastError_.isEmpty()) {
         regStatusPill_->setText(QStringLiteral("● 引擎异常"));
         setPillStyle(regStatusPill_, "danger");
     } else if (config_.p2pMode && engineInitialized_) {
@@ -2623,7 +2667,7 @@ void MainWindow::refreshHeaderBadges() {
         videoStage_->setLocalEndpointHint(uriText);
     }
     if (reregisterBtn_) {
-        reregisterBtn_->setEnabled(!config_.p2pMode);
+        reregisterBtn_->setEnabled(engineInitialized_ && !config_.p2pMode && !localSession_->starting());
     }
 }
 
@@ -2706,6 +2750,16 @@ void MainWindow::resetCallStats() {
 }
 
 void MainWindow::syncDialTargets() {
+    if (awaitingMode_) {
+        idleUriEdit_->clear();
+        idleUriEdit_->setPlaceholderText(QStringLiteral("请先在右上角选择通话模式"));
+        quickExtension_->hide();
+        quickLanComputer_->hide();
+        quickIvr_->hide();
+        dialPad_->setServerContext({}, {}, false);
+        dialPad_->setTargetUri({});
+        return;
+    }
     const QString mode = activeSceneKey(config_);
     const bool isLan = (mode == QStringLiteral("lan"));
     const bool isB = config_.username == QStringLiteral("3002");
@@ -2806,10 +2860,10 @@ void MainWindow::updateCallControlStates() {
     idleSourceBtn_->setEnabled(engineInitialized_ && config_.enableVideo);
     idleVoiceBtn_->setEnabled(idle && engineInitialized_);
     idleVideoBtn_->setEnabled(idle && engineInitialized_ && config_.enableVideo);
-    presetCombo_->setEnabled(idle);
+    presetCombo_->setEnabled(idle && !localSession_->starting());
     if (guideActionBtn_) {
         const bool isCurrent = (guideSelectedKey_ == activeSceneKey(config_));
-        guideActionBtn_->setEnabled(isCurrent || (idle && engineInitialized_));
+        guideActionBtn_->setEnabled(!localSession_->starting() && (isCurrent || idle));
     }
     dialPad_->setCallAvailability(idle && engineInitialized_, config_.enableVideo);
     syncVideoControls();
@@ -2819,7 +2873,8 @@ void MainWindow::rememberServerEndpoints(const bupt::AccountConfig& cfg) {
     const QString host = cfg.registrarHost.trimmed();
     const bool isLoopback = host.isEmpty() || QHostAddress(host).isLoopback() ||
                             host.compare(QStringLiteral("localhost"), Qt::CaseInsensitive) == 0;
-    if (!cfg.p2pMode && host != QStringLiteral("10.105.240.15")) {
+    if (!cfg.p2pMode && host != QStringLiteral("10.105.240.15") &&
+        !(isLoopback && cfg.registrarPort == localSession_->port())) {
         if (cfg.registrarPort > 0 && cfg.registrarPort <= 65535) {
             rememberedLocalPort_ = cfg.registrarPort;
         }
@@ -2850,47 +2905,31 @@ QString MainWindow::resolveLanPresetHost() const {
     return rememberedLanHost_;
 }
 
-int MainWindow::ensureLocalDualCompanionRunning() {
-#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
-    if (controlPort_ > 0 || QGuiApplication::platformName() == QStringLiteral("offscreen") || !storage_) {
-        return 0;
-    }
-    if (config_.username != QStringLiteral("3001")) {
-        return 0;
-    }
-    const QString dataDir = storage_->dataDirectory();
-    const QString peerLockPath = QDir(dataDir).filePath(QStringLiteral("3002.json.lock"));
-    QLockFile probeLock(peerLockPath);
-    if (!probeLock.tryLock(10)) {
-        return 1;  // Companion 3002 is already running in this data directory
-    }
-    probeLock.unlock();
+void MainWindow::refreshLocalState() {
+    updatePresetComboFromConfig();
+    refreshHeaderBadges();
+    refreshSceneGuide(true);
+    updateCallControlStates();
+}
 
-    QTcpSocket sipProbe;
-    sipProbe.connectToHost(QHostAddress::LocalHost, static_cast<quint16>(rememberedLocalPort_));
-    const bool sipUp = sipProbe.waitForConnected(150);
-    sipProbe.abort();
-    if (!sipUp) {
-        return 0;
+void MainWindow::startLocalPair(int port) {
+    const bool current = !awaitingMode_ && activeSceneKey(config_) == "local" &&
+                         config_.registrarPort == port && config_.username == "3001" && engine_->isRegistered();
+    if (!current) {
+        auto next = AccountConfig::localServerPreset("3001", AccountConfig::demoPassword("3001"), 0, port);
+        next.localAddress = "127.0.0.1";
+        next.copyMediaFrom(config_);
+        if (!applyNewConfig(next)) {
+            localSession_->stop();
+            refreshLocalState();
+            showNotice(QStringLiteral("未能启动 3001，请检查设置并重试"));
+            return;
+        }
     }
-
-    const QString appBin = QCoreApplication::applicationFilePath();
-    const QStringList args = {
-        QStringLiteral("--data-dir"), dataDir,
-        QStringLiteral("--profile"), QStringLiteral("3002"),
-        QStringLiteral("--local-demo"),
-        QStringLiteral("--user"), QStringLiteral("3002"),
-        QStringLiteral("--local-ip"), QStringLiteral("127.0.0.1"),
-        QStringLiteral("--server-port"), QString::number(rememberedLocalPort_),
-        QStringLiteral("--password"), QStringLiteral("bupt3002"),
-        QStringLiteral("--port"), QStringLiteral("0"),
-        QStringLiteral("--studio-cam"),
-        QStringLiteral("--null-audio"),
-    };
-    return QProcess::startDetached(appBin, args) ? 2 : 0;
-#else
-    return 0;
-#endif
+    selectPage(0);
+    refreshLocalState();
+    const auto profile = QFileInfo(storage_->storageFilePath()).completeBaseName() + "-dual-3002";
+    localSession_->openPeer(storage_->dataDirectory(), profile, port, testPeerPort_);
 }
 
 void MainWindow::updatePresetComboFromConfig() {
@@ -2915,7 +2954,7 @@ void MainWindow::updatePresetComboFromConfig() {
     }
     const int idx = presetCombo_->findData(activeKey);
     if (idx >= 0) {
-        presetCombo_->setCurrentIndex(idx);
+        presetCombo_->setCurrentIndex(localSession_->starting() ? presetCombo_->findData("local") : (awaitingMode_ ? -1 : idx));
     }
     presetCombo_->blockSignals(false);
 }
@@ -2939,14 +2978,14 @@ void MainWindow::refreshSceneGuide(bool syncToActive) {
     const int boundPort = (engine_ && engine_->isInitialized()) ? engine_->boundSipPort() : config_.localUdpPort;
     const SceneGuide guide = buildSceneGuide(guideSelectedKey_, config_, resolveLanPresetHost(),
                                              localUri, boundPort, rememberedLocalPort_);
-    guideCopyText_ = guide.copyText;
+    guideCopyText_ = awaitingMode_ ? QString() : guide.copyText;
     guideCopyBtn_->setText(guide.key == "local" ? QStringLiteral("复制配置") : QStringLiteral("复制给对方"));
     guideCopyBtn_->setEnabled(!guideCopyText_.isEmpty());
     guideCopyBtn_->setToolTip(guideCopyText_.isEmpty()
         ? QStringLiteral("请先切换到此模式并确认可用地址")
         : QStringLiteral("复制对方需要填写的参数和拨号方法"));
 
-    const bool isCurrent = (guide.key == currentMode);
+    const bool isCurrent = !awaitingMode_ && (guide.key == currentMode);
     if (guideActivePill_) {
         const bool unbound = isCurrent && config_.p2pMode && localUri.isEmpty();
         guideActivePill_->setText(!isCurrent ? QStringLiteral("预览 · 未切换")
@@ -2967,13 +3006,13 @@ void MainWindow::refreshSceneGuide(bool syncToActive) {
             guideActionBtn_->setText(QStringLiteral("去设置填校内账号"));
             guideActionBtn_->setProperty("btnRole", "chip");
         } else {
-            guideActionBtn_->setText(QStringLiteral("切换到此模式"));
+            guideActionBtn_->setText(guide.key == "local" ? QStringLiteral("启动本地双端") : QStringLiteral("切换到此模式"));
             guideActionBtn_->setProperty("btnRole", "chip");
         }
         guideActionBtn_->style()->unpolish(guideActionBtn_);
         guideActionBtn_->style()->polish(guideActionBtn_);
         const bool idle = activeCallId_ < 0 && incomingCallId_ < 0;
-        guideActionBtn_->setEnabled(isCurrent || (idle && engineInitialized_));
+        guideActionBtn_->setEnabled(!localSession_->starting() && (isCurrent || idle));
     }
 
     auto* bodyLayout = qobject_cast<QVBoxLayout*>(guideBodyWidget_->layout());
@@ -3237,6 +3276,10 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
         }
     }
     if (ok && saved) {
+        awaitingMode_ = false;
+        if (activeSceneKey(config_) != "local" ||
+            (localSession_->port() && config_.registrarPort != localSession_->port()))
+            localSession_->stop();
         rememberServerEndpoints(config_);
         settingsPage_->loadConfig(config_);
         sipInspector_->clear();
@@ -3424,8 +3467,24 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("lastNatType")] = lastNatResult_.natType;
         res[QStringLiteral("lastNatMapped")] = lastNatResult_.mappedAddress;
         res[QStringLiteral("darkTheme")] = darkTheme_;
-        res[QStringLiteral("activeScene")] = activeSceneKey(config_);
+        res["activeScene"] = awaitingMode_ ? QString() : activeSceneKey(config_);
+        res["localServerPort"] = localSession_->port();
+        res["companionPid"] = localSession_->peerPid();
+        res["presetEnabled"] = presetCombo_->isEnabled();
         res[QStringLiteral("guideScene")] = guideSelectedKey_;
+        return res;
+    }
+
+    if (cmd == "activate_scene") {
+        // Exercise exactly the same activation as the header, including same-item reselection.
+        const int idx = presetCombo_->findData(obj.value("scene").toString());
+        const int peerPort = obj.value("peerControlPort").toInt();
+        res["ok"] = idx >= 0 && presetCombo_->isEnabled() && peerPort >= 0 && peerPort <= 65535;
+        if (res["ok"].toBool()) {
+            testPeerPort_ = peerPort;
+            presetCombo_->setCurrentIndex(idx);
+            onHeaderPresetActivated(idx);
+        }
         return res;
     }
 

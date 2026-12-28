@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 NAME = "BUPT-SipPhone"
@@ -90,7 +91,7 @@ def copy_qt(qt, contents, executable):
 def audit(app):
     contents = app / "Contents"
     executable = contents / "MacOS" / NAME
-    files = [executable, *(contents / "Frameworks").glob("*.framework/Versions/A/Qt*"),
+    files = [executable, contents / "Helpers/BUPT-LocalSIP", *(contents / "Frameworks").glob("*.framework/Versions/A/Qt*"),
              *(contents / "PlugIns").glob("*/*.dylib")]
     for plugin in PLUGINS:
         if not (contents / "PlugIns" / plugin).is_file():
@@ -149,12 +150,15 @@ def build(base, qt, dest):
     if (ROOT / ".git").exists():
         rev = output("git", "-C", ROOT, "rev-parse", "HEAD")
         if output("git", "-C", ROOT, "status", "--porcelain", "--", "client", "scripts/package_macos.py",
-                  "scripts/build_macos_portable.sh"):
+                  "scripts/build_macos_portable.sh", "server/sip_server"):
             rev += " (modified build inputs)"
         (resources / "SOURCE_COMMIT.txt").write_text(rev + "\n")
     executable = contents / "MacOS" / NAME
     copy_binary(base / "client-build" / NAME, executable, executable=True)
+    subprocess.run([sys.executable, ROOT / "client/scripts/package_local_sip.py",
+                    contents / "Helpers", notices], check=True)
     binaries = copy_qt(qt, contents, executable)
+    binaries.append(contents / "Helpers/BUPT-LocalSIP")
     subprocess.run(["xattr", "-cr", app], check=True)
     for binary in binaries[1:]:
         target = binary.parents[2] if binary.parent.name == "A" else binary

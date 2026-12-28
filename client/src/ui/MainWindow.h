@@ -4,6 +4,7 @@
 #include "../core/SipEngine.h"
 #include "../core/SipTypes.h"
 #include "DialPadWidget.h"
+#include "LocalDualSession.h"
 #include "QosChartWidget.h"
 #include "SettingsDialog.h"
 #include "SipInspectorWidget.h"
@@ -38,6 +39,7 @@ public:
                         std::unique_ptr<bupt::CallStorage> storage,
                         bool autoAnswer = false,
                         int controlPort = 0,
+                        bool externalServer = false,
                         QWidget* parent = nullptr);
     ~MainWindow() override;
 
@@ -110,7 +112,8 @@ private:
     void refreshSceneGuide(bool syncToActive = false);
     void rememberServerEndpoints(const bupt::AccountConfig& cfg);
     QString resolveLanPresetHost() const;
-    int ensureLocalDualCompanionRunning();
+    void startLocalPair(int port);
+    void refreshLocalState();
     void ensureDefaultChatTarget();
     void selectChatPeer(const QString& rawUri, bool markRead = true);
     void markPeerRead(const QString& peerKey);
@@ -142,6 +145,10 @@ private:
     std::unique_ptr<bupt::CallStorage> storage_;
     SipEngine* engine_ = nullptr;
 
+    LocalDualSession* localSession_ = nullptr;
+    bool externalServer_ = false;
+    bool awaitingMode_ = false;
+    int testPeerPort_ = 0;
     int rememberedLocalPort_ = 5060;
     int rememberedTurnPort_ = 3478;
     QString rememberedLanHost_;

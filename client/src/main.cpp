@@ -12,6 +12,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QLockFile>
+#include <QLocalSocket>
 #include <QMessageBox>
 #include <QTimer>
 #include <csignal>
@@ -41,6 +42,9 @@ void setupParser(QCommandLineParser& parser) {
     parser.addVersionOption();
 
     parser.addOption({QStringLiteral("local-demo"), QStringLiteral("Use a fresh local demo account preset (3001/3002/3003), keeping profile history.")});
+    QCommandLineOption ownerOption(QStringLiteral("local-owner"), QStringLiteral("Parent window channel"), QStringLiteral("name"));
+    ownerOption.setFlags(QCommandLineOption::HiddenFromHelp);
+    parser.addOption(ownerOption);
     parser.addOption({QStringLiteral("profile"),
                       QStringLiteral("Profile name for isolated config/contacts/history."),
                       QStringLiteral("name"), QStringLiteral("default")});
@@ -311,7 +315,23 @@ int main(int argc, char* argv[]) {
                                 ? parser.value(QStringLiteral("control-port")).toInt()
                                 : 0;
 
-    bupt::MainWindow window(cfg, std::move(storage), autoAnswer, controlPort);
+    const bool external = parser.isSet("local-demo") || parser.isSet("server") ||
+                          parser.isSet("server-port") || parser.isSet("password");
+    bupt::MainWindow window(cfg, std::move(storage), autoAnswer, controlPort, external);
+    QLocalSocket owner;
+    if (parser.isSet("local-owner")) {
+        owner.connectToServer(parser.value("local-owner"));
+        if (!owner.waitForConnected(3000)) return 3;
+        QObject::connect(&owner, &QLocalSocket::disconnected, &window, &QWidget::close);
+        QObject::connect(&owner, &QLocalSocket::readyRead, &window, [&] {
+            while (owner.canReadLine()) {
+                if (owner.readLine().trimmed() != "show") continue;
+                if (window.isMinimized()) window.showNormal();
+                window.raise();
+                window.activateWindow();
+            }
+        });
+    }
     window.show();
 
 #ifdef Q_OS_UNIX

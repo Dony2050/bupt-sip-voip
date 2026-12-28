@@ -24,11 +24,11 @@ def package(folder, report, output):
         if p.is_dir() or p.name == ".DS_Store":
             continue
         rel = p.relative_to(folder).as_posix()
-        check(rel in ("BUPT-SipPhone.exe", "README_Windows.txt", "SOURCE_COMMIT.txt")
+        check(rel in ("BUPT-SipPhone.exe", "helpers/BUPT-LocalSIP.exe", "README_Windows.txt", "SOURCE_COMMIT.txt")
               or (rel.startswith("Notices/") and rel.endswith(".txt")) or rel.lower().endswith(".dll"),
               f"Unexpected file in application folder: {rel}")
         files[rel] = file_hash(p)
-    required = {"BUPT-SipPhone.exe", "Qt6Core.dll", "Qt6Network.dll", "Qt6Gui.dll", "Qt6Widgets.dll",
+    required = {"BUPT-SipPhone.exe", "helpers/BUPT-LocalSIP.exe", "Qt6Core.dll", "Qt6Network.dll", "Qt6Gui.dll", "Qt6Widgets.dll",
                 "platforms/qwindows.dll", "imageformats/qjpeg.dll", "SDL2.dll", "opus.dll",
                 "msvcp140.dll", "vcruntime140.dll", "README_Windows.txt", "SOURCE_COMMIT.txt",
                 "Notices/THIRD_PARTY.txt", "Notices/pjproject-COPYING.txt", "Notices/VCPKG_VERSIONS.txt"}

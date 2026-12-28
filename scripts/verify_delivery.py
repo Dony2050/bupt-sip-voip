@@ -312,7 +312,13 @@ def check_macos(root, build):
     path = root / MAC_ZIP
     check(file_hash(path) == build["zipSha256"], "Mac ZIP fingerprint mismatch")
     binaries = load(root / "release-macos/mach-o.json")
-    check(len(binaries) == 10 and binaries["MacOS/BUPT-SipPhone"]["sha256"] == build["binarySha256"],
+    # The original course snapshot has no helper. Standalone dual-window
+    # releases pin the additional Mach-O file in their own build manifest.
+    helper = "Helpers/BUPT-LocalSIP"
+    if "helperSha256" in build:
+        check(binaries[helper]["sha256"] == build["helperSha256"], "Wrong local SIP helper")
+    check(len(binaries) == 10 + int("helperSha256" in build) and
+          binaries["MacOS/BUPT-SipPhone"]["sha256"] == build["binarySha256"],
           "Wrong Mac executable for this test run")
     prefix = "BUPT-SipPhone.app/Contents/"
     with ZipFile(path) as z:

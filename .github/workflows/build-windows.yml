@@ -8,6 +8,7 @@ on:
     paths:
       - 'client/**'
       - 'scripts/run_e2e_capture.py'
+      - 'scripts/test_local_dual.py'
       - 'server/sip_server/**'
       - 'server/lab_services.py'
       - '.github/workflows/build-windows.yml'
@@ -34,6 +35,11 @@ jobs:
         uses: actions/checkout@v6
         with:
           persist-credentials: false
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: x64
 
       - name: Install Qt 6 (win64_msvc2022_64)
         id: qt
@@ -113,6 +119,8 @@ jobs:
           try {
             python scripts/run_e2e_capture.py --binary $exe --no-capture --qt-platform windows --isolated-path --scenarios register,direct,proxy,ivr,lifecycle,tcp,upgrade --screenshots --output-dir $media
             if ($LASTEXITCODE -ne 0) { throw "Portable communication test failed" }
+            python scripts/test_local_dual.py --binary $exe --platform windows --report (Join-Path $media "local_dual.json")
+            if ($LASTEXITCODE -ne 0) { throw "Standalone dual-window test failed" }
           } finally {
             if (Test-Path $media) { Copy-Item -Recurse $media windows-e2e }
           }

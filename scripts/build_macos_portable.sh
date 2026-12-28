@@ -81,4 +81,6 @@ cmake --build "$base/client-build" -j"$jobs"
 ctest --test-dir "$base/client-build" --output-on-failure
 otool -L "$base/client-build/BUPT-SipPhone"
 "$base/client-build/BUPT-SipPhone" --self-test --null-audio --local-ip 127.0.0.1
-python3 "$root/scripts/package_macos.py" --base "$base" --qt "$qt" --output "$dest"
+python3 -m venv "$base/freezer"
+"$base/freezer/bin/python" -m pip install "pyinstaller==6.16.0"
+"$base/freezer/bin/python" "$root/scripts/package_macos.py" --base "$base" --qt "$qt" --output "$dest"
