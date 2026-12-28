@@ -1,31 +1,30 @@
-BUPT-SipPhone Windows x64 便携包核验记录
+BUPT-SipPhone · Windows x64
 
-应用源码    5f54b9f32bc54e5e31270e9ede6b314a69affcc1
-构建与测试  https://github.com/Dony2050/bupt-sip-voip/actions/runs/52289508410
-构建方式    MSVC x64，CMake + Ninja，Release
-依赖       Qt 6.8.3，PJSIP 2.18，SDL2 2.32.10，OpenH264 2.7.0，libvpx 1.17.0，Opus 1.6.1
+直接双击本目录的 BUPT-SipPhone.exe。可只复制这一个文件。
+右上角选「本地双端」，等 3001 和 3002 都显示「已注册」。3001 呼叫，3002 接听。
+重选可唤回或补开 3002。切换到其他模式或退出主窗口时，程序关闭自己的副窗口和本机服务。
+无需另装 Python。3002 使用虚拟音视频设备。其他模式只配置本机。
 
-BUPT-SipPhone.exe SHA-256
-fab35b93118be5bc33bc76e1845483f04d71157f5fb5e675a56781a70d193ab8
+单文件版内嵌下方 ZIP。首次打开请稍候，程序会自动将组件放在当前用户的 %LOCALAPPDATA%\BUPT-SipPhone\Packages 下，
+同一版本下次复用。若旁边已有完全匹配的 BUPT-SipPhone-win64 目录，会直接使用该目录。
+子目录内的同名 EXE 需要配套的 DLL、插件和 helpers。单独复制时请选根目录的 EXE。
+做 P2P 演示时，核对程序实际路径的入站权限。虚拟机请打开 C:\BUPT-SipPhone\BUPT-SipPhone.exe。
+
+客户端源码    45ca6f729cb78e18973f649a888a8cbe5250346a
+构建与测试    https://github.com/Dony2050/bupt-sip-voip/actions/runs/52318017345
+构建方式      MSVC x64，CMake + Ninja，Release。单文件版使用 Windows .NET Framework 编译器。
+依赖          Qt 6.8.3，PJSIP 2.18，SDL2 2.32.10，OpenH264 2.7.0，libvpx 1.17.0，Opus 1.6.1
+
+根目录 BUPT-SipPhone.exe SHA-256
+b0c93e6a71c120d69f0bacd77295f875b2d23142b4b0172ddebbfe83fa735bf9
+便携目录内 BUPT-SipPhone.exe SHA-256
+74e1ab7303f5f913e7c1bfc1af0d7b40acd9cba2d64d9585cf14622d1f2934bd
 BUPT-SipPhone-win64.zip SHA-256
-3789e136e67cc2ac9c9f7cfc75338e44581868c822632480e6c37c7d72db10b6
+84a6ed42749211c666e58aee6c67b98488e589a632bf1f90776ea6b45756bac5
 
-完整解压 BUPT-SipPhone-win64.zip 后打开 BUPT-SipPhone.exe，保留 DLL、Qt 插件和 Notices。
-双机直连时，各自启动客户端并在设置中选择可达的本机网卡，交换实际 SIP 地址。
-详细步骤见压缩包内的 README_Windows.txt。
-
-构建流水线使用 client/scripts/build_windows.ps1，运行两项 CTest、部署、自检和带中文路径的
-Windows GUI 回归。7 个场景均通过，覆盖注册、直连、代理、IVR、拒接与忙线、TCP 和语音升级视频。
-scripts/pack_windows.py 将测试通过的文件封装到单一顶层目录。已核对 51 个文件的摘要、
-34 个 EXE/DLL 的 AMD64 架构、源码标记及 EXE 与回归测试的一致性。
-
-本次 7 个场景的测试记录及三段 WAV 位于 verification 目录。测试使用合成音和虚拟视频源。
-本目录顶层的 e2e_run_report.json 和 recordings 为 03b6aec 版课程实验原始数据。
-未测试实体教室设备的麦克风、摄像头、扬声器和校园网。
-
-本次两个发行包已在 Mac 与 Windows 11 虚拟机间完成双向语音、视频和消息测试。
-任一端都可先拨。请从固定目录运行 Windows 客户端，在可信演示网络上确认该路径的入站权限。
-换目录解压时请重新检查。演示虚拟机已安装到 C:\BUPT-SipPhone\BUPT-SipPhone-win64\BUPT-SipPhone.exe。
-先前的来电失败在临时目录复现，Windows 日志确认了入站拦截。改用已获准的安装目录后，
-Mac 主叫 14 次全部接通，包含 Windows 客户端 4 次独立启动后的首次来电。
-默认端口、故障排查、接听截图和测试记录见项目 docs/P2P互通实测.md。
+已核对便携目录 54 个文件、35 个 AMD64 程序及库、单文件内嵌 ZIP 和程序摘要。
+verification 中保留 7 个通信场景、3 段 WAV、Windows 构建机与 Windows 11 虚拟机双端测试。
+虚拟机在空目录运行单文件版，验证了首次展开、复用、按需双开、重复选择、关后补开、双向音视频和端口占用。
+固定目录另测 Mac 先拨 Windows 语音、Windows 回拨视频。记录见 docs/p2p-interop/desktop.json。
+实测使用测试音或空声卡和虚拟视频源。未验证真实教室设备及校内平台。
+顶层的 e2e_run_report.json 和 recordings 是 03b6aec 的原始数据。14 次 Mac 主叫对照来自 5f54b9f。

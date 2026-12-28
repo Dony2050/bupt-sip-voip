@@ -25,6 +25,11 @@ async function verify() {
     assert.deepEqual(await page.locator("article").evaluateAll(all => all.map(a => a.id)), ids);
     assert.deepEqual(await page.locator("nav a").evaluateAll(all => all.map(a => a.hash.slice(1))), ids);
     assert.equal(await page.locator(".sheet").count(), 6);
+    const first = page.locator("#call");
+    assert.deepEqual(await first.locator(".prep code").allTextContents(), ["BUPT-SipPhone.app", "BUPT-SipPhone.exe"]);
+    assert.doesNotMatch(await first.innerText(), /\.command|\.bat|解压/);
+    assert.equal(await first.locator(".shot").first().getAttribute("data-img"), "choose");
+    assert.match(await first.locator("li").first().innerText(), /本地双端.*3002/);
 
     for (const link of await page.locator('a[href]:not([href^="#"])').evaluateAll(all => all.map(a => a.href))) {
       const file = fileURLToPath(link);

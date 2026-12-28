@@ -7,6 +7,14 @@ BUPT-SipPhone · Apple Silicon 便携版
 应用部署目标为 macOS 13.0，旧系统尚需实机确认。实体设备演示须授权麦克风与摄像头。
 设置和记录保存在 ~/.bupt_sipphone。记住密码会在本机明文保存，仅建议使用测试凭据。
 
+在一台 Mac 上互拨
+  1. 双击 BUPT-SipPhone.app。启动时只有主窗口。
+  2. 右上角选「本地双端」，自动打开 3002。等两个窗口都显示「已注册」。
+  3. 3001 点「分机 3002」和「语音呼叫」，3002 点「语音接听」。
+  本机服务内置，默认使用 127.0.0.1:5060。端口忙时自动更换，无需安装 Python 或启动脚本。
+  重选可唤回或补开 3002。切换到其他模式或退出主窗口时，自动关闭本次启动的副窗口和服务。
+  3002 用虚拟音视频设备。3001 戴耳机拨 12345 可试音。
+
 通话配置
   右侧标签用于预览，点击右上角下拉框或右下角切换按钮才会切换模式。
   按步骤 1、2、3 核对本机参数、设置另一端和拨号。底部列出该模式的默认配置。
@@ -21,38 +29,25 @@ BUPT-SipPhone · Apple Silicon 便携版
   虚拟机与实体机步骤一致。共享网络下，宿主机选择对应的共享网卡，虚拟机选自己的网卡。
   跨机请勿使用 127.0.0.1。仅在受信任网络上允许应用接收信令和媒体。
 
-单机与课堂演示（回到源码根目录，需 Python 3，ICE 另需 coturn）
-  ./demo/start_dual_demo.command --virtual --no-turn
-  ./demo/start_classroom_demo.command
-  ./demo/stop_demo.command
-带 --virtual 时两端使用测试画面和空声卡，无真人声音。从 3001 拨 3002，另一窗口接听。
-本地 SIP 服务运行时，3001 选择「本地双端」会补开缺少的 3002 窗口。其他模式只配置当前终端。
-课堂多场景脚本监听 0.0.0.0:5060，启用 coturn 时还会监听本机局域网 IP:3478，可在界面右上角直接切换本机双端、局域网跨设备、P2P 与校内。
-要看候选对，停止后用 ./demo/start_dual_demo.command --virtual --ice 重开。
-移除 --virtual 可让 3001 使用真实设备，接入耳机拨 12345 检查回声。
-同机两端不要共用个人数据目录和同一监听端口。跨设备步骤见根目录 README.md。
+课堂服务和 ICE 实验
+  先退出本地双端。在源码目录运行 demo/start_classroom_demo.command 启动局域网服务。
+  ICE 实验需 coturn，使用 ./demo/start_dual_demo.command --virtual --ice。
+  脚本需要 Python。使用 ./demo/stop_demo.command 停止脚本启动的进程。
 
 离线核验
   shasum -a 256 BUPT-SipPhone-macos-arm64.zip
   codesign --verify --deep --strict BUPT-SipPhone.app
   BUPT-SipPhone.app/Contents/MacOS/BUPT-SipPhone --self-test --null-audio --local-ip 127.0.0.1
 
-应用源码    5f54b9f32bc54e5e31270e9ede6b314a69affcc1
+应用源码    45ca6f729cb78e18973f649a888a8cbe5250346a
 ZIP SHA-256
-67cea7950a25070908907a0a0092d4567f0999ff77c95933fb5d5c9275973799
+ac680b0147253fe00f2a8a766dcb40bc78e1e3350b05ed1b84233d6db61d2373
 程序 SHA-256
-24d58fc3af231ede97e642b649b26514555ebf4ab796aba7c3a26ccfa40dbf80
+8a3c75e17efa251417ce04935cd32b607280c9310a2d552d5190e7995c17fe8a
+内置本地服务 SHA-256
+9b47c48fde8e7ae5f716cdf1744036ad648646bad51113f35a28cd1b93f01922
 
-mach-o.json 列出 10 个 arm64 对象的最低系统版本及哈希。使用 Qt 6.8.3、PJSIP 2.18、
-Opus 1.5.2、OpenH264 2.6.0、libvpx 1.15.2。包内 Resources/Notices 有依赖说明。
-本次验证文件位于 verification 目录，其中包含新包的 9 个 offscreen 通信场景、三段测试音录音、
-10 轮独立 ICE 测试和 Cocoa 插件下同机非回环直连结果。使用合成音和虚拟视频源。
-本目录顶层的 e2e_run_report.json、ice_repeated.json、cocoa_direct.json 及 recordings、
-long-call 为课程报告所引用的 03b6aec 版历史数据。本次桌面更新保留原始证据。
-
-本次两个发行包已在 Mac 与 Windows 11 虚拟机间完成双向语音、视频和消息测试。
-任一端都可先拨。请从固定目录运行 Windows 客户端，在可信演示网络上确认该路径的入站权限。
-换目录解压时请重新检查。演示虚拟机已安装到 C:\BUPT-SipPhone\BUPT-SipPhone-win64\BUPT-SipPhone.exe。
-先前的来电失败在临时目录复现，Windows 日志确认了入站拦截。改用已获准的安装目录后，
-Mac 主叫 14 次全部接通，包含 Windows 客户端 4 次独立启动后的首次来电。
-默认端口、故障排查、接听截图和测试记录见项目 docs/P2P互通实测.md。
+mach-o.json 列出 11 个 arm64 对象的最低系统版本及摘要。依赖许可见 Resources/Notices。
+verification 包含系统启动测试、本地双端、9 个通信场景、3 段录音、10 轮独立 ICE 和原生窗口网卡直连。
+测试采用合成音或空声卡和虚拟视频源。本目录顶层的 JSON、recordings 和 long-call 为 03b6aec 版原始数据。
+新版另测 Mac 先拨 Windows 语音、Windows 回拨视频。旧版 14 次入站对照详见 docs/P2P互通实测.md。

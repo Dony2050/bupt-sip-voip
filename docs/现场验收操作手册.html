@@ -133,10 +133,10 @@ dialog header{display:flex;align-items:center;justify-content:space-between;padd
 <section class="sheet" data-title="本地通话">
   <article id="call" data-nav="本地互拨">
     <h2>3001 拨给 3002<span>通话</span></h2>
-    <p class="prep">打开 <code>demo</code> 文件夹。Mac 双击 <code>start_dual_demo.command</code>，Windows 双击 <code>win_start_classroom.bat</code>。</p>
+    <p class="prep">Mac 在 release-macos 双击 <code>BUPT-SipPhone.app</code>，Windows 在 release-windows 双击 <code>BUPT-SipPhone.exe</code>。</p>
     <ol>
-      <li><p><small>3001 窗口 · 右上角</small>确认选中 <b>本地双端</b><br>等两个窗口都显示「已注册」</p>
-        <button class="shot" data-img="local" data-view="888 0 332 62" data-box="895 6 220 38"></button></li>
+      <li><p><small>主窗口 · 右上角下拉框</small>选 <b>本地双端</b>，自动打开 3002<br>等两个窗口都显示「已注册」</p>
+        <button class="shot" data-img="choose" data-view="888 0 332 62" data-box="895 6 220 38"></button></li>
       <li><p><small>3001 窗口 · 左侧「通话」</small>点 <b>分机 3002</b> → <b>语音呼叫</b></p>
         <button class="shot" data-img="local" data-view="96 169 276 101" data-box="116 176 89 34,116 216 249 38"></button></li>
       <li><p><small>3002 窗口 · 顶部来电条</small>点 <b>语音接听</b></p>
@@ -220,7 +220,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;padd
 <section class="sheet" data-title="两台设备互拨">
   <article id="lan" data-nav="局域网接入">
     <h2>让另一台设备接入<span>局域网</span></h2>
-    <p class="prep">连同一 Wi-Fi。主机进 <code>demo</code>，Mac 双击 <code>start_classroom_demo.command</code>，Windows 双击 <code>win_start_classroom.bat</code>。</p>
+    <p class="prep">连同一 Wi-Fi。主机先退出本地双端，再进 <code>demo</code>。Mac 双击 <code>start_classroom_demo.command</code>，Windows 双击 <code>win_start_classroom.bat</code>。</p>
     <ol>
       <li><p><small>主机 3001 · 右上角选「局域网」</small>在「通话」右侧找 <b>服务器地址</b><br>把实际 IP 发给对方，图中仅为示例</p>
         <button class="shot" data-img="lan-host" data-view="675 201 349 89" data-box="688 239 203 29"></button></li>
@@ -262,7 +262,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;padd
   </article>
   <article id="ice" data-nav="ICE 与中继">
     <h2>查看直连还是中继<span>设置 → 诊断</span></h2>
-    <p class="prep">Mac 已装 coturn 时，在项目根目录运行 <code>./demo/start_dual_demo.command <span style="white-space:nowrap">--virtual --ice</span></code>。</p>
+    <p class="prep">Mac 先退出本地双端。已装 coturn 时，在项目根目录运行 <code>./demo/start_dual_demo.command <span style="white-space:nowrap">--virtual --ice</span></code>。</p>
     <ol>
       <li><p><small>两端 · 设置 → 内网穿透</small>勾选 <b>启用 ICE</b> 和 <b>启用 TURN</b><br>服务器均填 <b>127.0.0.1:3478</b></p>
         <button class="shot" data-img="ice-default" data-view="670 114 519 151" data-box="782 122 302 26,782 195 110 27"></button></li>

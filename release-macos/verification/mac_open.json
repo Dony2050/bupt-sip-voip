@@ -1,0 +1,49 @@
+{
+  "commit": "45ca6f729cb78e18973f649a888a8cbe5250346a",
+  "binarySha256": "8a3c75e17efa251417ce04935cd32b607280c9310a2d552d5190e7995c17fe8a",
+  "startedUtc": "2026-12-28T14:52:53.301904+00:00",
+  "launch": "macOS LaunchServices",
+  "start": {
+    "activeScene": "",
+    "initialized": false,
+    "registered": false,
+    "companionPid": 0,
+    "localServerPort": 0,
+    "dialTarget": ""
+  },
+  "p2p": {
+    "activeScene": "p2p",
+    "initialized": true,
+    "registered": false,
+    "companionPid": 0,
+    "localServerPort": 0,
+    "dialTarget": "",
+    "localUri": "sip:3004@127.0.0.1:62299"
+  },
+  "pair": [
+    {
+      "activeScene": "local",
+      "initialized": true,
+      "registered": true,
+      "companionPid": 5676,
+      "localServerPort": 64850,
+      "dialTarget": "sip:3002@127.0.0.1:64850"
+    },
+    {
+      "activeScene": "local",
+      "initialized": true,
+      "registered": true,
+      "companionPid": 0,
+      "localServerPort": 0,
+      "dialTarget": "sip:3001@127.0.0.1:64850"
+    }
+  ],
+  "ivr": {
+    "confirmed": true,
+    "audioActive": true,
+    "audioTx": 31,
+    "audioRx": 38,
+    "callId": "57EDF5B1-83ED-4739-9D7E-1F8DEF5075B4"
+  },
+  "passed": true
+}

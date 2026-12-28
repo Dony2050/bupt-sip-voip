@@ -1,0 +1,78 @@
+{
+  "commit": "45ca6f729cb78e18973f649a888a8cbe5250346a",
+  "binarySha256": "8a3c75e17efa251417ce04935cd32b607280c9310a2d552d5190e7995c17fe8a",
+  "system": "Darwin",
+  "qtPlatform": "cocoa",
+  "startedUtc": "2026-12-28T14:44:29.405799+00:00",
+  "calls": [
+    {
+      "caller": "3001",
+      "video": false,
+      "samples": [
+        {
+          "callId": "5D7D77D5-A0E3-4F50-8D7D-D4B99FE9DF95",
+          "audioTx": 16,
+          "audioRx": 17,
+          "remoteFrames": 0,
+          "videoTx": 0,
+          "videoRx": 0
+        },
+        {
+          "callId": "5D7D77D5-A0E3-4F50-8D7D-D4B99FE9DF95",
+          "audioTx": 19,
+          "audioRx": 18,
+          "remoteFrames": 0,
+          "videoTx": 0,
+          "videoRx": 0
+        }
+      ]
+    },
+    {
+      "caller": "3002",
+      "video": true,
+      "samples": [
+        {
+          "callId": "B00829E9-0F9C-415D-B2DE-5A805F9C967A",
+          "audioTx": 32,
+          "audioRx": 32,
+          "remoteFrames": 2,
+          "videoTx": 7,
+          "videoRx": 22
+        },
+        {
+          "callId": "B00829E9-0F9C-415D-B2DE-5A805F9C967A",
+          "audioTx": 32,
+          "audioRx": 32,
+          "remoteFrames": 3,
+          "videoTx": 22,
+          "videoRx": 6
+        }
+      ]
+    },
+    {
+      "caller": "3001",
+      "video": false,
+      "samples": [
+        {
+          "callId": "869DDCF0-4A8B-4F5E-928E-CB9CDA480A18",
+          "audioTx": 11,
+          "audioRx": 11,
+          "remoteFrames": 0,
+          "videoTx": 0,
+          "videoRx": 0
+        },
+        {
+          "callId": "869DDCF0-4A8B-4F5E-928E-CB9CDA480A18",
+          "audioTx": 2,
+          "audioRx": 2,
+          "remoteFrames": 0,
+          "videoTx": 0,
+          "videoRx": 0
+        }
+      ]
+    }
+  ],
+  "port": 51954,
+  "fallbackPort": 51514,
+  "passed": true
+}

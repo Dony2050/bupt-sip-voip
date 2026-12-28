@@ -1,0 +1,89 @@
+{
+    "commit":  "45ca6f729cb78e18973f649a888a8cbe5250346a",
+    "binarySha256":  "74e1ab7303f5f913e7c1bfc1af0d7b40acd9cba2d64d9585cf14622d1f2934bd",
+    "system":  "Windows",
+    "qtPlatform":  "windows",
+    "windowsVersion":  "10.0.26200.0",
+    "startedUtc":  "2026-12-28T15:02:56.7641097Z",
+    "calls":  [
+                  {
+                      "samples":  [
+                                      {
+                                          "callId":  "ec7884e890e64019b4c01cfbca1cf1f9",
+                                          "audioTx":  22,
+                                          "audioRx":  21,
+                                          "remoteFrames":  0,
+                                          "videoTx":  0,
+                                          "videoRx":  0
+                                      },
+                                      {
+                                          "callId":  "ec7884e890e64019b4c01cfbca1cf1f9",
+                                          "audioTx":  32,
+                                          "audioRx":  32,
+                                          "remoteFrames":  0,
+                                          "videoTx":  0,
+                                          "videoRx":  0
+                                      }
+                                  ],
+                      "caller":  "3001",
+                      "video":  false
+                  },
+                  {
+                      "samples":  [
+                                      {
+                                          "callId":  "0d0610e077934464806b28bb481f48a8",
+                                          "audioTx":  34,
+                                          "audioRx":  35,
+                                          "remoteFrames":  2,
+                                          "videoTx":  67,
+                                          "videoRx":  63
+                                      },
+                                      {
+                                          "callId":  "0d0610e077934464806b28bb481f48a8",
+                                          "audioTx":  36,
+                                          "audioRx":  36,
+                                          "remoteFrames":  1,
+                                          "videoTx":  72,
+                                          "videoRx":  71
+                                      }
+                                  ],
+                      "caller":  "3002",
+                      "video":  true
+                  },
+                  {
+                      "samples":  [
+                                      {
+                                          "callId":  "b1127289d7974cd3ab4fbf507ace6513",
+                                          "audioTx":  22,
+                                          "audioRx":  23,
+                                          "remoteFrames":  0,
+                                          "videoTx":  0,
+                                          "videoRx":  0
+                                      },
+                                      {
+                                          "callId":  "b1127289d7974cd3ab4fbf507ace6513",
+                                          "audioTx":  23,
+                                          "audioRx":  22,
+                                          "remoteFrames":  0,
+                                          "videoTx":  0,
+                                          "videoRx":  0
+                                      }
+                                  ],
+                      "caller":  "3001",
+                      "video":  false
+                  }
+              ],
+    "startupMs0":  14800,
+    "port":  5060,
+    "firstPid":  12240,
+    "reselectedPid":  12240,
+    "reopenedPid":  11012,
+    "p2pSwitchMs":  6154,
+    "startupMs1":  7164,
+    "fallbackPort":  57988,
+    "singleExeSha256":  "b0c93e6a71c120d69f0bacd77295f875b2d23142b4b0172ddebbfe83fa735bf9",
+    "singleFileOnly":  true,
+    "reusedCache":  true,
+    "extractedOnFirstRun":  true,
+    "passed":  true
+}

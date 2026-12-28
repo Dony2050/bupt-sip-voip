@@ -3,8 +3,8 @@
 from collections import Counter
 
 from run_e2e_capture import tone_levels
-from verify_delivery import (BASIC, ROOT, SCENARIOS, check, check_macos, check_recordings,
-                             check_run, check_windows, file_hash, load)
+from verify_delivery import (BASIC, ROOT, SCENARIOS, WIN_ZIP, check, check_macos, check_recordings,
+                             check_run, check_windows, file_hash, load, sha)
 
 
 def check_build(log, key, build):
@@ -117,11 +117,61 @@ def check_mac_first(folder, builds):
           "Missing Windows restarts, recordings or same-address retests")
 
 
+def check_local_dual(path, build, system, qt):
+    log = load(path)
+    check(log["passed"] and log["system"] == system and log["qtPlatform"] == qt and
+          all(log[k] == build[k] for k in ("commit", "binarySha256")), f"Different local build in {path}")
+    check(0 < log["port"] <= 65535 and 0 < log["fallbackPort"] <= 65535 and log["fallbackPort"] != 5060,
+          f"Missing port conflict test in {path}")
+    calls = log["calls"]
+    check([(c["caller"], c["video"]) for c in calls] == [("3001", False), ("3002", True), ("3001", False)],
+          f"Incomplete local calls in {path}")
+    ids = set()
+    for call in calls:
+        samples = call["samples"]
+        fields = ["audioTx", "audioRx"] + (["videoTx", "videoRx", "remoteFrames"] if call["video"] else [])
+        check(len(samples) == 2 and samples[0]["callId"] and samples[0]["callId"] == samples[1]["callId"]
+              and all(s[k] > 0 for s in samples for k in fields), f"Missing local media in {path}")
+        ids.add(samples[0]["callId"])
+    check(len(ids) == len(calls), f"Repeated dialog in {path}")
+    return log
+
+
+def check_current_p2p(path, mac, win):
+    log = load(path)
+    check(log["passed"] and log["commit"] == mac["commit"] == win["commit"]
+          and log["binarySha256"] == {"mac": mac["binarySha256"], "win": win["binarySha256"]},
+          "P2P: different desktop pair")
+    for side in ("mac", "win"):
+        start = log["start"][side]
+        check(start["activeScene"] == "p2p" and not start["registered"]
+              and not start["localServerPort"] and not start["companionPid"], f"Unexpected local pair on {side}")
+    ring = log["winRing"]
+    check(log["macResponse"] == 180 and ring["incomingCallId"] == ring["currentCallId"] >= 0
+          and ring["packetCount"] > log["start"]["win"]["packetCount"], "Missing Windows incoming call")
+    check([(c["caller"], c["video"]) for c in log["calls"]] == [("mac", False), ("win", True)]
+          and len({c["first"]["mac"]["callId"] for c in log["calls"]}) == 2, "Missing return call")
+    for call in log["calls"]:
+        check_media(call, log["start"], call["video"])
+
+
+def check_single_exe(build, vm):
+    package = ROOT / WIN_ZIP
+    launcher = package.with_name("BUPT-SipPhone.exe")
+    check(file_hash(launcher) == vm["singleExeSha256"] == build["singleExeSha256"]
+          and package.read_bytes() in launcher.read_bytes(), "Standalone EXE does not contain the tested ZIP")
+    source = (ROOT / "scripts/WindowsSingle.cs").read_bytes().replace(b"\r\n", b"\n")
+    check(sha(source) == build["launcherSourceSha256"], "Windows launcher source mismatch")
+    check(vm["singleFileOnly"] and vm["extractedOnFirstRun"] and vm["reusedCache"],
+          "Missing single-file launch or repeat launch in Windows VM")
+
+
 def main():
     release = load(ROOT / "docs/桌面发行校验.json")
     mac, win = release["macos"], release["windows"]
     check_macos(ROOT, mac)
     check_windows(ROOT, win, True)
+    check(mac.get("helperSha256") and "helpers/BUPT-LocalSIP.exe" in win["files"], "Missing local SIP helper")
     for platform, build, system, qt, cases in (
         ("macos", mac, "Darwin", "offscreen", SCENARIOS),
         ("windows", win, "Windows", "windows", BASIC),
@@ -129,7 +179,22 @@ def main():
         folder = ROOT / f"release-{platform}/verification"
         log = check_run(folder / "e2e_run_report.json", build, system, qt, cases)
         check_recordings(folder, log)
+        check_local_dual(folder / "local_dual.json", build, system, qt)
+        if platform == "windows":
+            check(str(log["runId"]) == win["runId"], "Different Windows CI run")
+            vm = check_local_dual(folder / "local_dual_vm.json", win, system, qt)
+            check_single_exe(win, vm)
+            check(vm["firstPid"] == vm["reselectedPid"] > 0 and vm["reopenedPid"] != vm["firstPid"],
+                  "Windows VM companion was duplicated or not replaced")
     folder = ROOT / "release-macos/verification"
+    check_local_dual(folder / "local_dual_cocoa.json", mac, "Darwin", "cocoa")
+    launch = load(folder / "mac_open.json")
+    check(launch["passed"] and all(launch[k] == mac[k] for k in ("commit", "binarySha256"))
+          and not any(launch["start"].values()) and launch["p2p"]["activeScene"] == "p2p"
+          and not launch["p2p"]["companionPid"] and not launch["p2p"]["localServerPort"]
+          and all(s["registered"] for s in launch["pair"])
+          and launch["ivr"]["confirmed"] and min(launch["ivr"][k] for k in ("audioRx", "audioTx")) > 0,
+          "Incomplete macOS LaunchServices test")
     check_run(folder / "cocoa_direct.json", mac, "Darwin", "cocoa", ["direct"])
     ice = load(folder / "ice_repeated.json")
     check(all(ice[k] == mac[k] for k in ("commit", "binarySha256"))
@@ -139,11 +204,15 @@ def main():
               and all(min(s["audioRx"], s["videoRx"], s["remoteFrames"]) > 0
                       for s in run["samples"].values()), "Missing ICE media")
     interop = ROOT / "docs/p2p-interop"
-    builds = {"mac": mac, "win": win}
+    check_current_p2p(interop / "desktop.json", mac, win)
+    print(f'{mac["commit"]}  发行包、平台回归、本地双端与 Mac / Windows 双向直连校验通过')
+    # The original voice, video, firewall and recording trials predate the new startup flow.
+    builds = load(interop / "builds.json")
+    check(set(builds) == {"mac", "win"}, "Missing archived release identity")
     for mode in ("video", "voice"):
         check_interop(interop / mode, builds, mode == "video")
     check_mac_first(interop / "mac-first", builds)
-    print(f'{mac["commit"]}  发行包、平台回归、P2P 双向音视频、消息、录音及 Mac 主叫复测记录校验通过')
+    print(f'{builds["mac"]["commit"]}  历史 P2P 双向音视频、消息、录音及 14 次 Mac 主叫记录校验通过')
 
 
 if __name__ == "__main__":

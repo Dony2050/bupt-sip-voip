@@ -1,0 +1,12 @@
+{
+  "mac": {
+    "commit": "5f54b9f32bc54e5e31270e9ede6b314a69affcc1",
+    "binarySha256": "24d58fc3af231ede97e642b649b26514555ebf4ab796aba7c3a26ccfa40dbf80",
+    "zipSha256": "67cea7950a25070908907a0a0092d4567f0999ff77c95933fb5d5c9275973799"
+  },
+  "win": {
+    "commit": "5f54b9f32bc54e5e31270e9ede6b314a69affcc1",
+    "binarySha256": "fab35b93118be5bc33bc76e1845483f04d71157f5fb5e675a56781a70d193ab8",
+    "zipSha256": "3789e136e67cc2ac9c9f7cfc75338e44581868c822632480e6c37c7d72db10b6"
+  }
+}

@@ -18,13 +18,13 @@
 
 | 环境 | 启动方法 | 已验证的范围 |
 |---|---|---|
-| Windows x64 | 完整解压后运行 `release-windows/BUPT-SipPhone-win64/BUPT-SipPhone.exe`，不要只复制 exe | [构建与哈希](release-windows/BUILD_VERIFICATION.txt) · [windows 平台插件 7 场景](release-windows/verification/e2e_run_report.json) |
-| macOS Apple Silicon | 用访达将 `release-macos/BUPT-SipPhone-macos-arm64.zip` 解到同目录，再打开 app | [使用说明](release-macos/README_macOS使用说明.txt) · [9 场景](release-macos/verification/e2e_run_report.json) · [10 轮 ICE](release-macos/verification/ice_repeated.json) · [同机 Cocoa 直连](release-macos/verification/cocoa_direct.json) |
+| Windows x64 | 双击 `release-windows/BUPT-SipPhone.exe`，可单独复制 | [构建与哈希](release-windows/BUILD_VERIFICATION.txt) · [windows 平台插件 7 场景](release-windows/verification/e2e_run_report.json) |
+| macOS Apple Silicon | 双击 `release-macos/BUPT-SipPhone.app`。若手上只有 ZIP，用访达解压 | [使用说明](release-macos/README_macOS使用说明.txt) · [9 场景](release-macos/verification/e2e_run_report.json) · [10 轮 ICE](release-macos/verification/ice_repeated.json) · [同机 Cocoa 直连](release-macos/verification/cocoa_direct.json) |
 | Ubuntu 24.04 | [隔离测试工作流](.github/workflows/verify-voip.yml) 从源码构建真实 Qt 客户端 | [9 个回环场景](captures/e2e_run_report.json) · [3 个独立网络拓扑](captures/network/network_report.json) · [TShark 分析](captures/analysis_summary.json) |
 
 macOS 的 app 为本地临时签名，未做公证。部署目标为 13.0，本次在 27.0.1 实测。Windows CI 使用 Windows Server 2025。自动化使用空声卡、合成测试音和虚拟摄像头。现场请单独检查实体设备、两台电脑之间的连通性以及课程当期校内服务器。
 
-两端发行包对应 `5f54b9f`。[Mac 与 Windows 虚拟机实测](docs/P2P互通实测.md)包含双向语音、视频、消息和配置截图。保留两个 ZIP 后，执行 `python3 scripts/verify_desktop.py` 即可核对[桌面发行校验清单](docs/桌面发行校验.json)、平台回归和互通记录。
+两端客户端对应 `45ca6f7`。[Mac 自动双开](release-macos/verification/local_dual_cocoa.json) · [Windows 单文件实测](release-windows/verification/local_dual_vm.json) · [本版跨设备互拨](docs/p2p-interop/desktop.json)。[Mac 与 Windows 虚拟机实测](docs/P2P互通实测.md)包含双向语音、视频、消息和配置截图。保留两个 ZIP 后，执行 `python3 scripts/verify_desktop.py` 即可核对[桌面发行校验清单](docs/桌面发行校验.json)、平台回归和互通记录。
 
 课程报告、课件、抓包及引用的旧版测试数据保持原样，[持续通话记录](docs/持续通话复验.md)也来自原课程实验。完整课程包的 `verify_delivery.py` 校验只适用于对应批次。
 
@@ -32,27 +32,24 @@ macOS 的 app 为本地临时签名，未做公证。部署目标为 13.0，本�
 
 完整解压课程包，在装有 Python 3.9+ 的电脑上双击 Windows 的 `demo/preflight.bat`，或在 Mac 解压 app 后执行 `./demo/preflight.command`。先检查程序指纹，再在独立的回环端口和临时配置中自动完成七项双端实验。等待窗口自行关闭。结束时可看到直连与代理的实际解码采样、静音前后的两个频率分量及本轮结果路径。运行过程中不占用真实采集设备。详见 [重跑软件实验](docs/交付与复现.md#重跑软件实验)。
 
-### 单机代理通话
+### 一台电脑互拨
 
-**macOS** 在解压后的根目录或开发仓库中操作。双开脚本会启动独立的注册代理和两套配置，默认只绑定回环。使用 Python 3.9+。无须安装服务器即可做下一节的 P2P 通话。
+1. 双击 Mac 的 `BUPT-SipPhone.app` 或 Windows 单文件版 `BUPT-SipPhone.exe`，先打开一个主窗口。
+2. 在右上角选 **本地双端**。程序自动启动本机服务并打开 3002。等两个窗口都显示「已注册」。
+3. 在 3001 点 **分机 3002 → 语音呼叫**，在 3002 点 **语音接听**。[看图操作](docs/现场验收操作手册.html#call)
 
-```bash
-./demo/start_dual_demo.command --virtual --no-turn
-# 课堂多场景一键启动（同时支持窗口右上角切换 本地双端 / 局域网跨设备 / P2P 直连 / 北邮校内）
-./demo/start_classroom_demo.command
-# 在 3001 拨 3002，另一窗口接听。演示结束后执行
-./demo/stop_demo.command
-```
+本地互拨无需另外安装 Python 或运行脚本。服务只监听本机，默认端口 5060 被占用时自动换端口。重选会唤回或补开 3002。退出主窗口或切到其他模式时，本次启动的副窗口和服务一起关闭。右侧标签只预览配置。
 
-移除 `--virtual` 让 3001 使用本机音视频设备。3002 始终用 Studio Cam 和空声卡，避免争用硬件。`--virtual` 让两端都只用媒体时钟，能看视频，听不到人声。要验证双向音频和静音效果，使用下文的双音回归或两台实体设备。要用真人耳机听回声，从 3001 拨 12345。要演示 ICE，安装 coturn 并停止上一轮，再运行 `./demo/start_dual_demo.command --virtual --ice`。
+3002 使用 Studio Cam 和空声卡，避免争用硬件。用 3001 戴耳机拨 12345 可测试回声。
 
-纯本机双开脚本 `start_dual_demo.command` 仅绑定回环 `127.0.0.1:5060`。课堂脚本 `start_classroom_demo.command` 让 SIP 服务监听 `0.0.0.0:5060`，安装并启用 coturn 时还会在本机局域网地址监听 3478。Windows 的 `demo/win_start_classroom.bat` 启动 SIP 服务和两端客户端。
+Windows 单文件版优先使用同目录中校验一致的便携包。单独复制 EXE 时，首次打开请稍候，组件会自动解压到当前用户的 `%LOCALAPPDATA%\BUPT-SipPhone\Packages` 下，同版后续复用。便携包子目录里的同名 EXE 需要保留旁边的文件。
 
-右上角选择「本地双端」时，若本地演示服务可用，3001 窗口会在缺少 3002 时自动补开一个窗口。其他模式只配置当前终端。右侧标签用于预览，切换模式请用右上角下拉框，或点右下角的切换按钮。`stop_demo.command` 只停止本地演示脚本管理的进程。
+#### 课堂服务与 ICE 实验
 
-脚本优先使用 app，找不到才用 `client/build/BUPT-SipPhone`。可用 `BUPT_CLIENT_BIN` 显式指定。
+先退出本地双端，释放 5060。以下脚本需 Python 3.9+。
 
-**Windows** 在装有 Python 3.9+ 且 `python --version` 可用的电脑上依次运行 `demo/win_start_server.bat`、`demo/win_start_3001.bat` 和 `demo/win_start_3002.bat`。确认两端均已注册。此服务只启动本机 SIP 5060，3001 使用本机设备，3002 用虚拟输入。在客户端退出后，于服务端窗口按 Ctrl+C 结束。Windows 客户端本身不依赖 Python。
+- 局域网主机启动 `demo/start_classroom_demo.command` 或 `demo/win_start_classroom.bat`，让服务监听 `0.0.0.0:5060`。其他设备连接同一网络后按[局域网接入](docs/现场验收操作手册.html#lan)设置。切换到局域网或 P2P 只配置当前客户端。
+- Mac 演示 ICE 需另装 coturn，运行 `./demo/start_dual_demo.command --virtual --ice`。演示结束用 `./demo/stop_demo.command` 停止脚本启动的进程。只用测试音视频源时可用 `--virtual --no-turn` 跑回环实验。
 
 **通话中**　先试语音，再发起视频或升级视频。接收方可只收画面，主动发送后对方才会看到本地视频。切换静音、保持与恢复，发送 `58#` 并查看收端按键，互发一条中文消息。经双方同意再录音。打开网络诊断，从媒体明细选中本通电话，查找 INVITE、SDP、ACK 和 BYE。记录来源是应用回调，导出文件为脱敏文本。完整接口数据见 `captures/`。
 
@@ -71,13 +68,13 @@ macOS 的 app 为本地临时签名，未做公证。部署目标为 13.0，本�
 
 ### 无代理直连
 
-**两台设备**可以是两台实体电脑，也可以是宿主机和虚拟机。两端分别打开已解压的客户端，在右上角选择「P2P 直连」。无需 SIP 服务器、密码、部署脚本或计划任务。切换模式不会启动或关闭对方的程序。可参考 [Mac 配置截图](docs/p2p-interop/video/mac-setup.png)和 [Windows 配置截图](docs/p2p-interop/video/win-setup.png)。
+**两台设备**可以是两台实体电脑，也可以是宿主机和虚拟机。两端分别打开客户端，在右上角选择「P2P 直连」。无需 SIP 服务器、密码、部署脚本或计划任务。切换模式不会启动或关闭对方的程序。可参考 [Mac 配置截图](docs/p2p-interop/video/mac-setup.png)和 [Windows 配置截图](docs/p2p-interop/video/win-setup.png)。
 
 1. 主端可用 SIP 用户名 `3001`、本机端口 `5062`，另一端可用 `3004`、`5068`。在设置里填入，双方选相同的传输协议，默认 UDP。端口填 `0` 可由系统分配。
 2. 点击「切换网卡」，在「本机 IP / 端口」选择各自能与对方互通的 IPv4 地址，再点「保存并应用」。实体机通常选同一局域网的网卡。虚拟机使用共享网络时，宿主机选共享网络对应的网卡，虚拟机选自己的虚拟网卡。跨机不能使用 `127.0.0.1`。
 3. 返回通话页。左侧「复制」获取本机实际监听的 SIP 地址，右侧「复制给对方」同时附带另一台设备的设置说明。交换地址后，将对方的完整地址粘贴到拨号框，发起语音或视频呼叫。对方可用同样的方法回拨。
 
-**任一端都可以先拨。** Windows 请从已获准接收入站连接的固定目录启动。换目录解压后，要重新核对当前网络对这份 EXE 的权限。演示虚拟机中直接打开 `C:\BUPT-SipPhone\BUPT-SipPhone-win64\BUPT-SipPhone.exe`。本次 Mac 主叫 14 次全部接通，包含 Windows 客户端 4 次启动后的首次来电。[来电排查与实测记录](docs/P2P互通实测.md#如果-windows-没有响铃)
+**任一端都可以先拨。** 演示虚拟机打开 `C:\BUPT-SipPhone\BUPT-SipPhone.exe`，自动使用旁边校验一致的便携目录。Windows 入站权限取决于实际运行的客户端路径，单文件版换版本后请重新核对。[来电排查与实测记录](docs/P2P互通实测.md#如果-windows-没有响铃)
 
 同机测试时分配不同的 profile 和监听端口。以下命令用于两个独立终端，Windows 在程序目录将可执行路径换成 `.\BUPT-SipPhone.exe`。空声卡只提供媒体时钟。要测试有声输入可移除 `--null-audio`，或在 `--null-audio` 后加 `--audio-file` 并指定 PCM16 单声道 WAV。测试音和录音的完整路径在本构建中须小于 260 个 UTF-8 字节，重复启动录音和已存在的目标文件会被拒绝。
 
@@ -107,11 +104,11 @@ ctest --test-dir client/build --output-on-failure
 client/build/BUPT-SipPhone --self-test --null-audio --local-ip 127.0.0.1
 ```
 
-独立发行版在 Apple Silicon 上运行 `./scripts/build_macos_portable.sh`。需 Git、CMake、pkg-config、make、Python 3 和开发者工具。默认使用新的临时目录，下载 Qt 6.8.3 并构建静态媒体依赖。已有该版 Qt 可设置 `BUPT_QT_ROOT`，重用依赖目录可设置不含空格的绝对路径 `BUPT_MAC_BUILD_DIR`。包可在含中文、空格的路径运行。脚本检查每个 Mach-O 的架构、系统版本、引用、签名和解压后的自检。
+独立发行版在 Apple Silicon 上运行 `./scripts/build_macos_portable.sh`。需 Git、CMake、pkg-config、make、支持 venv 和 pip 的 Python 3 及开发者工具。打包时用 PyInstaller 6.16.0 封装本地服务。默认使用新的临时目录，下载 Qt 6.8.3 并构建静态媒体依赖。已有该版 Qt 可设置 `BUPT_QT_ROOT`，重用依赖目录可设置不含空格的绝对路径 `BUPT_MAC_BUILD_DIR`。包可在含中文、空格的路径运行。脚本检查每个 Mach-O 的架构、系统版本、引用、签名和解压后的自检。
 
 ### Windows x64
 
-使用 Visual Studio 2022 的 x64 开发者 PowerShell、CMake 3.24+、Ninja、Git、Qt 6.8.3 MSVC 64 位、vcpkg。按本机位置调整路径。脚本运行 CTest 后在 `client/dist/BUPT-SipPhone-win64` 部署并自检。要用 bat 演示，请将此目录放在 `release-windows` 下。
+使用 Visual Studio 2022 的 x64 开发者 PowerShell、CMake 3.24+、Ninja、Git、Qt 6.8.3 MSVC 64 位、vcpkg 和支持 venv、pip 的 Python 3.12 x64。按本机位置调整路径。脚本运行 CTest 后在 `client/dist/BUPT-SipPhone-win64` 部署并自检。要用 bat 演示，请将此目录放在 `release-windows` 下。
 
 ```powershell
 C:\vcpkg\vcpkg.exe install sdl2:x64-windows openh264:x64-windows libvpx:x64-windows opus:x64-windows

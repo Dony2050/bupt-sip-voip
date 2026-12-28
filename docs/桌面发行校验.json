@@ -1,18 +1,21 @@
 {
   "macos": {
-    "commit": "5f54b9f32bc54e5e31270e9ede6b314a69affcc1",
-    "binarySha256": "24d58fc3af231ede97e642b649b26514555ebf4ab796aba7c3a26ccfa40dbf80",
-    "zipSha256": "67cea7950a25070908907a0a0092d4567f0999ff77c95933fb5d5c9275973799"
+    "commit": "45ca6f729cb78e18973f649a888a8cbe5250346a",
+    "binarySha256": "8a3c75e17efa251417ce04935cd32b607280c9310a2d552d5190e7995c17fe8a",
+    "helperSha256": "9b47c48fde8e7ae5f716cdf1744036ad648646bad51113f35a28cd1b93f01922",
+    "zipSha256": "ac680b0147253fe00f2a8a766dcb40bc78e1e3350b05ed1b84233d6db61d2373"
   },
   "windows": {
-    "commit": "5f54b9f32bc54e5e31270e9ede6b314a69affcc1",
-    "runId": "52289508410",
-    "binarySha256": "fab35b93118be5bc33bc76e1845483f04d71157f5fb5e675a56781a70d193ab8",
-    "zipSha256": "3789e136e67cc2ac9c9f7cfc75338e44581868c822632480e6c37c7d72db10b6",
+    "commit": "45ca6f729cb78e18973f649a888a8cbe5250346a",
+    "runId": "52318017345",
+    "binarySha256": "74e1ab7303f5f913e7c1bfc1af0d7b40acd9cba2d64d9585cf14622d1f2934bd",
+    "zipSha256": "84a6ed42749211c666e58aee6c67b98488e589a632bf1f90776ea6b45756bac5",
     "files": {
-      "BUPT-SipPhone.exe": "fab35b93118be5bc33bc76e1845483f04d71157f5fb5e675a56781a70d193ab8",
+      "BUPT-SipPhone.exe": "74e1ab7303f5f913e7c1bfc1af0d7b40acd9cba2d64d9585cf14622d1f2934bd",
       "Notices/GPL-3.0-only.txt": "0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b",
       "Notices/LGPL-3.0-only.txt": "ea7d049c7705dc13afc202dd18e1827f3484f8212fd3fa7b82fc4a0c363432c9",
+      "Notices/PyInstaller-COPYING.txt": "dcf75fdb959db1e3b41c0f8505069d2ece781b5ec6b3d0a4d30975cfc6580245",
+      "Notices/Python-LICENSE.txt": "e502c6b880ff58d614901495a9009c136539cd0b1e2a2abb8fc00b934c203419",
       "Notices/THIRD_PARTY.txt": "23df819477132eb727b06d1cb4c6123ade5f6c480bcb466d0be60a5b478dae91",
       "Notices/VCPKG_VERSIONS.txt": "f8cc4583e3e388dd6e7146a722b6fbcf7ff2732a661c9eb1930b8aebf1149d07",
       "Notices/libvpx-copyright.txt": "77296b54545c6e32ad83b927e34d28c17d78e9bb17a8e21f7993607243577455",
@@ -31,14 +34,15 @@
       "Qt6Network.dll": "2c2f65c70989646f06d668883c031f06fac3f8de1f459278c94cc50dfe89988d",
       "Qt6Svg.dll": "efaf94c5c757a430ec5b89fc209089b14171b5cce945db961c32264f1cc99f80",
       "Qt6Widgets.dll": "d34ef78b3d3b5506ee8279ce6efbfc263d773b74860af76e66b0715346897a3a",
-      "README_Windows.txt": "eb26aeae0d152188306e14e84cd29acb10d69542e2e11859545f3f6a8e3429d2",
+      "README_Windows.txt": "8c3743450255b0694710cd18a9287916a9fb688b41230df6d31238cb88e8408b",
       "SDL2.dll": "e0769b6b8f95d9d2c1ba76de650435a36fc1350e4a34b181ed9b70b8f9fdfda0",
-      "SOURCE_COMMIT.txt": "ac76d6fa72eddeb6e7988c53789aa0a7cac325a97e97e9c5cbb76c187dd790ed",
+      "SOURCE_COMMIT.txt": "376739c8754989072eac092a8d37dcd11e34b95a30fb1e5bbd500a7e980ab209",
       "concrt140.dll": "8efda0374a4b4df975feeefbea3d86cafdd36802a0144c3d261295bd268071c7",
       "d3dcompiler_47.dll": "1da540a0ddbc54de4142570c8ec4a4566ef610fce72c181efb55a9332c480790",
       "dxcompiler.dll": "5da37a35d53123274e2e4e7e247148350871df8ae9ecc05778bf2ac2057932be",
       "dxil.dll": "ba2f78f784b39b6e1af3a90ec99ab794953b09f4f617a5db765f800bec22d360",
       "generic/qtuiotouchplugin.dll": "8e123c011d13ddf884d33f6fba50182d6525a3a7504b7eac0788ef45ab2f2cb1",
+      "helpers/BUPT-LocalSIP.exe": "aab97d909e299bb17a2197ed9a433ab562bb5c8aa25152f89f58df85cc2b3336",
       "iconengines/qsvgicon.dll": "6418cb7f188af89fc6876059692d3940377a80bbdb55d70ab907406b46f671d0",
       "imageformats/qgif.dll": "0ee32e5b48bf1404532842862045c523e0c915f223e34ea900c709e7c72b0b1e",
       "imageformats/qico.dll": "30b344703bccbf4bf70809cb9b6ce0075b74bdc765d18e539339190b095bb552",
@@ -61,6 +65,8 @@
       "vcruntime140.dll": "eb1ee979bf02324712346e5bdbfc59c785388bc50d18cc2688aae4b0734915a0",
       "vcruntime140_1.dll": "a14b4a42a2c6df04d6d53a8340816023d953406f7f3d94996c7cab30c414ff63",
       "vcruntime140_threads.dll": "44a0a0b925242699f2b31bf40a43b54ab3513584dfe7869521d1983e40ea1f06"
-    }
+    },
+    "singleExeSha256": "b0c93e6a71c120d69f0bacd77295f875b2d23142b4b0172ddebbfe83fa735bf9",
+    "launcherSourceSha256": "caff6c5da37f3ae90a1a2f102a1cedd4e8f2e04cc19bacae58850d2a7b9ffffd"
   }
 }
