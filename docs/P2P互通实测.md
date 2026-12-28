@@ -1,13 +1,13 @@
 # Mac 和 Windows 虚拟机的 P2P 直连实测
 
-2026 年 12 月 28 日，使用同一份 [应用源码](../client/src/ui/MainWindow.cpp)（`11d14b5`）打出的两个发行包。**Mac 和 Windows 各发起一次视频呼叫、一次纯语音呼叫，共四通，全部接通并正常挂断。双方各发送并收到一条中文消息。**
+2026 年 12 月 28 日，使用同一份 [应用源码](../client/src/ui/MainWindow.cpp)（`5f54b9f`）打出的两个发行包。**共拨打 5 次，接通 4 次。** 视频和纯语音均完成 Windows 首拨、Mac 回拨，双方各发送并收到一条中文消息。另一次从新端口发起的 Mac 首拨未在 Windows 响铃。
 
 ## 两台设备怎么配
 
 1. 双方各自打开客户端，在右上角选择「P2P 直连」。Windows 需完整解压便携包，运行其中的 `BUPT-SipPhone.exe`。客户端只配置本机，无需另开注册服务器。
 2. 点「切换网卡」，选双方能互通的本机 IPv4。使用虚拟机共享网络时，Mac 选共享网络网卡，Windows 选虚拟机自己的网卡。两端协议都选 UDP。
-3. 一端可用 `3001` 和端口 `5062`，另一端可用 `3004` 和 `5068`。端口占用时填 `0`，点「保存并应用」。回到通话页，右侧会显示实际监听地址和另一端的配置步骤。
-4. 双方点「复制」交换完整 SIP 地址。粘贴对方发来的地址后，点击「语音呼叫」或「视频呼叫」。自动分配的端口可能随重启变化，每次以当前页面为准。
+3. 一端可用 `3001` 和端口 `5062`，另一端可用 `3004` 和 `5068`。端口占用时填 `0`，点「保存并应用」。回到通话页，右侧「通话配置」会显示实际监听地址、另一台设备的参数和拨号方法。底部列出默认值。
+4. 双方点左侧「复制」交换完整 SIP 地址，或点右侧「复制给对方」附带配置说明。粘贴对方发来的地址后，点击「语音呼叫」或「视频呼叫」。自动分配的端口可能随重启变化，每次以当前页面为准。
 
 [查看 Mac 配置页](p2p-interop/video/mac-setup.png) · [查看 Windows 配置页](p2p-interop/video/win-setup.png)
 
@@ -15,25 +15,29 @@
 
 | 设备 | 视频测试 | 纯语音测试 |
 |---|---|---|
-| Apple Silicon Mac，Cocoa | `sip:3001@10.211.55.2:5062` | `sip:3001@10.211.55.2:51291` |
-| Windows 11 ARM64 虚拟机，x64 发行程序 | `sip:3004@10.211.55.3:59452` | `sip:3004@10.211.55.3:59452` |
+| Apple Silicon Mac，Cocoa | `sip:3001@10.211.55.2:5062` | `sip:3001@10.211.55.2:58199` |
+| Windows 11 ARM64 虚拟机，x64 发行程序 | `sip:3004@10.211.55.3:5068` | `sip:3004@10.211.55.3:5068` |
 
-Windows 上原有客户端已占用 `5068`，本次保留该进程，使用独立配置和系统分配的端口。表中地址仅用于复核这次实验。视频测试开始时两端拨号框都为空。纯语音复测复用了 Windows 客户端，Mac 重新启动后换了端口，Windows 按新的地址拨出。
+视频测试使用默认分机和端口，启动时两端拨号框都为空。纯语音测试将 Mac 本机端口改为 `0`，由系统重新分配，Windows 依照新的实际地址先拨，Mac 随后回拨。表中的 IP 仅用于复核本次测试，现场请按各自网卡选择。
 
-## 通话和消息
+### 如果 Windows 没有响铃
+
+[首次改用自动端口](p2p-interop/voice/first-attempt.json)后，Mac 从 `59542` 主叫，Windows 监听 `5068`，25 秒内未收到来电，客户端信令计数没有增加。此时 Windows 网络类型为公用，系统对本次临时路径下的程序启用了 UDP 和 TCP 入站阻止规则。未采集系统丢弃日志，无法仅凭这些现象确定原因。
+
+测试没有放宽系统规则。Mac 再次启动后分配到 `58199`，重新交换地址，由 Windows 先拨，随后 Mac 回拨，两次均接通。这一结果仅验证了上述顺序。现场请核对网卡、协议和实际端口，并确认系统允许程序在可信网络接收来电。建议正式演示前分别测试两台设备首次呼入。
+
+## 已接通的四次通话和消息
 
 下表取挂断前最后一次采样，列内数值依次为 Mac 和 Windows。视频采用 H.264，双方均解码出 640 × 480 画面。四通电话均使用 Opus 音频，接收端的混音录音均检出了 Mac 的 440 Hz 和 Windows 的 660 Hz 测试音。
 
 | 呼叫方向 | 收到的音频包 | 收到的视频包 | 解码对端帧数 | 实测文件 |
 |---|---:|---:|---:|---|
-| Mac → Windows 视频 | 684 / 726 | 163 / 808 | 137 / 80 | [Mac 画面](p2p-interop/video/mac-to-win-mac.png) · [Windows 画面](p2p-interop/video/mac-to-win-win.png) · [录音](p2p-interop/video/mac-to-win.wav) |
-| Windows → Mac 视频 | 500 / 572 | 149 / 644 | 111 / 66 | [Mac 画面](p2p-interop/video/win-to-mac-mac.png) · [Windows 画面](p2p-interop/video/win-to-mac-win.png) · [录音](p2p-interop/video/win-to-mac.wav) |
-| Windows → Mac 语音 | 522 / 595 | 0 / 0 | 0 / 0 | [录音](p2p-interop/voice/win-to-mac.wav) |
-| Mac → Windows 语音 | 267 / 300 | 0 / 0 | 0 / 0 | [录音](p2p-interop/voice/mac-to-win.wav) |
+| Windows → Mac 视频 | 398 / 506 | 115 / 478 | 48 / 59 | [Mac 画面](p2p-interop/video/win-to-mac-mac.png) · [Windows 画面](p2p-interop/video/win-to-mac-win.png) · [录音](p2p-interop/video/win-to-mac.wav) |
+| Mac → Windows 视频 | 431 / 438 | 146 / 480 | 122 / 103 | [Mac 画面](p2p-interop/video/mac-to-win-mac.png) · [Windows 画面](p2p-interop/video/mac-to-win-win.png) · [录音](p2p-interop/video/mac-to-win.wav) |
+| Windows → Mac 语音 | 308 / 291 | 0 / 0 | 0 / 0 | [录音](p2p-interop/voice/win-to-mac.wav) |
+| Mac → Windows 语音 | 321 / 341 | 0 / 0 | 0 / 0 | [录音](p2p-interop/voice/mac-to-win.wav) |
 
-四通的两端音频丢包计数均为 0。Windows 主叫的视频通话中，Windows 接收端报告丢失 22 个视频包，双方视频解码帧数仍持续增加。两端消息统计均为送达 1、收到 1、失败 0。
-
-准备阶段曾有一次 Mac 呼叫未在 Windows 响铃，另一次采集截图时测试控制连接超时。没有确定首次未响铃的原因。重新启动独立测试配置，截图先保存到 Windows 本地，再按上表顺序完整跑通。若收不到来电，先核对双方复制的地址、网卡和端口，再确认系统允许该程序在受信任的网络上接收数据。
+四通电话在上述采样时，两端音视频丢包计数均为 0。两端消息统计均为送达 1、收到 1、失败 0。
 
 ## 如何复核
 

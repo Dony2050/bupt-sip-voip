@@ -1,14 +1,14 @@
 BUPT-SipPhone Windows x64 便携包核验记录
 
-应用源码    11d14b543c37e6c18b0edcfd5ddcb9e52c9e1b41
-构建与测试  https://github.com/Dony2050/bupt-sip-voip/actions/runs/52282718980
+应用源码    5f54b9f32bc54e5e31270e9ede6b314a69affcc1
+构建与测试  https://github.com/Dony2050/bupt-sip-voip/actions/runs/52289508410
 构建方式    MSVC x64，CMake + Ninja，Release
 依赖       Qt 6.8.3，PJSIP 2.18，SDL2 2.32.10，OpenH264 2.7.0，libvpx 1.17.0，Opus 1.6.1
 
 BUPT-SipPhone.exe SHA-256
-b102014dd9c0f82decdbce97b4d390f45788ba9e456bc89ec6927d06e4b5a2db
+fab35b93118be5bc33bc76e1845483f04d71157f5fb5e675a56781a70d193ab8
 BUPT-SipPhone-win64.zip SHA-256
-3c0a654456fa9335ab1776733379696c748a8b503409347b6a5e86db788da8dc
+3789e136e67cc2ac9c9f7cfc75338e44581868c822632480e6c37c7d72db10b6
 
 完整解压 BUPT-SipPhone-win64.zip 后打开 BUPT-SipPhone.exe，保留 DLL、Qt 插件和 Notices。
 双机直连时，各自启动客户端并在设置中选择可达的本机网卡，交换实际 SIP 地址。
@@ -24,4 +24,5 @@ scripts/pack_windows.py 将测试通过的文件封装到单一顶层目录。�
 未测试实体教室设备的麦克风、摄像头、扬声器和校园网。
 
 本次两个发行包已在 Mac 与 Windows 11 虚拟机间完成双向语音、视频和消息测试。
-配置截图、录音、丢包统计及复核方法见项目 docs/P2P互通实测.md。
+两端互拨按 Windows 先拨、Mac 回拨的顺序通过。Mac 更换端口后单独首拨有一次未响铃。
+演示前请确认 Windows 在可信网络上的入站权限。配置截图、录音和实测条件见项目 docs/P2P互通实测.md。

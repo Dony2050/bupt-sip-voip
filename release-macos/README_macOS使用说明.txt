@@ -7,6 +7,12 @@ BUPT-SipPhone · Apple Silicon 便携版
 应用部署目标为 macOS 13.0，旧系统尚需实机确认。实体设备演示须授权麦克风与摄像头。
 设置和记录保存在 ~/.bupt_sipphone。记住密码会在本机明文保存，仅建议使用测试凭据。
 
+通话配置
+  右侧标签用于预览，点击右上角下拉框或右下角切换按钮才会切换模式。
+  按步骤 1、2、3 核对本机参数、设置另一端和拨号。底部列出该模式的默认配置。
+  演示分机 3003 用于手机端，3004 用于电脑端，虚拟机与实体电脑操作相同。
+  「复制给对方」提供接入说明。预览或直连地址不可跨机使用时按钮不可用。
+
 两台设备 P2P 直连
   双方分别打开客户端并选择「P2P 直连」。无需启动服务器、虚拟机联动程序或计划任务。
   主端可用 SIP 用户名 3001 和端口 5062，另一端可用 3004 和 5068。端口填 0 可自动分配。
@@ -31,11 +37,11 @@ BUPT-SipPhone · Apple Silicon 便携版
   codesign --verify --deep --strict BUPT-SipPhone.app
   BUPT-SipPhone.app/Contents/MacOS/BUPT-SipPhone --self-test --null-audio --local-ip 127.0.0.1
 
-应用源码    11d14b543c37e6c18b0edcfd5ddcb9e52c9e1b41
+应用源码    5f54b9f32bc54e5e31270e9ede6b314a69affcc1
 ZIP SHA-256
-261077ce285120a0eb7269f741f31f48e67e5c1c38862614ef43e0db8e1b9268
+67cea7950a25070908907a0a0092d4567f0999ff77c95933fb5d5c9275973799
 程序 SHA-256
-99838b18bd6860358075d6a4eb4d3423e01ba7d9dc5559dfe2c217926efecbd6
+24d58fc3af231ede97e642b649b26514555ebf4ab796aba7c3a26ccfa40dbf80
 
 mach-o.json 列出 10 个 arm64 对象的最低系统版本及哈希。使用 Qt 6.8.3、PJSIP 2.18、
 Opus 1.5.2、OpenH264 2.6.0、libvpx 1.15.2。包内 Resources/Notices 有依赖说明。
@@ -45,4 +51,5 @@ Opus 1.5.2、OpenH264 2.6.0、libvpx 1.15.2。包内 Resources/Notices 有依赖
 long-call 为课程报告所引用的 03b6aec 版历史数据。本次桌面更新保留原始证据。
 
 本次两个发行包已在 Mac 与 Windows 11 虚拟机间完成双向语音、视频和消息测试。
-配置截图、录音、丢包统计及复核方法见项目 docs/P2P互通实测.md。
+两端互拨按 Windows 先拨、Mac 回拨的顺序通过。Mac 更换端口后单独首拨有一次未响铃。
+演示前请确认 Windows 在可信网络上的入站权限。配置截图、录音和实测条件见项目 docs/P2P互通实测.md。

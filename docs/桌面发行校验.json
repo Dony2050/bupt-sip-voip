@@ -1,16 +1,16 @@
 {
   "macos": {
-    "commit": "11d14b543c37e6c18b0edcfd5ddcb9e52c9e1b41",
-    "binarySha256": "99838b18bd6860358075d6a4eb4d3423e01ba7d9dc5559dfe2c217926efecbd6",
-    "zipSha256": "261077ce285120a0eb7269f741f31f48e67e5c1c38862614ef43e0db8e1b9268"
+    "commit": "5f54b9f32bc54e5e31270e9ede6b314a69affcc1",
+    "binarySha256": "24d58fc3af231ede97e642b649b26514555ebf4ab796aba7c3a26ccfa40dbf80",
+    "zipSha256": "67cea7950a25070908907a0a0092d4567f0999ff77c95933fb5d5c9275973799"
   },
   "windows": {
-    "commit": "11d14b543c37e6c18b0edcfd5ddcb9e52c9e1b41",
-    "runId": "52282718980",
-    "binarySha256": "b102014dd9c0f82decdbce97b4d390f45788ba9e456bc89ec6927d06e4b5a2db",
-    "zipSha256": "3c0a654456fa9335ab1776733379696c748a8b503409347b6a5e86db788da8dc",
+    "commit": "5f54b9f32bc54e5e31270e9ede6b314a69affcc1",
+    "runId": "52289508410",
+    "binarySha256": "fab35b93118be5bc33bc76e1845483f04d71157f5fb5e675a56781a70d193ab8",
+    "zipSha256": "3789e136e67cc2ac9c9f7cfc75338e44581868c822632480e6c37c7d72db10b6",
     "files": {
-      "BUPT-SipPhone.exe": "b102014dd9c0f82decdbce97b4d390f45788ba9e456bc89ec6927d06e4b5a2db",
+      "BUPT-SipPhone.exe": "fab35b93118be5bc33bc76e1845483f04d71157f5fb5e675a56781a70d193ab8",
       "Notices/GPL-3.0-only.txt": "0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b",
       "Notices/LGPL-3.0-only.txt": "ea7d049c7705dc13afc202dd18e1827f3484f8212fd3fa7b82fc4a0c363432c9",
       "Notices/THIRD_PARTY.txt": "23df819477132eb727b06d1cb4c6123ade5f6c480bcb466d0be60a5b478dae91",
@@ -31,9 +31,9 @@
       "Qt6Network.dll": "2c2f65c70989646f06d668883c031f06fac3f8de1f459278c94cc50dfe89988d",
       "Qt6Svg.dll": "efaf94c5c757a430ec5b89fc209089b14171b5cce945db961c32264f1cc99f80",
       "Qt6Widgets.dll": "d34ef78b3d3b5506ee8279ce6efbfc263d773b74860af76e66b0715346897a3a",
-      "README_Windows.txt": "04b0abc506050c2618773ce62c2261026edf41da595d4cfea5f0807a370cc5e4",
+      "README_Windows.txt": "eb26aeae0d152188306e14e84cd29acb10d69542e2e11859545f3f6a8e3429d2",
       "SDL2.dll": "e0769b6b8f95d9d2c1ba76de650435a36fc1350e4a34b181ed9b70b8f9fdfda0",
-      "SOURCE_COMMIT.txt": "147adc75c1e1883cfcf2ad08f8a73fe08d06a66fe2483b8e3f8443a2ac300208",
+      "SOURCE_COMMIT.txt": "ac76d6fa72eddeb6e7988c53789aa0a7cac325a97e97e9c5cbb76c187dd790ed",
       "concrt140.dll": "8efda0374a4b4df975feeefbea3d86cafdd36802a0144c3d261295bd268071c7",
       "d3dcompiler_47.dll": "1da540a0ddbc54de4142570c8ec4a4566ef610fce72c181efb55a9332c480790",
       "dxcompiler.dll": "5da37a35d53123274e2e4e7e247148350871df8ae9ecc05778bf2ac2057932be",
