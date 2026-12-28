@@ -61,6 +61,25 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $spec = (Get-Content -LiteralPath "$env:COURSE_TREE\docs\桌面发行校验.json" -Raw | ConvertFrom-Json).windows
+          # Actions artifacts expire. A published release contains the exact
+          # verified portable ZIP. Validate its digest before extracting it.
+          if ($spec.releaseTag) {
+            if ($spec.releaseTag -notmatch '^v\d+\.\d+\.\d+$') { throw 'Invalid desktop release tag' }
+            $tags = gh release list --exclude-drafts --limit 100 --json tagName --jq '.[].tagName'
+            if ($LASTEXITCODE) { throw 'Could not check published releases' }
+            if ($tags -contains $spec.releaseTag) {
+              $dest = Join-Path $env:COURSE_TREE 'release-windows'
+              $zip = Join-Path $dest 'BUPT-SipPhone-win64.zip'
+              gh release download $spec.releaseTag --pattern 'BUPT-SipPhone-win64.zip' --dir $dest
+              if ($LASTEXITCODE) { throw 'Missing portable release ZIP' }
+              if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $spec.zipSha256) {
+                throw 'Release ZIP differs from the tested Windows build'
+              }
+              Expand-Archive -LiteralPath $zip -DestinationPath $dest
+              exit 0
+            }
+          }
+          # Before the first publication, only the original CI run is valid.
           if ($spec.runId -notmatch '^\d+$') { throw 'Invalid Windows run ID' }
           $run = gh run view $spec.runId --json headSha,conclusion,workflowName | ConvertFrom-Json
           if ($run.headSha -ne $spec.commit -or $run.conclusion -ne 'success' -or

@@ -6,6 +6,7 @@
     "zipSha256": "ac680b0147253fe00f2a8a766dcb40bc78e1e3350b05ed1b84233d6db61d2373"
   },
   "windows": {
+    "releaseTag": "v2.0.0",
     "commit": "45ca6f729cb78e18973f649a888a8cbe5250346a",
     "runId": "52318017345",
     "binarySha256": "74e1ab7303f5f913e7c1bfc1af0d7b40acd9cba2d64d9585cf14622d1f2934bd",

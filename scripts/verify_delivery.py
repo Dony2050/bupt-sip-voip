@@ -376,14 +376,17 @@ def check_contributions(readme, table, slide, notes):
         check(cell.split("（")[0] in notes, "Missing contributor in speaker notes")
 
 
-def check_documents(root, data, timeline):
+def check_pdf(path, pages):
     # Check this snapshot's PDF object format and Office package contents. Do
     # not substitute counts for rendering or claim support for arbitrary PDFs.
+    raw = path.read_bytes()
+    check(raw.startswith(b"%PDF-") and raw.rstrip().endswith(b"%%EOF") and
+          len(re.findall(rb"/Type\s*/Page\b", raw)) == pages, f"Unexpected PDF structure: {path}")
+
+
+def check_documents(root, data, timeline):
     slide_count = 24
-    for base, count in ((REPORT, 36), (DECK, slide_count)):
-        raw = (root / (base + ".pdf")).read_bytes()
-        check(raw.startswith(b"%PDF-") and raw.rstrip().endswith(b"%%EOF") and
-              len(re.findall(rb"/Type\s*/Page\b", raw)) == count, f"Unexpected PDF structure: {base}")
+    check_pdf(root / (DECK + ".pdf"), slide_count)
     figures = {file_hash(p): p for p in (root / "docs").rglob("*.png")}
     md = (root / (REPORT + ".md")).read_text(encoding="utf-8")
     numbered = report_facts.markdown_tables(md)
@@ -392,6 +395,12 @@ def check_documents(root, data, timeline):
     pictures = re.findall(r"!\[.*?\]\((.+?\.png)\)", md)
     with ZipFile(root / (REPORT + ".docx")) as z:
         doc = ET.fromstring(z.read("word/document.xml"))
+        # The references fit on the last page. The second report build
+        # caches its actual page number in the Word table of contents.
+        paragraphs = ("".join(t.text or "" for t in p.findall(".//{*}t")) for p in doc.findall(".//{*}p"))
+        pages = [int(m[1]) for text in paragraphs if (m := re.fullmatch(r"参考文献\s*(\d+)", text))]
+        check(len(pages) == 1 and pages[0] > 1, "Missing final page in the report contents")
+        check_pdf(root / (REPORT + ".pdf"), pages[0])
         media = {sha(z.read(p)) for p in z.namelist() if p.startswith("word/media/")}
         check(len(pictures) == len(media) == 17 and media == {file_hash(root/"report"/p) for p in pictures},
               "Document illustrations differ from their source files")

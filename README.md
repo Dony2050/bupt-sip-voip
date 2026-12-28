@@ -2,20 +2,22 @@
 
 BUPT-SipPhone 是一款基于 Qt 6 和 PJSIP 2.18 的桌面 SIP 软电话，支持语音、视频和即时消息。项目配有 Python 呼叫中心，可以在一台电脑上模拟两个分机，也可以让多台设备通过局域网或 P2P 互拨。
 
+**下载桌面版**　[Windows x64 单文件](https://github.com/Dony2050/bupt-sip-voip/releases/latest/download/BUPT-SipPhone.exe) · [macOS Apple Silicon](https://github.com/Dony2050/bupt-sip-voip/releases/latest/download/BUPT-SipPhone-macos-arm64.zip) · [全部发行文件](https://github.com/Dony2050/bupt-sip-voip/releases/latest)
+
 [图文操作指南（PDF）](output/pdf/现场验收操作手册.pdf) · [实验报告](report/实验报告_基于PJSIP的音视频SIP通信系统设计与实现.pdf) · [答辩课件](presentation/BUPT_计网实验_基于PJSIP的音视频SIP通信系统汇报.pptx) · [抓包索引](docs/抓包索引.md)
 
 ![本地双端模式下的拨号界面和两端配置](docs/acceptance/local.png)
 
 ## 快速开始
 
-已有发行包时，直接打开对应平台的程序。首次启动只有一个窗口。
+从 [Releases](https://github.com/Dony2050/bupt-sip-voip/releases/latest) 下载对应平台的文件，首次启动只有一个窗口。
 
 | 平台 | 启动文件 |
 | --- | --- |
-| macOS（Apple Silicon） | 用访达解压发行包，双击 `release-macos/BUPT-SipPhone.app` |
-| Windows x64 | 双击 `release-windows/BUPT-SipPhone.exe`。首次启动会自动解压组件，之后复用 |
+| macOS（Apple Silicon） | 用访达解压 `BUPT-SipPhone-macos-arm64.zip`，双击里面的 `BUPT-SipPhone.app` |
+| Windows x64 | 双击 `BUPT-SipPhone.exe`。首次启动会自动解压组件，之后复用 |
 
-Git 仓库不包含可执行程序。克隆仓库后可[从源码构建](#构建)，也可从 [Windows 构建工作流](https://github.com/Dony2050/bupt-sip-voip/actions/workflows/build-windows.yml) 的成功运行中下载 `BUPT-SipPhone-win64`。这是便携目录版，需完整解压并保留 EXE 旁的 DLL、插件和 `helpers`。
+Windows 另有[便携目录版](https://github.com/Dony2050/bupt-sip-voip/releases/latest/download/BUPT-SipPhone-win64.zip)，需完整解压并保留 EXE 旁的 DLL、插件和 `helpers`。Git 仓库和 GitHub 自动生成的 Source code 压缩包只提供源码与材料，开发者可[从源码构建](#构建)。
 
 ### 在一台电脑上打通第一通电话
 

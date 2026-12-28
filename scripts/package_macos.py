@@ -30,6 +30,16 @@ def version(value):
     return tuple(int(x) for x in value.split(".")[:2])
 
 
+def application_version(executable):
+    # Use the built client's version. The first VERSION in CMakeLists.txt
+    # belongs to cmake_minimum_required, not to the application.
+    result = output(executable, "--self-test", "--version")
+    match = re.fullmatch(re.escape(NAME) + r" (\d+\.\d+\.\d+)", result)
+    if not match:
+        raise ValueError(f"Unexpected application version: {result!r}")
+    return match[1]
+
+
 def load_paths(binary):
     loads = output("otool", "-arch", "arm64", "-l", binary)
     return re.findall(r"^\s*path (.+?) \(offset ", loads, re.MULTILINE)
@@ -112,6 +122,10 @@ def audit(app):
         report[str(file.relative_to(contents))] = dict(arch=archs, minos=minimum[1],
             sha256=hashlib.sha256(file.read_bytes()).hexdigest())
     subprocess.run(["codesign", "--verify", "--deep", "--strict", "--verbose=2", app], check=True)
+    info = plistlib.loads((contents / "Info.plist").read_bytes())
+    if info["CFBundleShortVersionString"] != info["CFBundleVersion"] or \
+            info["CFBundleVersion"] != application_version(executable):
+        raise ValueError("Bundle version differs from the packaged application")
     with tempfile.TemporaryDirectory() as tmp:
         env = {"HOME": tmp, "PATH": "/usr/bin:/bin", "DYLD_PRINT_LIBRARIES": "1", "LANG": "en_US.UTF-8"}
         check = subprocess.run([executable, "--self-test", "--null-audio", "--local-ip", "127.0.0.1"],
@@ -133,7 +147,7 @@ def build(base, qt, dest):
     contents = app / "Contents"
     resources = contents / "Resources"
     resources.mkdir(parents=True)
-    version_text = re.search(r"VERSION\s+([0-9.]+)", (ROOT / "client/CMakeLists.txt").read_text())[1]
+    version_text = application_version(base / "client-build" / NAME)
     info = dict(CFBundleDevelopmentRegion="zh_CN", CFBundleDisplayName=NAME, CFBundleExecutable=NAME,
                 CFBundleIdentifier="cn.edu.bupt.sipphone", CFBundleInfoDictionaryVersion="6.0",
                 CFBundleName=NAME, CFBundlePackageType="APPL", CFBundleShortVersionString=version_text,
