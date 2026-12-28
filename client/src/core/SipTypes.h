@@ -460,7 +460,9 @@ inline SceneGuide buildSceneGuide(const QString& requestedKey,
                                   const QString& localSipUri = QString(),
                                   int boundSipPort = 0,
                                   int demoSipPort = 5060,
-                                  int demoTurnPort = 3478) {
+                                  int demoTurnPort = 3478,
+                                  const QString& parallelsHostIp = QString(),
+                                  const QString& parallelsVmIp = QString()) {
     const QString key = (requestedKey == QStringLiteral("lan") ||
                          requestedKey == QStringLiteral("p2p") ||
                          requestedKey == QStringLiteral("bupt"))
@@ -560,38 +562,117 @@ inline SceneGuide buildSceneGuide(const QString& requestedKey,
                                            ? activeCfg.localUdpPort
                                            : AccountConfig::defaultP2pPort(selfUser));
         const int peerP2pPort = AccountConfig::defaultP2pPort(peerUser);
-        const QString selfUri = (currentMode == QStringLiteral("p2p") && !localSipUri.trimmed().isEmpty())
-                                    ? localSipUri.trimmed()
-                                    : QStringLiteral("sip:%1@%2:%3").arg(selfUser, lanDisplay).arg(selfP2pPort);
-        const QString selfUriDisplay = (currentMode == QStringLiteral("p2p") && !localSipUri.trimmed().isEmpty())
-                                           ? selfUri
-                                           : (selfUri + QStringLiteral("（切换后生效）"));
 
-        g.title = QStringLiteral("无服务器 P2P 直连");
-        g.subtitle = QStringLiteral("无需 SIP 注册服务器与密码，两端直接向对方的 IP:端口 发起 INVITE 建链。");
+        QString selfBindIp = activeCfg.localAddress.trimmed();
+        if (!localSipUri.trimmed().isEmpty()) {
+            const int atIdx = localSipUri.indexOf(QLatin1Char('@'));
+            if (atIdx >= 0) {
+                selfBindIp = localSipUri.mid(atIdx + 1).section(QLatin1Char(':'), 0, 0).section(QLatin1Char(';'), 0, 0).trimmed();
+            }
+        }
+        const QString pHost = parallelsHostIp.trimmed();
+        const QString pVm = parallelsVmIp.trimmed();
+        const bool isParallelsHost = !pHost.isEmpty() && !pVm.isEmpty();
+        const bool isParallelsGuest = !isParallelsHost &&
+                                      selfBindIp.startsWith(QStringLiteral("10.211.55.")) &&
+                                      selfBindIp != QStringLiteral("10.211.55.2");
 
-        SceneGuideSection selfSec;
-        selfSec.heading = QStringLiteral("本机直连地址（发给对方拨打）");
-        selfSec.rows = {
-            {QStringLiteral("本机监听 URI"), selfUriDisplay, true},
-            {QStringLiteral("端口约定"), QStringLiteral("3001:5062 · 3002:5064 · 3003:5066\n3004:5068 · 3005:5070 · 3006:5072"), true},
-            {QStringLiteral("模式与协议"), QStringLiteral("无代理直连（免密码）· 传输 UDP"), false},
-        };
-        selfSec.note = QStringLiteral("切换至 P2P 后可点左侧「复制」按钮一键复制本机实时监听 URI。");
+        if (isParallelsHost) {
+            const QString macP2pUri = (currentMode == QStringLiteral("p2p") && !localSipUri.trimmed().isEmpty())
+                                          ? localSipUri.trimmed()
+                                          : QStringLiteral("sip:%1@%2:%3").arg(selfUser, pHost).arg(selfP2pPort);
+            const QString macP2pDisplay = (currentMode == QStringLiteral("p2p") && !localSipUri.trimmed().isEmpty())
+                                              ? macP2pUri
+                                              : (macP2pUri + QStringLiteral("（切换后生效）"));
+            const QString winP2pUri = QStringLiteral("sip:3004@%1:5068").arg(pVm);
 
-        SceneGuideSection peerSec;
-        peerSec.heading = QStringLiteral("对端填写与互拨方式");
-        peerSec.rows = {
-            {QStringLiteral("单机双开直连"), QStringLiteral("两窗选 P2P、本机 IP 填 127.0.0.1\n拨打 sip:%1@127.0.0.1:%2")
-                                                 .arg(peerUser)
-                                                 .arg(peerP2pPort), true},
-            {QStringLiteral("队友电脑设置"), QStringLiteral("勾选「无代理 P2P」，账号 3004 · 端口 5068 · 本机 IP 留空"), false},
-            {QStringLiteral("跨机互相拨打"), QStringLiteral("队友拨 %1\n本机拨 sip:3004@<队友IP>:5068").arg(selfUri), true},
-        };
-        peerSec.note = QStringLiteral("P2P 模式必须输入带 IP 和端口的完整 SIP URI，不能仅输入分机号。");
+            g.title = QStringLiteral("无服务器 P2P 直连（Mac ↔ Win）");
+            g.subtitle = QStringLiteral("已检测到 Parallels Windows 11 虚拟机，切换至此模式将自动绑定共享网桥并加载 Windows 端 3004。");
 
-        g.sections = {selfSec, peerSec};
-        g.footerTip = QStringLiteral("同网段可达且关闭防火墙拦截 UDP 5062–5072 与 RTP 媒体端口即可直连。");
+            SceneGuideSection selfSec;
+            selfSec.heading = QStringLiteral("Mac 宿主机直连地址（本机）");
+            selfSec.rows = {
+                {QStringLiteral("Mac 监听 URI"), macP2pDisplay, true},
+                {QStringLiteral("共享网桥 / 端口"), QStringLiteral("%1 · 3001:5062 · 3004:5068").arg(pHost), true},
+                {QStringLiteral("模式与协议"), QStringLiteral("无代理直连（免密码）· 传输 UDP"), false},
+            };
+            selfSec.note = QStringLiteral("切换至 P2P 后左侧将自动填入 Windows 端 URI，也可点「复制」按钮发给其他队友直连。");
+
+            SceneGuideSection peerSec;
+            peerSec.heading = QStringLiteral("Windows 11 虚拟机对端（自动加载）");
+            peerSec.rows = {
+                {QStringLiteral("Win 端监听 URI"), winP2pUri, true},
+                {QStringLiteral("Mac 呼叫 Win"), winP2pUri, true},
+                {QStringLiteral("Win 呼叫 Mac"), macP2pUri, true},
+                {QStringLiteral("其他跨机直连"), QStringLiteral("队友端选 P2P，账号 3004 · 端口 5068，互填对方局域网 IP:端口"), false},
+            };
+            peerSec.note = QStringLiteral("P2P 模式无需 SIP 服务器，必须填写包含 IP 和端口的完整 SIP URI。");
+
+            g.sections = {selfSec, peerSec};
+            g.footerTip = QStringLiteral("右上角选择「P2P 直连 (Mac ↔ Win)」即自动加载双端，左侧点「语音呼叫」或「视频呼叫」即可互通。");
+        } else if (isParallelsGuest) {
+            const QString winUri = (currentMode == QStringLiteral("p2p") && !localSipUri.trimmed().isEmpty())
+                                       ? localSipUri.trimmed()
+                                       : QStringLiteral("sip:%1@%2:%3").arg(selfUser, selfBindIp).arg(selfP2pPort);
+            const QString macUri = QStringLiteral("sip:3001@10.211.55.2:5062");
+
+            g.title = QStringLiteral("无服务器 P2P 直连（Win ↔ Mac）");
+            g.subtitle = QStringLiteral("当前位于 Parallels 共享网桥，可直接与 Mac 宿主机 3001 进行跨系统音视频与消息直连。");
+
+            SceneGuideSection selfSec;
+            selfSec.heading = QStringLiteral("Windows 端监听地址（本机）");
+            selfSec.rows = {
+                {QStringLiteral("本机监听 URI"), winUri, true},
+                {QStringLiteral("端口约定"), QStringLiteral("3004:5068（Win 端）· 3001:5062（Mac 端）"), true},
+                {QStringLiteral("模式与协议"), QStringLiteral("无代理直连（免密码）· 传输 UDP"), false},
+            };
+            selfSec.note = QStringLiteral("已自动绑定共享网桥地址，直接与 Mac 宿主机互通。");
+
+            SceneGuideSection peerSec;
+            peerSec.heading = QStringLiteral("Mac 宿主机对端（Parallels 共享网桥）");
+            peerSec.rows = {
+                {QStringLiteral("Mac 端监听 URI"), macUri, true},
+                {QStringLiteral("Win 呼叫 Mac"), macUri, true},
+                {QStringLiteral("Mac 呼叫 Win"), winUri, true},
+            };
+            peerSec.note = QStringLiteral("左侧已自动填入 Mac 宿主机地址，直接点击「语音呼叫」或「视频呼叫」即可回拨。");
+
+            g.sections = {selfSec, peerSec};
+            g.footerTip = QStringLiteral("若需与其他局域网电脑直连，可改填对方局域网 IP:端口（如 sip:3002@<IP>:5064）。");
+        } else {
+            const QString selfUri = (currentMode == QStringLiteral("p2p") && !localSipUri.trimmed().isEmpty())
+                                        ? localSipUri.trimmed()
+                                        : QStringLiteral("sip:%1@%2:%3").arg(selfUser, lanDisplay).arg(selfP2pPort);
+            const QString selfUriDisplay = (currentMode == QStringLiteral("p2p") && !localSipUri.trimmed().isEmpty())
+                                               ? selfUri
+                                               : (selfUri + QStringLiteral("（切换后生效）"));
+
+            g.title = QStringLiteral("无服务器 P2P 直连");
+            g.subtitle = QStringLiteral("无需 SIP 注册服务器与密码，两端直接向对方的 IP:端口 发起 INVITE 建链。");
+
+            SceneGuideSection selfSec;
+            selfSec.heading = QStringLiteral("本机直连地址（发给对方拨打）");
+            selfSec.rows = {
+                {QStringLiteral("本机监听 URI"), selfUriDisplay, true},
+                {QStringLiteral("端口约定"), QStringLiteral("3001:5062 · 3002:5064 · 3003:5066\n3004:5068 · 3005:5070 · 3006:5072"), true},
+                {QStringLiteral("模式与协议"), QStringLiteral("无代理直连（免密码）· 传输 UDP"), false},
+            };
+            selfSec.note = QStringLiteral("切换至 P2P 后可点左侧「复制」按钮一键复制本机实时监听 URI。");
+
+            SceneGuideSection peerSec;
+            peerSec.heading = QStringLiteral("对端填写与互拨方式");
+            peerSec.rows = {
+                {QStringLiteral("单机双开直连"), QStringLiteral("两窗选 P2P、本机 IP 填 127.0.0.1\n拨打 sip:%1@127.0.0.1:%2")
+                                                     .arg(peerUser)
+                                                     .arg(peerP2pPort), true},
+                {QStringLiteral("队友电脑设置"), QStringLiteral("勾选「无代理 P2P」，账号 3004 · 端口 5068 · 本机 IP 留空"), false},
+                {QStringLiteral("跨机互相拨打"), QStringLiteral("队友拨 %1\n本机拨 sip:3004@<队友IP>:5068").arg(selfUri), true},
+            };
+            peerSec.note = QStringLiteral("P2P 模式必须输入带 IP 和端口的完整 SIP URI，不能仅输入分机号。");
+
+            g.sections = {selfSec, peerSec};
+            g.footerTip = QStringLiteral("同网段可达且关闭防火墙拦截 UDP 5062–5072 与 RTP 媒体端口即可直连。");
+        }
     } else {
         const QString campusUser = (currentMode == QStringLiteral("bupt") && !activeCfg.username.trimmed().isEmpty())
                                        ? activeCfg.username.trimmed()

@@ -136,6 +136,12 @@ void CallStorage::ensureDefaultContacts() {
             entries.append({QStringLiteral("回环直连示例"), isB ? QStringLiteral("sip:3001@127.0.0.1:5062")
                                                                    : QStringLiteral("sip:3002@127.0.0.1:5064"),
                             QStringLiteral("P2P 直连"), QStringLiteral("按对方窗口显示的地址修改")});
+        } else if (m_accountConfig.localAddress.startsWith(QStringLiteral("10.211.55.")) &&
+                   m_accountConfig.localAddress != QStringLiteral("10.211.55.2")) {
+            entries.append({QStringLiteral("Mac 宿主机 3001 (P2P)"),
+                            QStringLiteral("sip:3001@10.211.55.2:5062"),
+                            QStringLiteral("P2P 直连"),
+                            QStringLiteral("Parallels 共享网桥 Mac 宿主机")});
         }
     } else {
         entries = defaultContacts(m_accountConfig.registrarHost, m_accountConfig.registrarPort);

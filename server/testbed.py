@@ -198,7 +198,7 @@ def start(manager, args, demo):
             print(f"  1) 本机双端：3001 / 3002 直接互拨，或拨 12345 试音")
             print(f"  2) 跨设备接入：窗口右上角选「局域网 ({detected_lan})」，对端连 {detected_lan}:{args.sip_port}")
             print(f"     · 手机端 3003/bupt3003 · 队友 3004/bupt3004 · 校内预留 3005/bupt3005 · 其他 3006/bupt3006")
-            print(f"  3) P2P 直连：窗口右上角选「P2P 直连」（按分机号自动错开 5062–5072 端口）")
+            print(f"  3) P2P 直连：窗口右上角选「P2P 直连」（检测到 Parallels Windows 11 时自动切换 Mac ↔ Win 并拉起 Windows 端 3004）")
             print(f"  4) 北邮校内：窗口右上角选「北邮校内」（默认占位分机 3005，现场按课程分配填写）")
             print("结束演示请双击或运行 demo/stop_demo.command")
         else:

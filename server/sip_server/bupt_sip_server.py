@@ -2879,9 +2879,9 @@ class BuptSipServer:
 
         if add_record_route:
             rr_entries: List[str] = []
-            if callee_proto != caller_proto:
-                # RFC 5658 double Record-Route when bridging UDP <-> TCP
-                adv_ip_caller = self.advertised_ip_for(caller_ip)
+            adv_ip_caller = self.advertised_ip_for(caller_ip)
+            if callee_proto != caller_proto or adv_ip_callee != adv_ip_caller:
+                # RFC 5658 double Record-Route when bridging UDP <-> TCP or cross-interface (LAN <-> loopback)
                 tp_out = f";transport={callee_proto.lower()}" if callee_proto != "UDP" else ""
                 tp_in = f";transport={caller_proto.lower()}" if caller_proto != "UDP" else ""
                 rr_entries.append(f"<sip:{adv_ip_callee}:{self.bound_port};lr{tp_out}>")

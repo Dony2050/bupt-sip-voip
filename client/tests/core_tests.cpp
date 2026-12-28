@@ -87,6 +87,21 @@ int main(int argc, char** argv) {
     CHECK(gP2p.key == "p2p" && gP2p.copyText.contains("sip:3001@10.29.65.235:5062") &&
           gP2p.copyText.contains("3004:5068") && gP2p.copyText.contains("sip:3002@127.0.0.1:5064"));
 
+    const auto gP2pMacWin = buildSceneGuide("p2p", AccountConfig::p2pDirectPreset("3001", 5062),
+                                            "10.29.65.235", "sip:3001@10.211.55.2:5062", 5062,
+                                            5060, 3478, "10.211.55.2", "10.211.55.3");
+    CHECK(gP2pMacWin.key == "p2p" && gP2pMacWin.title.contains("Mac ↔ Win") &&
+          gP2pMacWin.copyText.contains("sip:3001@10.211.55.2:5062") &&
+          gP2pMacWin.copyText.contains("sip:3004@10.211.55.3:5068"));
+
+    auto winGuestP2p = AccountConfig::p2pDirectPreset("3004", 5068);
+    winGuestP2p.localAddress = "10.211.55.3";
+    const auto gP2pWinMac = buildSceneGuide("p2p", winGuestP2p, "10.211.55.3",
+                                            "sip:3004@10.211.55.3:5068", 5068);
+    CHECK(gP2pWinMac.key == "p2p" && gP2pWinMac.title.contains("Win ↔ Mac") &&
+          gP2pWinMac.copyText.contains("sip:3001@10.211.55.2:5062") &&
+          gP2pWinMac.copyText.contains("sip:3004@10.211.55.3:5068"));
+
     const auto gBupt = buildSceneGuide("bupt", campusPreset, "10.29.65.235");
     CHECK(gBupt.key == "bupt" && gBupt.copyText.contains("10.105.240.15 : 5060") &&
           gBupt.copyText.contains("3005") && gBupt.copyText.contains("sip:12345@10.105.240.15:5060"));
