@@ -36,11 +36,6 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-python@v6
-        with:
-          python-version: '3.12'
-          architecture: x64
-
       - name: Install Qt 6 (win64_msvc2022_64)
         id: qt
         uses: jurplel/install-qt-action@v4
@@ -49,6 +44,13 @@ jobs:
           target: 'desktop'
           arch: 'win64_msvc2022_64'
           cache: true
+
+      # The Qt action sets up its own Python. Select the freezer's interpreter last.
+      - name: Select Python for packaging and tests
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          architecture: x64
 
       - name: Configure vcpkg paths
         id: vcpkg
@@ -98,6 +100,8 @@ jobs:
           if (!$install) { throw "Missing MSVC x64 build tools" }
           & (Join-Path $install 'Common7\Tools\Launch-VsDevShell.ps1') -Arch amd64 -HostArch amd64 -SkipAutomaticLocation
           if (!$env:VCToolsRedistDir) { throw "Visual Studio developer shell did not initialize" }
+          python -c "import sys; print(sys.executable); assert sys.version_info[:2] == (3, 12)"
+          if ($LASTEXITCODE -ne 0) { throw "Python 3.12 required for packaging" }
           ./client/scripts/build_windows.ps1 -Generator Ninja -QtPrefix $env:QT_ROOT_DIR -VcpkgPrefix $env:VCPKG_PREFIX -ReusePjsipBuild
           if ($LASTEXITCODE -ne 0) { throw "Local build failed" }
           Move-Item -LiteralPath client/dist/BUPT-SipPhone-win64 -Destination BUPT-SipPhone-win64
