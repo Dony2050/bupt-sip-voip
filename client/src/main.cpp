@@ -111,7 +111,8 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
                                                                   : cfg.username;
         const int localPort = parser.isSet(QStringLiteral("port"))
                                   ? parser.value(QStringLiteral("port")).toInt()
-                                  : (cfg.localUdpPort > 0 ? cfg.localUdpPort : 5062);
+                                  : (cfg.p2pMode && cfg.username == user ? cfg.localUdpPort
+                                                                         : bupt::AccountConfig::defaultP2pPort(user));
         cfg = bupt::AccountConfig::p2pDirectPreset(user, localPort);
     }
 

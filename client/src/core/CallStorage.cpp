@@ -130,20 +130,9 @@ void CallStorage::ensureDefaultContacts() {
     const QString key = canonicalAccountKey(m_accountConfig);
     if (m_contacts.contains(key)) return;
     QList<ContactItem> entries;
-    if (m_accountConfig.p2pMode) {
-        if (m_accountConfig.localAddress == QStringLiteral("127.0.0.1")) {
-            const bool isB = m_accountConfig.username == QStringLiteral("3002");
-            entries.append({QStringLiteral("回环直连示例"), isB ? QStringLiteral("sip:3001@127.0.0.1:5062")
-                                                                   : QStringLiteral("sip:3002@127.0.0.1:5064"),
-                            QStringLiteral("P2P 直连"), QStringLiteral("按对方窗口显示的地址修改")});
-        } else if (m_accountConfig.localAddress.startsWith(QStringLiteral("10.211.55.")) &&
-                   m_accountConfig.localAddress != QStringLiteral("10.211.55.2")) {
-            entries.append({QStringLiteral("Mac 宿主机 3001 (P2P)"),
-                            QStringLiteral("sip:3001@10.211.55.2:5062"),
-                            QStringLiteral("P2P 直连"),
-                            QStringLiteral("Parallels 共享网桥 Mac 宿主机")});
-        }
-    } else {
+    // Direct endpoints are supplied by the other party, never inferred
+    // from our own interface. Keep any previously saved address book intact.
+    if (!m_accountConfig.p2pMode) {
         entries = defaultContacts(m_accountConfig.registrarHost, m_accountConfig.registrarPort);
         entries.removeIf([&](const ContactItem& c) { return canonicalPeerKey(c.sipUri) == key; });
     }

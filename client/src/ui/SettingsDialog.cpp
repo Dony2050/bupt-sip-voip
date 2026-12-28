@@ -159,10 +159,11 @@ QFrame* SettingsPageWidget::buildAccountCard() {
         const QString user = usernameEdit_->text().trimmed().isEmpty()
                                  ? QStringLiteral("3001")
                                  : usernameEdit_->text().trimmed();
-        const int port = (p2pModeCheck_->isChecked() && localPortSpin_->value() > 0)
-                             ? localPortSpin_->value()
-                             : AccountConfig::defaultP2pPort(user);
-        auto preset = AccountConfig::p2pDirectPreset(user, port);
+        if (p2pModeCheck_->isChecked()) {
+            focusLocalAddress();
+            return;
+        }
+        auto preset = AccountConfig::p2pDirectPreset(user, AccountConfig::defaultP2pPort(user));
         loadServerPreset(preset);
     });
 
@@ -247,12 +248,9 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     localAddressCombo_ = new QComboBox(card);
     localAddressCombo_->setEditable(true);
     localAddressCombo_->setInsertPolicy(QComboBox::NoInsert);
-    localAddressCombo_->addItem(QString());
+    refreshLocalAddresses();
     localAddressCombo_->lineEdit()->setPlaceholderText(QStringLiteral("自动选网卡"));
     localAddressCombo_->setToolTip(QStringLiteral("留空自动选本机 IPv4。单机直连选 127.0.0.1，跨机选择双方可达网卡"));
-    for (const auto& ip : QNetworkInterface::allAddresses()) {
-        if (ip.protocol() == QAbstractSocket::IPv4Protocol) localAddressCombo_->addItem(ip.toString());
-    }
     transportRow->addWidget(localAddressCombo_, 3);
     transportRow->addWidget(localPortSpin_);
     transportRow->addWidget(transportCombo_, 2);
@@ -635,6 +633,23 @@ void SettingsPageWidget::showApplyResult(bool success, const QString& text) {
     savedToastLabel_->style()->polish(savedToastLabel_);
     savedToastLabel_->show();
     toastTimer_->start();
+}
+
+void SettingsPageWidget::refreshLocalAddresses() {
+    // A network may have appeared since the settings page was constructed.
+    const QString current = localAddressCombo_->currentText();
+    localAddressCombo_->clear();
+    localAddressCombo_->addItem(QString());
+    for (const auto& ip : QNetworkInterface::allAddresses()) {
+        if (ip.protocol() == QAbstractSocket::IPv4Protocol) localAddressCombo_->addItem(ip.toString());
+    }
+    localAddressCombo_->setCurrentText(current);
+}
+
+void SettingsPageWidget::focusLocalAddress() {
+    refreshLocalAddresses();
+    localAddressCombo_->setFocus();
+    localAddressCombo_->showPopup();
 }
 
 void SettingsPageWidget::updateP2pFieldStates() {

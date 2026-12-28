@@ -82,25 +82,27 @@ int main(int argc, char** argv) {
     const auto gLanFallback = buildSceneGuide("lan", AccountConfig::localServerPreset(), "127.0.0.1");
     CHECK(gLanFallback.copyText.contains("<本机局域网IP>"));
 
-    const auto gP2p = buildSceneGuide("p2p", AccountConfig::p2pDirectPreset("3001", 5062),
-                                      "10.29.65.235", "sip:3001@10.29.65.235:5062", 5062);
-    CHECK(gP2p.key == "p2p" && gP2p.copyText.contains("sip:3001@10.29.65.235:5062") &&
-          gP2p.copyText.contains("3004:5068") && gP2p.copyText.contains("sip:3002@127.0.0.1:5064"));
+    const auto preview = buildSceneGuide("p2p", lanPreset, "192.168.1.20", "sip:3001@192.168.1.21:60123", 60123);
+    CHECK(!preview.copyText.contains("sip:") && preview.copyText.contains("切换并监听成功后显示"));
+    const auto directA = AccountConfig::p2pDirectPreset("3001", 0);
+    const auto notReady = buildSceneGuide("p2p", directA, "192.168.1.20");
+    CHECK(!notReady.copyText.contains("sip:") && notReady.copyText.contains("尚未监听"));
+    const auto gP2p = buildSceneGuide("p2p", directA, "192.168.1.20", "sip:3001@10.211.55.2:57123", 57123);
+    CHECK(gP2p.key == "p2p" && gP2p.title == "P2P 直连" && gP2p.sections.size() == 2);
+    CHECK(gP2p.copyText.contains("sip:3001@10.211.55.2:57123") && gP2p.copyText.count("sip:") == 1 &&
+          !gP2p.copyText.contains("192.168.1.20") && gP2p.copyText.contains("3004") &&
+          gP2p.copyText.contains("5068 · UDP") && gP2p.copyText.contains("保存并应用"));
 
-    const auto gP2pMacWin = buildSceneGuide("p2p", AccountConfig::p2pDirectPreset("3001", 5062),
-                                            "10.29.65.235", "sip:3001@10.211.55.2:5062", 5062,
-                                            5060, 3478, "10.211.55.2", "10.211.55.3");
-    CHECK(gP2pMacWin.key == "p2p" && gP2pMacWin.title.contains("Mac ↔ Win") &&
-          gP2pMacWin.copyText.contains("sip:3001@10.211.55.2:5062") &&
-          gP2pMacWin.copyText.contains("sip:3004@10.211.55.3:5068"));
+    auto directB = AccountConfig::p2pDirectPreset("3004", 5068);
+    directB.useTcp = true;
+    const auto peerGuide = buildSceneGuide("p2p", directB, "10.211.55.3", "sip:3004@10.211.55.3:5068;transport=tcp", 5068);
+    CHECK(peerGuide.title == gP2p.title && peerGuide.copyText.contains("sip:3004@10.211.55.3:5068;transport=tcp") &&
+          peerGuide.copyText.count("sip:") == 1 && peerGuide.copyText.contains("3001") && peerGuide.copyText.contains("5062 · TCP") &&
+          !peerGuide.copyText.contains("10.211.55.2") && !peerGuide.copyText.contains("UDP"));
 
-    auto winGuestP2p = AccountConfig::p2pDirectPreset("3004", 5068);
-    winGuestP2p.localAddress = "10.211.55.3";
-    const auto gP2pWinMac = buildSceneGuide("p2p", winGuestP2p, "10.211.55.3",
-                                            "sip:3004@10.211.55.3:5068", 5068);
-    CHECK(gP2pWinMac.key == "p2p" && gP2pWinMac.title.contains("Win ↔ Mac") &&
-          gP2pWinMac.copyText.contains("sip:3001@10.211.55.2:5062") &&
-          gP2pWinMac.copyText.contains("sip:3004@10.211.55.3:5068"));
+    const auto loopback = buildSceneGuide("p2p", directA, "192.168.1.20", "sip:3001@127.0.0.1:5062", 5062);
+    CHECK(loopback.copyText.contains("只能在本机使用") && loopback.copyText.contains("切换网卡") &&
+          !loopback.copyText.contains("将本机 SIP 地址发给对方"));
 
     const auto gBupt = buildSceneGuide("bupt", campusPreset, "10.29.65.235");
     CHECK(gBupt.key == "bupt" && gBupt.copyText.contains("10.105.240.15 : 5060") &&
@@ -142,6 +144,15 @@ int main(int argc, char** argv) {
 
     QTemporaryDir dir;
     CHECK(dir.isValid());
+    CallStorage directBook("direct", dir.path());
+    directB.localAddress = "10.211.55.3";
+    directBook.setAccountConfig(directB);
+    CHECK(directBook.contacts().isEmpty());
+    directBook.addContact({"Peer", "sip:3001@192.168.1.45:5062", "P2P", ""});
+    CHECK(directBook.save());
+    CallStorage loadedBook("direct", dir.path());
+    CHECK(loadedBook.load() && loadedBook.contacts().size() == 1 &&
+          loadedBook.contacts().first().sipUri == "sip:3001@192.168.1.45:5062");
     CallStorage store("tests", dir.path());
     CHECK(!store.load());
     store.setAccountConfig(cfg);

@@ -110,12 +110,7 @@ private:
     void refreshSceneGuide(bool syncToActive = false);
     void rememberServerEndpoints(const bupt::AccountConfig& cfg);
     QString resolveLanPresetHost() const;
-    void refreshParallelsState();
-    bool hasParallelsWindowsP2p() const;
-    void ensureParallelsWindowsP2pRunning();
     int ensureLocalDualCompanionRunning();
-    void ensureContactExists(const QString& name, const QString& sipUri,
-                             const QString& group, const QString& note);
     void ensureDefaultChatTarget();
     void selectChatPeer(const QString& rawUri, bool markRead = true);
     void markPeerRead(const QString& peerKey);
@@ -151,10 +146,6 @@ private:
     int rememberedTurnPort_ = 3478;
     QString rememberedLanHost_;
     bool customLanHost_ = false;
-    QString parallelsVmName_;
-    QString parallelsVmHome_;
-    QString parallelsHostIp_;
-    QString parallelsVmIp_;
 
     bool darkTheme_ = false;  // Crisp Light Theme by default!
     bool autoAnswer_ = false;
@@ -197,7 +188,6 @@ private:
     QPushButton* quickExtension_ = nullptr;
     QPushButton* quickLanMate_ = nullptr;
     QPushButton* quickIvr_ = nullptr;
-    QPushButton* quickDirect_ = nullptr;
     QString callStateText_ = QStringLiteral("待机中");
     QString activePeerUri_;
     QString activeCallDirection_;

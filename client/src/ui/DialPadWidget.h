@@ -17,7 +17,7 @@ public:
     void setTargetUri(const QString& uri);
     void setInCall(bool inCall);
     void showDtmfFeedback(const QString& digits);
-    void setServerContext(const QString& extensionUri, const QString& ivrUri, const QString& directUri);
+    void setServerContext(const QString& extensionUri, const QString& ivrUri, bool p2pMode);
     void setCallAvailability(bool idle, bool video);
 
 signals:
@@ -35,7 +35,6 @@ private:
     QPushButton* backspaceBtn_ = nullptr;
     QPushButton* chipExt3002_ = nullptr;
     QPushButton* chipIvr_ = nullptr;
-    QPushButton* chipP2p_ = nullptr;
     QLabel* modeHintLabel_ = nullptr;
     QLabel* dtmfFeedbackLabel_ = nullptr;
     QPushButton* voiceCallBtn_ = nullptr;
@@ -46,7 +45,6 @@ private:
     QString recentDtmf_;
     QString ext3002Uri_ = QStringLiteral("sip:3002@127.0.0.1:5060");
     QString ivrUri_ = QStringLiteral("sip:12345@127.0.0.1:5060");
-    QString p2pUri_ = QStringLiteral("sip:3002@127.0.0.1:5064");
 };
 
 }  // namespace bupt

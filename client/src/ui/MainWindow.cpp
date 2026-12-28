@@ -13,10 +13,8 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QHostAddress>
-#include <QJsonArray>
 #include <QJsonDocument>
 #include <QLockFile>
-#include <QNetworkInterface>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -475,16 +473,8 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
     syncDialTargets();
 
     QTimer::singleShot(40, this, [this]() {
-        refreshParallelsState();
         const bool ok = engine_->initialize(config_);
         engineInitialized_ = ok;
-        if (ok && config_.p2pMode && hasParallelsWindowsP2p() &&
-            config_.localAddress.trimmed() == parallelsHostIp_) {
-            ensureContactExists(QStringLiteral("Windows 11 虚拟机 3004 (P2P)"),
-                                QStringLiteral("sip:3004@%1:5068").arg(parallelsVmIp_),
-                                QStringLiteral("P2P 直连"),
-                                QStringLiteral("Parallels Windows 11 共享网桥直连端"));
-        }
         syncDialTargets();
         ensureDefaultChatTarget();
         refreshConversationsList();
@@ -799,16 +789,9 @@ QWidget* MainWindow::buildCallPage() {
         idleUriEdit_->setText(cIvr->toolTip());
     });
 
-    auto* cP2p = quickDirect_ = new QPushButton(QStringLiteral("P2P 5064"), callCard);
-    cP2p->setProperty("btnRole", "chip");
-    connect(cP2p, &QPushButton::clicked, this, [this, cP2p]() {
-        idleUriEdit_->setText(cP2p->toolTip());
-    });
-
     chipRow->addWidget(c3002);
     chipRow->addWidget(cLanMate);
     chipRow->addWidget(cIvr);
-    chipRow->addWidget(cP2p);
     chipRow->addStretch(1);
     ccLayout->addLayout(chipRow);
 
@@ -940,7 +923,7 @@ QWidget* MainWindow::buildCallPage() {
     }
     extLayout->addWidget(extBox);
 
-    auto* extNote = new QLabel(QStringLiteral("默认密码规则 bupt + 分机号（如 3003 / bupt3003）；北邮校内按课堂分配密码填写。"), extCard);
+    auto* extNote = new QLabel(QStringLiteral("演示服务器密码为 bupt 加分机号。P2P 直连无需密码，校内账号按课堂分配填写。"), extCard);
     extNote->setProperty("role", "caption");
     extNote->setWordWrap(true);
     extLayout->addWidget(extNote);
@@ -1181,10 +1164,6 @@ QWidget* MainWindow::buildSceneGuideCard(QWidget* parent) {
     connect(segGroup, &QButtonGroup::idClicked, this, [this](int id) {
         if (id < 0 || id >= 4 || !guideTabBtns_[id]) return;
         guideSelectedKey_ = guideTabBtns_[id]->property("sceneKey").toString();
-        if (guideSelectedKey_ == QStringLiteral("p2p")) {
-            refreshParallelsState();
-            updatePresetComboFromConfig();
-        }
         refreshSceneGuide(false);
     });
     col->addWidget(segWrap);
@@ -1227,6 +1206,7 @@ QWidget* MainWindow::buildSceneGuideCard(QWidget* parent) {
         const QString currentActive = activeSceneKey(config_);
         if (guideSelectedKey_ == currentActive) {
             selectPage(4);
+            if (config_.p2pMode) settingsPage_->focusLocalAddress();
         } else {
             activatePresetByKey(guideSelectedKey_);
         }
@@ -1948,41 +1928,17 @@ void MainWindow::activatePresetByKey(const QString& key) {
     const QString pass = AccountConfig::demoPassword(user);
 
     if (key == QStringLiteral("p2p")) {
-        refreshParallelsState();
-        const int p2pPort = (config_.p2pMode && config_.localUdpPort > 0)
-                                ? config_.localUdpPort
-                                : AccountConfig::defaultP2pPort(user);
-        nextCfg = AccountConfig::p2pDirectPreset(user, p2pPort);
-        if (hasParallelsWindowsP2p()) {
-            nextCfg.localAddress = parallelsHostIp_;
+        // Re-selecting the current mode must preserve the chosen interface,
+        // transport and actual port (including a system-assigned port).
+        if (config_.p2pMode && engine_->isInitialized()) {
+            refreshSceneGuide(true);
+            return;
         }
+        nextCfg = config_.p2pMode ? config_ : AccountConfig::p2pDirectPreset(user, AccountConfig::defaultP2pPort(user));
         nextCfg.profileName = config_.profileName;
         nextCfg.copyMediaFrom(config_);
-        const bool alreadyBoundSameP2p =
-            config_.p2pMode && engine_ && engine_->isInitialized() &&
-            config_.localAddress.trimmed() == nextCfg.localAddress.trimmed() &&
-            config_.localUdpPort == nextCfg.localUdpPort &&
-            config_.username == nextCfg.username;
-        const bool ok = alreadyBoundSameP2p ? true : applyNewConfig(nextCfg);
-        if (ok && engine_) {
-            if (hasParallelsWindowsP2p()) {
-                const QString winUri = QStringLiteral("sip:3004@%1:5068").arg(parallelsVmIp_);
-                ensureContactExists(QStringLiteral("Windows 11 虚拟机 3004 (P2P)"), winUri,
-                                    QStringLiteral("P2P 直连"),
-                                    QStringLiteral("Parallels Windows 11 共享网桥直连端"));
-                if (alreadyBoundSameP2p) {
-                    syncDialTargets();
-                    updatePresetComboFromConfig();
-                    refreshHeaderBadges();
-                    refreshSceneGuide(true);
-                }
-                selectChatPeer(winUri, false);
-                ensureParallelsWindowsP2pRunning();
-                showNotice(QStringLiteral("已切至 P2P 直连 (Mac ↔ Win) — 本机 %1，正在弹出 Windows 11 并加载对端 (%2)")
-                               .arg(engine_->localSipUri(), winUri));
-            } else {
-                showNotice(QStringLiteral("已切至 P2P 直连 — 本机地址 %1").arg(engine_->localSipUri()));
-            }
+        if (applyNewConfig(nextCfg)) {
+            showNotice(QStringLiteral("P2P 已监听 %1，请与对方交换 SIP 地址").arg(engine_->localSipUri()));
         }
         return;
     } else if (key == QStringLiteral("lan")) {
@@ -2754,31 +2710,6 @@ void MainWindow::syncDialTargets() {
     const QString ext = demo ? dialUri(peer, config_) : QString();
     const QString mateUri = isLan ? dialUri(lanMate, config_) : QString();
     const QString ivr = config_.p2pMode ? QString() : dialUri(QStringLiteral("12345"), config_);
-    QString direct;
-    QString directChipLabel;
-    if (config_.p2pMode) {
-        QString bindHost = config_.localAddress.trimmed();
-        if (bindHost.isEmpty() && engine_ && engine_->isInitialized()) {
-            const QString uri = engine_->localSipUri();
-            const int atIdx = uri.indexOf('@');
-            if (atIdx >= 0) {
-                bindHost = uri.mid(atIdx + 1).section(':', 0, 0).section(';', 0, 0);
-            }
-        }
-        const bool demoPair = config_.username == QStringLiteral("3001") || config_.username == QStringLiteral("3002");
-        if (hasParallelsWindowsP2p() && (bindHost == parallelsHostIp_ || bindHost.isEmpty())) {
-            direct = QStringLiteral("sip:3004@%1:5068").arg(parallelsVmIp_);
-            directChipLabel = QStringLiteral("Win 虚拟机 3004 :5068");
-        } else if (bindHost.startsWith(QStringLiteral("10.211.55.")) && bindHost != QStringLiteral("10.211.55.2")) {
-            direct = QStringLiteral("sip:3001@10.211.55.2:5062");
-            directChipLabel = QStringLiteral("Mac 宿主机 3001 :5062");
-        } else if (bindHost == QStringLiteral("127.0.0.1")) {
-            direct = isB ? QStringLiteral("sip:3001@127.0.0.1:5062") : QStringLiteral("sip:3002@127.0.0.1:5064");
-        } else if (demoPair && !bindHost.isEmpty()) {
-            direct = isB ? QStringLiteral("sip:3001@%1:5062").arg(bindHost)
-                         : QStringLiteral("sip:3002@%1:5064").arg(bindHost);
-        }
-    }
     quickExtension_->setText(isLan ? (peer == QStringLiteral("3003") ? QStringLiteral("手机 3003") : QStringLiteral("主端 3001"))
                                    : (QStringLiteral("分机 ") + peer));
     quickExtension_->setVisible(demo);
@@ -2790,17 +2721,12 @@ void MainWindow::syncDialTargets() {
     }
     quickIvr_->setVisible(!ivr.isEmpty());
     quickIvr_->setToolTip(ivr);
-    quickDirect_->setText(!directChipLabel.isEmpty()
-                              ? directChipLabel
-                              : ((direct.contains(QStringLiteral("@127.0.0.1:")) ? QStringLiteral("单机直连 ") : QStringLiteral("直连 "))
-                                 + direct.section(':', -1)));
-    quickDirect_->setVisible(!direct.isEmpty());
-    quickDirect_->setToolTip(direct);
-    idleUriEdit_->setPlaceholderText(config_.p2pMode ? QStringLiteral("粘贴对方的本机 SIP 地址，如 sip:3002@192.168.1.8:5064")
-                                                    : QStringLiteral("请输入分机号或完整 SIP URI"));
-    const QString target = config_.p2pMode ? direct : (demo ? ext : ivr);
+    idleUriEdit_->setPlaceholderText(config_.p2pMode ? QStringLiteral("粘贴对方的 SIP 地址，如 sip:3004@192.168.1.8:5068")
+                                                     : QStringLiteral("请输入分机号或完整 SIP URI"));
+    // A local binding tells us nothing about the other endpoint.
+    const QString target = demo ? ext : ivr;
     idleUriEdit_->setText(target);
-    dialPad_->setServerContext(ext, ivr, direct);
+    dialPad_->setServerContext(ext, ivr, config_.p2pMode);
     dialPad_->setTargetUri(target);
 }
 
@@ -2915,186 +2841,8 @@ QString MainWindow::resolveLanPresetHost() const {
     return rememberedLanHost_;
 }
 
-void MainWindow::refreshParallelsState() {
-    parallelsVmName_.clear();
-    parallelsVmHome_.clear();
-    parallelsHostIp_.clear();
-    parallelsVmIp_.clear();
-#ifdef Q_OS_MACOS
-    if (controlPort_ > 0 || QGuiApplication::platformName() == QStringLiteral("offscreen")) {
-        return;
-    }
-    const QString prlctlPath = QStringLiteral("/usr/local/bin/prlctl");
-    if (!QFileInfo::exists(prlctlPath)) {
-        return;
-    }
-    QString hostIp;
-    const auto interfaces = QNetworkInterface::allInterfaces();
-    for (const auto& iface : interfaces) {
-        const auto flags = iface.flags();
-        if (!(flags & QNetworkInterface::IsUp) || !(flags & QNetworkInterface::IsRunning) ||
-            (flags & QNetworkInterface::IsLoopBack)) {
-            continue;
-        }
-        for (const auto& entry : iface.addressEntries()) {
-            const QHostAddress addr = entry.ip();
-            if (addr.protocol() == QAbstractSocket::IPv4Protocol) {
-                const QString s = addr.toString();
-                if (s.startsWith(QStringLiteral("10.211.55."))) {
-                    hostIp = s;
-                    break;
-                }
-            }
-        }
-        if (!hostIp.isEmpty()) break;
-    }
-    if (hostIp.isEmpty()) {
-        return;
-    }
-
-    auto stateRank = [](const QString& state) -> int {
-        const QString s = state.trimmed().toLower();
-        if (s == QStringLiteral("running")) return 3;
-        if (s == QStringLiteral("paused")) return 2;
-        if (s == QStringLiteral("suspended")) return 1;
-        return 0;
-    };
-
-    QString vmName;
-    QString vmHome;
-    int bestRank = 0;
-
-    QProcess proc;
-    proc.setStandardInputFile(QProcess::nullDevice());
-    proc.start(prlctlPath, {QStringLiteral("list"), QStringLiteral("-a"), QStringLiteral("-i"), QStringLiteral("-j")});
-    if (proc.waitForFinished(2500) && proc.exitStatus() == QProcess::NormalExit && proc.exitCode() == 0) {
-        const QJsonDocument doc = QJsonDocument::fromJson(proc.readAllStandardOutput());
-        if (doc.isArray()) {
-            for (const QJsonValue& val : doc.array()) {
-                if (!val.isObject()) continue;
-                const QJsonObject obj = val.toObject();
-                const QString name = obj.value(QStringLiteral("Name")).toString().trimmed();
-                const int rank = stateRank(obj.value(QStringLiteral("State")).toString());
-                if (rank <= bestRank || !name.contains(QStringLiteral("Windows"), Qt::CaseInsensitive)) {
-                    continue;
-                }
-                bestRank = rank;
-                vmName = name;
-                vmHome = obj.value(QStringLiteral("Home")).toString().trimmed();
-                while (vmHome.size() > 1 && vmHome.endsWith(QLatin1Char('/'))) {
-                    vmHome.chop(1);
-                }
-            }
-        }
-    }
-
-    if (vmName.isEmpty()) {
-        QProcess fallback;
-        fallback.setStandardInputFile(QProcess::nullDevice());
-        fallback.start(prlctlPath, {QStringLiteral("list"), QStringLiteral("-a"), QStringLiteral("-o"), QStringLiteral("status,name")});
-        if (!fallback.waitForFinished(2000) || fallback.exitStatus() != QProcess::NormalExit || fallback.exitCode() != 0) {
-            return;
-        }
-        const QString out = QString::fromUtf8(fallback.readAllStandardOutput());
-        const auto lines = out.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
-        for (const QString& rawLine : lines) {
-            const QString line = rawLine.trimmed();
-            const int sp = line.indexOf(QLatin1Char(' '));
-            if (sp <= 0) continue;
-            const int rank = stateRank(line.left(sp));
-            const QString rest = line.mid(sp + 1).trimmed();
-            if (rank > bestRank && rest.contains(QStringLiteral("Windows"), Qt::CaseInsensitive)) {
-                bestRank = rank;
-                vmName = rest;
-            }
-        }
-    }
-    if (vmName.isEmpty()) {
-        return;
-    }
-
-    QString vmIp;
-    qint64 bestExpiry = -1;
-    QFile leases(QStringLiteral("/Library/Preferences/Parallels/parallels_dhcp_leases"));
-    if (leases.open(QIODevice::ReadOnly | QIODevice::Text)) {
-        static const QRegularExpression re(QStringLiteral(R"(^(10\.211\.55\.(\d+))="(\d+),)"));
-        while (!leases.atEnd()) {
-            const QString line = QString::fromUtf8(leases.readLine()).trimmed();
-            const auto m = re.match(line);
-            if (!m.hasMatch()) continue;
-            const QString ip = m.captured(1);
-            const int lastOctet = m.captured(2).toInt();
-            const qint64 expiry = m.captured(3).toLongLong();
-            if (ip == hostIp || lastOctet <= 2 || lastOctet >= 255) continue;
-            if (expiry >= bestExpiry) {
-                bestExpiry = expiry;
-                vmIp = ip;
-            }
-        }
-    }
-    if (vmIp.isEmpty()) {
-        vmIp = QStringLiteral("10.211.55.3");
-    }
-    parallelsVmName_ = vmName;
-    parallelsVmHome_ = vmHome;
-    parallelsHostIp_ = hostIp;
-    parallelsVmIp_ = vmIp;
-#endif
-}
-
-bool MainWindow::hasParallelsWindowsP2p() const {
-    return !parallelsVmName_.isEmpty() && !parallelsHostIp_.isEmpty() && !parallelsVmIp_.isEmpty();
-}
-
-void MainWindow::ensureParallelsWindowsP2pRunning() {
-#ifdef Q_OS_MACOS
-    if (!hasParallelsWindowsP2p()) {
-        return;
-    }
-    QString logPath = QDir::tempPath() + QStringLiteral("/bupt_win_p2p_launch.log");
-    if (storage_) {
-        const QDir dataDir(storage_->dataDirectory());
-        const QDir siblingLogs(dataDir.filePath(QStringLiteral("../logs")));
-        logPath = siblingLogs.exists()
-                      ? siblingLogs.filePath(QStringLiteral("win_p2p_launch.log"))
-                      : dataDir.filePath(QStringLiteral("win_p2p_launch.log"));
-    }
-    static const QString script = QStringLiteral(
-        "vm=\"$1\"; home=\"$2\"; log=\"$3\"; "
-        "exec </dev/null >>\"$log\" 2>&1; "
-        "echo \"=== $(/bin/date '+%Y-%m-%d %H:%M:%S') launch vm=$vm ===\"; "
-        "st=\"$(/usr/local/bin/prlctl status \"$vm\" 2>/dev/null || true)\"; "
-        "case \"$st\" in "
-        "  *paused*) /usr/local/bin/prlctl resume \"$vm\" || true; sleep 1 ;; "
-        "  *suspended*|*stopped*) /usr/local/bin/prlctl start \"$vm\" || true; sleep 2 ;; "
-        "esac; "
-        "if [ -n \"$home\" ] && [ -e \"$home\" ]; then "
-        "  /usr/bin/open \"$home\" || /usr/bin/open -a \"Parallels Desktop\" || true; "
-        "else "
-        "  /usr/bin/open -a \"Parallels Desktop\" || true; "
-        "fi; "
-        "i=0; "
-        "while [ $i -lt 6 ]; do "
-        "  out=\"$(/usr/local/bin/prlctl exec \"$vm\" cmd.exe /c \"schtasks /Run /TN BUPT_P2P_Demo\" 2>&1)\"; "
-        "  rc=$?; "
-        "  echo \"attempt=$((i+1)) rc=$rc out=$out\"; "
-        "  if [ $rc -eq 0 ]; then exit 0; fi; "
-        "  i=$((i+1)); "
-        "  sleep 1; "
-        "done");
-    QProcess proc;
-    proc.setProgram(QStringLiteral("/bin/sh"));
-    proc.setArguments({QStringLiteral("-c"), script, QStringLiteral("bupt-win-p2p"),
-                       parallelsVmName_, parallelsVmHome_, logPath});
-    proc.setStandardInputFile(QProcess::nullDevice());
-    proc.setStandardOutputFile(QProcess::nullDevice());
-    proc.setStandardErrorFile(QProcess::nullDevice());
-    proc.startDetached();
-#endif
-}
-
 int MainWindow::ensureLocalDualCompanionRunning() {
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
     if (controlPort_ > 0 || QGuiApplication::platformName() == QStringLiteral("offscreen") || !storage_) {
         return 0;
     }
@@ -3136,28 +2884,6 @@ int MainWindow::ensureLocalDualCompanionRunning() {
 #endif
 }
 
-void MainWindow::ensureContactExists(const QString& name, const QString& sipUri,
-                                     const QString& group, const QString& note) {
-    if (!storage_ || sipUri.trimmed().isEmpty()) {
-        return;
-    }
-    const QString targetKey = extractPeerKey(sipUri);
-    for (const auto& c : storage_->contacts()) {
-        if (extractPeerKey(c.sipUri) == targetKey) {
-            return;
-        }
-    }
-    ContactItem item;
-    item.name = name;
-    item.sipUri = sipUri;
-    item.group = group;
-    item.note = note;
-    storage_->addContact(item);
-    saveStorage();
-    refreshContactsList();
-    refreshConversationsList();
-}
-
 void MainWindow::updatePresetComboFromConfig() {
     presetCombo_->blockSignals(true);
     const int lanIdx = presetCombo_->findData(QStringLiteral("lan"));
@@ -3166,12 +2892,6 @@ void MainWindow::updatePresetComboFromConfig() {
         const bool hasLan = !lanHost.isEmpty() && !QHostAddress(lanHost).isLoopback();
         presetCombo_->setItemText(lanIdx, hasLan ? QStringLiteral("局域网 (%1)").arg(lanHost)
                                                  : QStringLiteral("局域网跨设备"));
-    }
-    const int p2pIdx = presetCombo_->findData(QStringLiteral("p2p"));
-    if (p2pIdx >= 0) {
-        presetCombo_->setItemText(p2pIdx, hasParallelsWindowsP2p()
-                                              ? QStringLiteral("P2P 直连 (Mac ↔ Win)")
-                                              : QStringLiteral("P2P 直连"));
     }
     const QString host = config_.registrarHost.trimmed();
     const bool isLoopback = host.isEmpty() || QHostAddress(host).isLoopback() ||
@@ -3209,14 +2929,15 @@ void MainWindow::refreshSceneGuide(bool syncToActive) {
     const QString localUri = (engine_ && engine_->isInitialized()) ? engine_->localSipUri() : QString();
     const int boundPort = (engine_ && engine_->isInitialized()) ? engine_->boundSipPort() : config_.localUdpPort;
     const SceneGuide guide = buildSceneGuide(guideSelectedKey_, config_, resolveLanPresetHost(),
-                                             localUri, boundPort, rememberedLocalPort_, rememberedTurnPort_,
-                                             parallelsHostIp_, parallelsVmIp_);
+                                             localUri, boundPort, rememberedLocalPort_, rememberedTurnPort_);
     guideCopyText_ = guide.copyText;
 
     const bool isCurrent = (guide.key == currentMode);
     if (guideActivePill_) {
-        guideActivePill_->setText(isCurrent ? QStringLiteral("当前生效") : QStringLiteral("参数预览"));
-        setPillStyle(guideActivePill_, isCurrent ? "online" : "info");
+        const bool unbound = isCurrent && config_.p2pMode && localUri.isEmpty();
+        guideActivePill_->setText(!isCurrent ? QStringLiteral("参数预览")
+                                           : unbound ? QStringLiteral("尚未监听") : QStringLiteral("当前生效"));
+        setPillStyle(guideActivePill_, !isCurrent ? "info" : unbound ? "offline" : "online");
     }
     if (guideSubtitleLabel_) {
         guideSubtitleLabel_->setText(guide.subtitle);
@@ -3226,7 +2947,7 @@ void MainWindow::refreshSceneGuide(bool syncToActive) {
     }
     if (guideActionBtn_) {
         if (isCurrent) {
-            guideActionBtn_->setText(QStringLiteral("打开设置"));
+            guideActionBtn_->setText(config_.p2pMode ? QStringLiteral("切换网卡") : QStringLiteral("打开设置"));
             guideActionBtn_->setProperty("btnRole", "ghost");
         } else if (guide.key == QStringLiteral("bupt")) {
             guideActionBtn_->setText(QStringLiteral("去设置填校内账号"));
@@ -3347,7 +3068,7 @@ void MainWindow::ensureDefaultChatTarget() {
                 break;
             }
         }
-        if (chosenUri.isEmpty()) {
+        if (chosenUri.isEmpty() && !config_.p2pMode) {
             for (const auto& c : storage_->contacts()) {
                 if (!c.sipUri.isEmpty() && !isSelfPeerUri(c.sipUri)) {
                     chosenUri = c.sipUri;
@@ -3503,8 +3224,9 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
         refreshConversationsList();
         refreshChatView();
     }
-    settingsPage_->showApplyResult(ok && saved, ok && saved ? QStringLiteral("已保存，注册结果见顶栏") :
-                                   QStringLiteral("应用失败，请检查配置"));
+    const QString savedTip = config_.p2pMode ? QStringLiteral("已保存，返回通话页复制本机 SIP 地址")
+                                              : QStringLiteral("已保存，注册结果见顶栏");
+    settingsPage_->showApplyResult(ok && saved, ok && saved ? savedTip : QStringLiteral("应用失败，请检查配置"));
     updatePresetComboFromConfig();
     if (engineInitialized_ && config_.enableVideo && config_.usesVirtualSource()) engine_->togglePreview(true);
     refreshHeaderBadges();

@@ -39,7 +39,6 @@ DialPadWidget::DialPadWidget(QWidget* parent) : QWidget(parent) {
     uriEdit_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
     uriEdit_->setFixedHeight(38);
     uriEdit_->setClearButtonEnabled(true);
-    uriEdit_->setPlaceholderText(QStringLiteral("输入分机号或 sip:3002@127.0.0.1:5060"));
     uriEdit_->setText(ext3002Uri_);
     connect(uriEdit_, &QLineEdit::textChanged, this, &DialPadWidget::targetUriChanged);
     connect(uriEdit_, &QLineEdit::returnPressed, this, [this]() {
@@ -74,14 +73,8 @@ DialPadWidget::DialPadWidget(QWidget* parent) : QWidget(parent) {
     chipIvr_->setToolTip(ivrUri_);
     connect(chipIvr_, &QPushButton::clicked, this, [this]() { setTargetUri(ivrUri_); });
 
-    chipP2p_ = new QPushButton(QStringLiteral("P2P 5064"), this);
-    chipP2p_->setProperty("btnRole", "chip");
-    chipP2p_->setToolTip(p2pUri_);
-    connect(chipP2p_, &QPushButton::clicked, this, [this]() { setTargetUri(p2pUri_); });
-
     chipRow->addWidget(chipExt3002_);
     chipRow->addWidget(chipIvr_);
-    chipRow->addWidget(chipP2p_);
     chipRow->addStretch(1);
     outer->addLayout(chipRow);
 
@@ -216,18 +209,16 @@ void DialPadWidget::setCallAvailability(bool idle, bool video) {
     videoCallBtn_->setEnabled(idle && video);
 }
 
-void DialPadWidget::setServerContext(const QString& extensionUri, const QString& ivrUri, const QString& directUri) {
+void DialPadWidget::setServerContext(const QString& extensionUri, const QString& ivrUri, bool p2pMode) {
+    uriEdit_->setPlaceholderText(p2pMode ? QStringLiteral("粘贴对方的完整 SIP 地址")
+                                         : QStringLiteral("输入分机号或 SIP 地址"));
     ext3002Uri_ = extensionUri;
     ivrUri_ = ivrUri;
-    p2pUri_ = directUri;
     chipExt3002_->setVisible(!extensionUri.isEmpty());
     chipIvr_->setVisible(!ivrUri.isEmpty());
-    chipP2p_->setVisible(!directUri.isEmpty());
     chipExt3002_->setText(QStringLiteral("分机 ") + extensionUri.section('@', 0, 0).mid(4));
-    chipP2p_->setText(QStringLiteral("单机直连 ") + directUri.section(':', -1));
     chipExt3002_->setToolTip(ext3002Uri_);
     chipIvr_->setToolTip(ivrUri_);
-    chipP2p_->setToolTip(p2pUri_);
 }
 
 void DialPadWidget::handleKeyPressed(const QString& digit) {

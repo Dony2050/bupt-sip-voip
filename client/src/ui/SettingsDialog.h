@@ -28,6 +28,7 @@ public:
     void loadConfig(const bupt::AccountConfig& cfg);
     void triggerNatProbe();
     void showApplyResult(bool success, const QString& text);
+    void focusLocalAddress();
 
 public slots:
     void updateNatProbeResult(const bupt::NatProbeResult& result);
@@ -40,6 +41,7 @@ private:
     QFrame* buildAccountCard();
     QFrame* buildNatCard();
     void updateP2pFieldStates();
+    void refreshLocalAddresses();
     void loadServerPreset(AccountConfig preset);
     void resetNatProbe();
 

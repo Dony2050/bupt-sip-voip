@@ -170,6 +170,7 @@ class Client:
             self.wait("Digest REGISTER", lambda s: s["registered"] and s["regStatusCode"] == 200, 25)
         else:
             require(first["p2pMode"] and not first["registered"], "Direct endpoint registered")
+            require(not first["dialTarget"], "P2P startup preselected a destination")
         require(first["audioRoute"] == ("wav" if tone else "clock") and
                 first["inputControl"] == tone and not first["playbackControl"],
                 f"Incorrect input or playback controls for {user}")
@@ -604,6 +605,7 @@ def lifecycle(lab):
     lab.note("rollback_after_bind_conflict")
     a.command("apply_preset", preset="p2p", localIp=HOST, user="another", port=0, enableVideo=False)
     a.wait("new account isolated", lambda s: s["owner"] == "p2p:another" and not s["registered"] and
+           not s["dialTarget"] and not s["activeChatPeer"] and s["guideScene"] == "p2p" and
            s["chatCount"] == s["historyCount"] == s["unreadPeers"] == 0 and not s["preview"])
     a.command("apply_preset", preset="local", serverPort=lab.sip, user="3001", port=0, enableVideo=True)
     a.wait("restore profile", lambda s: s["registered"] and s["preview"] and s["owner"] == old["owner"] and
