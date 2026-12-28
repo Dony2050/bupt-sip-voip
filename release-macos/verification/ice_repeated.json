@@ -1,0 +1,271 @@
+{
+  "commit": "11d14b543c37e6c18b0edcfd5ddcb9e52c9e1b41",
+  "binarySha256": "99838b18bd6860358075d6a4eb4d3423e01ba7d9dc5559dfe2c217926efecbd6",
+  "system": "Darwin",
+  "platform": "arm64",
+  "qtPlatform": "offscreen",
+  "input": "PCM16 mono 16000 Hz, 3001=440 Hz, 3002=660 Hz, 3003=null audio only. Studio Cam and color bars.",
+  "description": "每轮独立启动两个客户端及测试服务。保留最后一次采样的媒体计数、候选类型和请求计数，省略本机地址与端口。",
+  "runs": [
+    {
+      "startedUtc": "2026-12-28T11:14:23.105674+00:00",
+      "finishedUtc": "2026-12-28T11:14:36.849632+00:00",
+      "callId": "A02392A9-FFC7-4B51-BEB1-D87F6773D094",
+      "ice_updates": 1,
+      "samples": {
+        "3001": {
+          "audioRx": 324,
+          "videoRx": 107,
+          "remoteFrames": 82,
+          "audioSSRC": 735219239,
+          "videoSSRC": 208845035,
+          "iceAudio": "ICE controlling · prflx ↔ host",
+          "iceVideo": "ICE controlling · prflx ↔ host"
+        },
+        "3002": {
+          "audioRx": 340,
+          "videoRx": 389,
+          "remoteFrames": 90,
+          "audioSSRC": 290490514,
+          "videoSSRC": 1043739167,
+          "iceAudio": "ICE controlled · host ↔ host",
+          "iceVideo": "ICE controlled · host ↔ host"
+        }
+      }
+    },
+    {
+      "startedUtc": "2026-12-28T11:14:36.938338+00:00",
+      "finishedUtc": "2026-12-28T11:14:53.082972+00:00",
+      "callId": "F715B0E2-90B5-42D3-AAF6-D72382ED3E7D",
+      "ice_updates": 1,
+      "samples": {
+        "3001": {
+          "audioRx": 311,
+          "videoRx": 101,
+          "remoteFrames": 38,
+          "audioSSRC": 1906781168,
+          "videoSSRC": 372626395,
+          "iceAudio": "ICE controlling · prflx ↔ host",
+          "iceVideo": "ICE controlling · prflx ↔ host"
+        },
+        "3002": {
+          "audioRx": 371,
+          "videoRx": 363,
+          "remoteFrames": 50,
+          "audioSSRC": 1732767719,
+          "videoSSRC": 601316266,
+          "iceAudio": "ICE controlled · host ↔ host",
+          "iceVideo": "ICE controlled · host ↔ host"
+        }
+      }
+    },
+    {
+      "startedUtc": "2026-12-28T11:14:53.215095+00:00",
+      "finishedUtc": "2026-12-28T11:15:08.933819+00:00",
+      "callId": "49EAE320-A3C5-43AE-936C-AA6261A9DDE3",
+      "ice_updates": 1,
+      "samples": {
+        "3001": {
+          "audioRx": 322,
+          "videoRx": 91,
+          "remoteFrames": 51,
+          "audioSSRC": 1512824312,
+          "videoSSRC": 1979314951,
+          "iceAudio": "ICE controlling · prflx ↔ host",
+          "iceVideo": "ICE controlling · prflx ↔ host"
+        },
+        "3002": {
+          "audioRx": 321,
+          "videoRx": 313,
+          "remoteFrames": 47,
+          "audioSSRC": 1240520666,
+          "videoSSRC": 1659588386,
+          "iceAudio": "ICE controlled · host ↔ host",
+          "iceVideo": "ICE controlled · host ↔ host"
+        }
+      }
+    },
+    {
+      "startedUtc": "2026-12-28T11:15:09.064854+00:00",
+      "finishedUtc": "2026-12-28T11:15:25.934931+00:00",
+      "callId": "980CD798-38F7-4381-A24A-1E0B14D33063",
+      "ice_updates": 1,
+      "samples": {
+        "3001": {
+          "audioRx": 442,
+          "videoRx": 119,
+          "remoteFrames": 74,
+          "audioSSRC": 545077150,
+          "videoSSRC": 2093905595,
+          "iceAudio": "ICE controlling · prflx ↔ host",
+          "iceVideo": "ICE controlling · prflx ↔ host"
+        },
+        "3002": {
+          "audioRx": 382,
+          "videoRx": 418,
+          "remoteFrames": 78,
+          "audioSSRC": 1120826312,
+          "videoSSRC": 1274300,
+          "iceAudio": "ICE controlled · host ↔ host",
+          "iceVideo": "ICE controlled · host ↔ host"
+        }
+      }
+    },
+    {
+      "startedUtc": "2026-12-28T11:15:26.098176+00:00",
+      "finishedUtc": "2026-12-28T11:15:40.778722+00:00",
+      "callId": "D0CF7F02-6F6E-4C42-AF7D-82914247C852",
+      "ice_updates": 1,
+      "samples": {
+        "3001": {
+          "audioRx": 316,
+          "videoRx": 101,
+          "remoteFrames": 73,
+          "audioSSRC": 1381052677,
+          "videoSSRC": 1349085563,
+          "iceAudio": "ICE controlling · prflx ↔ host",
+          "iceVideo": "ICE controlling · prflx ↔ host"
+        },
+        "3002": {
+          "audioRx": 330,
+          "videoRx": 379,
+          "remoteFrames": 84,
+          "audioSSRC": 190326485,
+          "videoSSRC": 1214083012,
+          "iceAudio": "ICE controlled · host ↔ host",
+          "iceVideo": "ICE controlled · host ↔ host"
+        }
+      }
+    },
+    {
+      "startedUtc": "2026-12-28T11:15:40.937960+00:00",
+      "finishedUtc": "2026-12-28T11:15:56.710340+00:00",
+      "callId": "8D9A2D28-EFAA-4429-BFB0-FA2EDAA57DAB",
+      "ice_updates": 1,
+      "samples": {
+        "3001": {
+          "audioRx": 355,
+          "videoRx": 113,
+          "remoteFrames": 79,
+          "audioSSRC": 948185434,
+          "videoSSRC": 1823928498,
+          "iceAudio": "ICE controlling · prflx ↔ host",
+          "iceVideo": "ICE controlling · prflx ↔ host"
+        },
+        "3002": {
+          "audioRx": 367,
+          "videoRx": 390,
+          "remoteFrames": 87,
+          "audioSSRC": 468977403,
+          "videoSSRC": 838227731,
+          "iceAudio": "ICE controlled · host ↔ host",
+          "iceVideo": "ICE controlled · host ↔ host"
+        }
+      }
+    },
+    {
+      "startedUtc": "2026-12-28T11:15:56.920349+00:00",
+      "finishedUtc": "2026-12-28T11:16:13.445632+00:00",
+      "callId": "A83F9E41-9155-43EE-9A0C-5FBE6F73D797",
+      "ice_updates": 1,
+      "samples": {
+        "3001": {
+          "audioRx": 381,
+          "videoRx": 122,
+          "remoteFrames": 58,
+          "audioSSRC": 77658353,
+          "videoSSRC": 1681365142,
+          "iceAudio": "ICE controlling · prflx ↔ host",
+          "iceVideo": "ICE controlling · prflx ↔ host"
+        },
+        "3002": {
+          "audioRx": 395,
+          "videoRx": 426,
+          "remoteFrames": 86,
+          "audioSSRC": 501877043,
+          "videoSSRC": 1879179932,
+          "iceAudio": "ICE controlled · host ↔ host",
+          "iceVideo": "ICE controlled · host ↔ host"
+        }
+      }
+    },
+    {
+      "startedUtc": "2026-12-28T11:16:13.689480+00:00",
+      "finishedUtc": "2026-12-28T11:16:30.394903+00:00",
+      "callId": "D75D7EFD-F76F-47D9-AA2E-83F08FAC1FA0",
+      "ice_updates": 1,
+      "samples": {
+        "3001": {
+          "audioRx": 297,
+          "videoRx": 96,
+          "remoteFrames": 70,
+          "audioSSRC": 1193280900,
+          "videoSSRC": 122306967,
+          "iceAudio": "ICE controlling · prflx ↔ host",
+          "iceVideo": "ICE controlling · prflx ↔ host"
+        },
+        "3002": {
+          "audioRx": 311,
+          "videoRx": 355,
+          "remoteFrames": 71,
+          "audioSSRC": 1673303475,
+          "videoSSRC": 1913146860,
+          "iceAudio": "ICE controlled · host ↔ host",
+          "iceVideo": "ICE controlled · host ↔ host"
+        }
+      }
+    },
+    {
+      "startedUtc": "2026-12-28T11:16:30.493536+00:00",
+      "finishedUtc": "2026-12-28T11:16:45.070063+00:00",
+      "callId": "F9EBC32C-1D4A-4AAD-B8F0-2A429E54BC6C",
+      "ice_updates": 1,
+      "samples": {
+        "3001": {
+          "audioRx": 326,
+          "videoRx": 106,
+          "remoteFrames": 86,
+          "audioSSRC": 1903413368,
+          "videoSSRC": 1752070264,
+          "iceAudio": "ICE controlling · prflx ↔ host",
+          "iceVideo": "ICE controlling · prflx ↔ host"
+        },
+        "3002": {
+          "audioRx": 341,
+          "videoRx": 392,
+          "remoteFrames": 95,
+          "audioSSRC": 2027327307,
+          "videoSSRC": 1314505447,
+          "iceAudio": "ICE controlled · host ↔ host",
+          "iceVideo": "ICE controlled · host ↔ host"
+        }
+      }
+    },
+    {
+      "startedUtc": "2026-12-28T11:16:45.178419+00:00",
+      "finishedUtc": "2026-12-28T11:16:58.719105+00:00",
+      "callId": "10F170C6-B06E-41CC-9E1F-C9314F76B8C9",
+      "ice_updates": 1,
+      "samples": {
+        "3001": {
+          "audioRx": 312,
+          "videoRx": 103,
+          "remoteFrames": 78,
+          "audioSSRC": 1662464142,
+          "videoSSRC": 125103477,
+          "iceAudio": "ICE controlling · prflx ↔ host",
+          "iceVideo": "ICE controlling · prflx ↔ host"
+        },
+        "3002": {
+          "audioRx": 330,
+          "videoRx": 369,
+          "remoteFrames": 79,
+          "audioSSRC": 363165890,
+          "videoSSRC": 580588456,
+          "iceAudio": "ICE controlled · host ↔ host",
+          "iceVideo": "ICE controlled · host ↔ host"
+        }
+      }
+    }
+  ]
+}

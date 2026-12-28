@@ -1,26 +1,27 @@
 BUPT-SipPhone Windows x64 便携包核验记录
 
-应用源码    03b6aec2ca2b3f09145ae2d17aa7ee17f190db45
-构建与测试  https://github.com/Dony2050/bupt-sip-voip/actions/runs/52271168714
-构建环境    Windows Server 2025，MSVC 19.52.37032.0，CMake + Ninja，Release
+应用源码    11d14b543c37e6c18b0edcfd5ddcb9e52c9e1b41
+构建与测试  https://github.com/Dony2050/bupt-sip-voip/actions/runs/52282718980
+构建方式    MSVC x64，CMake + Ninja，Release
 依赖       Qt 6.8.3，PJSIP 2.18，SDL2 2.32.10，OpenH264 2.7.0，libvpx 1.17.0，Opus 1.6.1
 
 BUPT-SipPhone.exe SHA-256
-e4ef1be92752c5ca038225459c987fc5f9d5ec48af54297cefd6f270d9ed974f
+b102014dd9c0f82decdbce97b4d390f45788ba9e456bc89ec6927d06e4b5a2db
 BUPT-SipPhone-win64.zip SHA-256
-2a528bb98dc9cddb3bfe01c403d8921cdfc5f341b3944e9546e8593ed0426d26
+3c0a654456fa9335ab1776733379696c748a8b503409347b6a5e86db788da8dc
 
-请完整解压，打开 BUPT-SipPhone-win64/README_Windows.txt。程序、Qt 平台插件、编解码器、
-运行库和 Notices 必须保留相对路径。PowerShell 可用 Get-FileHash .\BUPT-SipPhone.exe 验证。
-用 scripts/pack_windows.py 将 CI 的便携目录封装为单一顶层目录。与流水线的外层下载 ZIP 格式不同。
-51 个文件逐一比对通过，34 个 EXE/DLL 均为 AMD64，源码标记及 EXE 哈希与测试清单一致。
+完整解压 BUPT-SipPhone-win64.zip 后打开 BUPT-SipPhone.exe，保留 DLL、Qt 插件和 Notices。
+双机直连时，各自启动客户端并在设置中选择可达的本机网卡，交换实际 SIP 地址。
+详细步骤见压缩包内的 README_Windows.txt。
 
-CI 使用 client/scripts/build_windows.ps1 完成两项 CTest、部署和自检。核对进程 UTF-8 清单，
-再以隔离 PATH 从含中文和空格的目录启动包内程序与 Qt windows 平台插件。主机代码页 1252。
-七个场景均通过，详见 e2e_run_report.json（换行统一为 LF）。场景包括注册与注销、P2P、
-代理、IVR、撤销与忙线、TCP 和语音升级视频。截图见 docs/screenshots 下的 01–04、06、10 与 11。
-注册场景还验证两条本地控制连接保持开启时可正常退出。
-recordings 目录保留本轮三段 WAV，包含双音、静音和录音中退出。
-使用 PCM 测试音、Studio Cam、彩条和空声卡。没有在此 Windows 环境上抓包或运行 coturn。
-接口抓包来自同一应用提交的独立 Linux 构建。Windows 教室电脑仍须复测麦克风、摄像头、
-音频播放、设备权限、系统拦截和跨机防火墙。不得将无硬件回归写成真人通话实测。
+构建流水线使用 client/scripts/build_windows.ps1，运行两项 CTest、部署、自检和带中文路径的
+Windows GUI 回归。7 个场景均通过，覆盖注册、直连、代理、IVR、拒接与忙线、TCP 和语音升级视频。
+scripts/pack_windows.py 将测试通过的文件封装到单一顶层目录。已核对 51 个文件的摘要、
+34 个 EXE/DLL 的 AMD64 架构、源码标记及 EXE 与回归测试的一致性。
+
+本次 7 个场景的测试记录及三段 WAV 位于 verification 目录。测试使用合成音和虚拟视频源。
+本目录顶层的 e2e_run_report.json 和 recordings 为 03b6aec 版课程实验原始数据。
+未测试实体教室设备的麦克风、摄像头、扬声器和校园网。
+
+本次两个发行包已在 Mac 与 Windows 11 虚拟机间完成双向语音、视频和消息测试。
+配置截图、录音、丢包统计及复核方法见项目 docs/P2P互通实测.md。

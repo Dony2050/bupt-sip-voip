@@ -1,0 +1,296 @@
+{
+  "startedUtc": "2026-12-28T11:29:57.390741+00:00",
+  "passed": true,
+  "commit": "11d14b543c37e6c18b0edcfd5ddcb9e52c9e1b41",
+  "platforms": {
+    "mac": "macOS arm64 (Cocoa)",
+    "win": "Windows 11 ARM64 VM, x64 client (Qt windows)"
+  },
+  "media": {
+    "mac": "440 Hz PCM16 + Studio Cam",
+    "win": "660 Hz PCM16 + color bars"
+  },
+  "control": "Independent local test controls on loopback. SIP and media use the shared IPv4 network.",
+  "calls": [
+    {
+      "caller": "mac",
+      "callee": "win",
+      "startUtc": "2026-12-28T11:30:07.498082+00:00",
+      "requestUri": "sip:3004@10.211.55.3:59452",
+      "first": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "registered": false,
+          "callId": "9AE5A83A-AE18-407B-BA59-21030C92FF05",
+          "confirmed": true,
+          "audioActive": true,
+          "videoActive": true,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264",
+          "audioTx": 115,
+          "audioRx": 113,
+          "audioLost": 0,
+          "videoTx": 141,
+          "videoRx": 20,
+          "videoLost": 0,
+          "remoteFrames": 6,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceActive": false,
+          "iceAudio": "RTP 来源 10.211.55.3:23654 · 未使用 ICE",
+          "iceVideo": "RTP 来源 10.211.55.3:23656 · 未使用 ICE",
+          "noIncomingMedia": false
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:59452",
+          "registered": false,
+          "callId": "9AE5A83A-AE18-407B-BA59-21030C92FF05",
+          "confirmed": true,
+          "audioActive": true,
+          "videoActive": true,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264",
+          "audioTx": 186,
+          "audioRx": 110,
+          "audioLost": 0,
+          "videoTx": 32,
+          "videoRx": 216,
+          "videoLost": 0,
+          "remoteFrames": 16,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceActive": false,
+          "iceAudio": "RTP 来源 10.211.55.2:22046 · 未使用 ICE",
+          "iceVideo": "RTP 来源 10.211.55.2:22048 · 未使用 ICE",
+          "noIncomingMedia": false
+        }
+      },
+      "last": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "registered": false,
+          "callId": "9AE5A83A-AE18-407B-BA59-21030C92FF05",
+          "confirmed": true,
+          "audioActive": true,
+          "videoActive": true,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264",
+          "audioTx": 715,
+          "audioRx": 684,
+          "audioLost": 0,
+          "videoTx": 797,
+          "videoRx": 163,
+          "videoLost": 0,
+          "remoteFrames": 137,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceActive": false,
+          "iceAudio": "RTP 来源 10.211.55.3:23654 · 未使用 ICE",
+          "iceVideo": "RTP 来源 10.211.55.3:23656 · 未使用 ICE",
+          "noIncomingMedia": false
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:59452",
+          "registered": false,
+          "callId": "9AE5A83A-AE18-407B-BA59-21030C92FF05",
+          "confirmed": true,
+          "audioActive": true,
+          "videoActive": true,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264",
+          "audioTx": 700,
+          "audioRx": 726,
+          "audioLost": 0,
+          "videoTx": 168,
+          "videoRx": 808,
+          "videoLost": 0,
+          "remoteFrames": 80,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceActive": false,
+          "iceAudio": "RTP 来源 10.211.55.2:22046 · 未使用 ICE",
+          "iceVideo": "RTP 来源 10.211.55.2:22048 · 未使用 ICE",
+          "noIncomingMedia": false
+        }
+      },
+      "endUtc": "2026-12-28T11:30:25.982805+00:00",
+      "passed": true,
+      "tones": {
+        "rate": 16000,
+        "frames": 91520,
+        "440": 3970.41,
+        "660": 5398.13
+      },
+      "wavSha256": "a89ad4426ca22097b26e8c08f54c3775ef6ad7554364a44a6e37d35d3caa9d8c"
+    },
+    {
+      "caller": "win",
+      "callee": "mac",
+      "startUtc": "2026-12-28T11:30:25.983229+00:00",
+      "requestUri": "sip:3001@10.211.55.2:5062",
+      "first": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "registered": false,
+          "callId": "fd2a4a23906a41118e40a0fe927a5a7a",
+          "confirmed": true,
+          "audioActive": true,
+          "videoActive": true,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264",
+          "audioTx": 118,
+          "audioRx": 75,
+          "audioLost": 0,
+          "videoTx": 158,
+          "videoRx": 15,
+          "videoLost": 0,
+          "remoteFrames": 7,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceActive": false,
+          "iceAudio": "RTP 来源 10.211.55.3:23658 · 未使用 ICE",
+          "iceVideo": "RTP 来源 10.211.55.3:23660 · 未使用 ICE",
+          "noIncomingMedia": false
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:59452",
+          "registered": false,
+          "callId": "fd2a4a23906a41118e40a0fe927a5a7a",
+          "confirmed": true,
+          "audioActive": true,
+          "videoActive": true,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264",
+          "audioTx": 134,
+          "audioRx": 176,
+          "audioLost": 0,
+          "videoTx": 38,
+          "videoRx": 190,
+          "videoLost": 22,
+          "remoteFrames": 18,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceActive": false,
+          "iceAudio": "RTP 来源 10.211.55.2:22050 · 未使用 ICE",
+          "iceVideo": "RTP 来源 10.211.55.2:22052 · 未使用 ICE",
+          "noIncomingMedia": false
+        }
+      },
+      "last": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "registered": false,
+          "callId": "fd2a4a23906a41118e40a0fe927a5a7a",
+          "confirmed": true,
+          "audioActive": true,
+          "videoActive": true,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264",
+          "audioTx": 543,
+          "audioRx": 500,
+          "audioLost": 0,
+          "videoTx": 635,
+          "videoRx": 149,
+          "videoLost": 0,
+          "remoteFrames": 111,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceActive": false,
+          "iceAudio": "RTP 来源 10.211.55.3:23658 · 未使用 ICE",
+          "iceVideo": "RTP 来源 10.211.55.3:23660 · 未使用 ICE",
+          "noIncomingMedia": false
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:59452",
+          "registered": false,
+          "callId": "fd2a4a23906a41118e40a0fe927a5a7a",
+          "confirmed": true,
+          "audioActive": true,
+          "videoActive": true,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264",
+          "audioTx": 541,
+          "audioRx": 572,
+          "audioLost": 0,
+          "videoTx": 158,
+          "videoRx": 644,
+          "videoLost": 22,
+          "remoteFrames": 66,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceActive": false,
+          "iceAudio": "RTP 来源 10.211.55.2:22050 · 未使用 ICE",
+          "iceVideo": "RTP 来源 10.211.55.2:22052 · 未使用 ICE",
+          "noIncomingMedia": false
+        }
+      },
+      "endUtc": "2026-12-28T11:30:38.993364+00:00",
+      "passed": true,
+      "tones": {
+        "rate": 16000,
+        "frames": 80320,
+        "440": 5407.29,
+        "660": 4525.87
+      },
+      "wavSha256": "19b36be959a2b980ce5452c948743646c249d0b0658c092b505265ad1c0eab03"
+    }
+  ],
+  "screenshots": {
+    "mac-setup": "5433cd09ca7baf43ce0fad62d47efb17d8741ba0a489e5d9593d24efe1de073e",
+    "win-setup": "b55b032cd579bcb5213af69d8c0b35549264d412a1afc7415b722e8a0148a3a5",
+    "mac-to-win-mac": "0411787000fd395e2bdae52264f5219f75798d81315d0d6d24f806792124690b",
+    "mac-to-win-win": "f53a0c26aa6a6176af3497601aa580238552f8ca82eb676d9b2a2635f1315893",
+    "win-to-mac-mac": "0372b8df01dde87f90bf5e5c2264709a471fbe4873ea66d544ecfbe1220023f1",
+    "win-to-mac-win": "e10b597f65b08e7633705782579935ce86a3d575013046b59992a8ff1aa3596f"
+  },
+  "binarySha256": {
+    "mac": "99838b18bd6860358075d6a4eb4d3423e01ba7d9dc5559dfe2c217926efecbd6",
+    "win": "b102014dd9c0f82decdbce97b4d390f45788ba9e456bc89ec6927d06e4b5a2db"
+  },
+  "zipSha256": {
+    "mac": "261077ce285120a0eb7269f741f31f48e67e5c1c38862614ef43e0db8e1b9268",
+    "win": "3c0a654456fa9335ab1776733379696c748a8b503409347b6a5e86db788da8dc"
+  },
+  "start": {
+    "mac": {
+      "localUri": "sip:3001@10.211.55.2:5062",
+      "boundPort": 5062,
+      "registered": false,
+      "owner": "p2p:3001",
+      "activeScene": "p2p",
+      "guideScene": "p2p",
+      "dialTarget": "",
+      "activeChatPeer": "",
+      "source": "Studio Cam",
+      "audioRoute": "wav",
+      "p2pMode": true
+    },
+    "win": {
+      "localUri": "sip:3004@10.211.55.3:59452",
+      "boundPort": 59452,
+      "registered": false,
+      "owner": "p2p:3004",
+      "activeScene": "p2p",
+      "guideScene": "p2p",
+      "dialTarget": "",
+      "activeChatPeer": "",
+      "source": "彩条测试源",
+      "audioRoute": "wav",
+      "p2pMode": true
+    }
+  },
+  "messages": {
+    "mac": {
+      "received": 1,
+      "delivered": 1,
+      "failed": 0
+    },
+    "win": {
+      "received": 1,
+      "delivered": 1,
+      "failed": 0
+    }
+  },
+  "macExitCode": 0,
+  "finishedUtc": "2026-12-28T11:30:46.120195+00:00"
+}

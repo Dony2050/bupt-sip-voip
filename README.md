@@ -14,11 +14,15 @@
 
 | 环境 | 启动方法 | 已验证的范围 |
 |---|---|---|
-| Windows x64 | 完整解压后运行 `release-windows/BUPT-SipPhone-win64/BUPT-SipPhone.exe`，不要只复制 exe | [构建与哈希](release-windows/BUILD_VERIFICATION.txt) · [windows 平台插件 7 场景](release-windows/e2e_run_report.json) |
-| macOS Apple Silicon | 用访达将 `release-macos/BUPT-SipPhone-macos-arm64.zip` 解到同目录，再打开 app | [使用说明](release-macos/README_macOS使用说明.txt) · [9 场景](release-macos/e2e_run_report.json) · [10 轮 ICE](release-macos/ice_repeated.json) · [持续通话](docs/持续通话复验.md) · [同机 Cocoa 直连](release-macos/cocoa_direct.json) |
+| Windows x64 | 完整解压后运行 `release-windows/BUPT-SipPhone-win64/BUPT-SipPhone.exe`，不要只复制 exe | [构建与哈希](release-windows/BUILD_VERIFICATION.txt) · [windows 平台插件 7 场景](release-windows/verification/e2e_run_report.json) |
+| macOS Apple Silicon | 用访达将 `release-macos/BUPT-SipPhone-macos-arm64.zip` 解到同目录，再打开 app | [使用说明](release-macos/README_macOS使用说明.txt) · [9 场景](release-macos/verification/e2e_run_report.json) · [10 轮 ICE](release-macos/verification/ice_repeated.json) · [同机 Cocoa 直连](release-macos/verification/cocoa_direct.json) |
 | Ubuntu 24.04 | [隔离测试工作流](.github/workflows/verify-voip.yml) 从源码构建真实 Qt 客户端 | [9 个回环场景](captures/e2e_run_report.json) · [3 个独立网络拓扑](captures/network/network_report.json) · [TShark 分析](captures/analysis_summary.json) |
 
 macOS 的 app 为本地临时签名，未做公证。部署目标为 13.0，本次在 27.0.1 实测。Windows CI 使用 Windows Server 2025。自动化使用空声卡、合成测试音和虚拟摄像头。现场请单独检查实体设备、两台电脑之间的连通性以及课程当期校内服务器。
+
+两端发行包对应 `11d14b5`。[Mac 与 Windows 虚拟机实测](docs/P2P互通实测.md)包含双向语音、视频、消息和配置截图。保留两个 ZIP 后，执行 `python3 scripts/verify_desktop.py` 即可核对[桌面发行校验清单](docs/桌面发行校验.json)、平台回归和互通记录。
+
+课程报告、课件、抓包及引用的旧版测试数据保持原样，[持续通话记录](docs/持续通话复验.md)也来自原课程实验。完整课程包的 `verify_delivery.py` 校验只适用于对应批次。
 
 ### 答辩前自检
 
@@ -50,7 +54,7 @@ macOS 的 app 为本地临时签名，未做公证。部署目标为 13.0，本�
 
 ### 无代理直连
 
-**两台设备**可以是两台实体电脑，也可以是宿主机和虚拟机。两端分别打开已解压的客户端，在右上角选择「P2P 直连」。无需 SIP 服务器、密码、部署脚本或计划任务。切换模式不会启动或关闭对方的程序。
+**两台设备**可以是两台实体电脑，也可以是宿主机和虚拟机。两端分别打开已解压的客户端，在右上角选择「P2P 直连」。无需 SIP 服务器、密码、部署脚本或计划任务。切换模式不会启动或关闭对方的程序。可参考 [Mac 配置截图](docs/p2p-interop/video/mac-setup.png)和 [Windows 配置截图](docs/p2p-interop/video/win-setup.png)。
 
 1. 主端可用 SIP 用户名 `3001`、本机端口 `5062`，另一端可用 `3004`、`5068`。在设置里填入，双方选相同的传输协议，默认 UDP。端口填 `0` 可由系统分配。
 2. 点击「切换网卡」，在「本机 IP / 端口」选择各自能与对方互通的 IPv4 地址，再点「保存并应用」。实体机通常选同一局域网的网卡。虚拟机使用共享网络时，宿主机选共享网络对应的网卡，虚拟机选自己的虚拟网卡。跨机不能使用 `127.0.0.1`。

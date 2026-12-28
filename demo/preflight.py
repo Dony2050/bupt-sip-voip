@@ -28,7 +28,10 @@ SCOPE = "使用回环网络、测试音和虚拟图像。实体设备、跨机�
 
 
 def installed():
-    stamps = load(ROOT / STAMPS)
+    # A standalone desktop build may postdate the frozen course experiment.
+    # Keep the same binary checks, using its own release manifest when present.
+    desktop = ROOT / "docs/桌面发行校验.json"
+    stamps = load(desktop if desktop.is_file() else ROOT / STAMPS)
     if sys.platform == "win32":
         spec = stamps["windows"]
         binary = ROOT / "release-windows" / WINDOWS_DIR / "BUPT-SipPhone.exe"

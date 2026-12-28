@@ -1,0 +1,136 @@
+{
+  "startedUtc": "2026-12-28T11:19:35.217570+00:00",
+  "system": "Darwin",
+  "platform": "arm64",
+  "qtPlatform": "cocoa",
+  "binarySha256": "99838b18bd6860358075d6a4eb4d3423e01ba7d9dc5559dfe2c217926efecbd6",
+  "commit": "11d14b543c37e6c18b0edcfd5ddcb9e52c9e1b41",
+  "runId": "",
+  "capture": "none",
+  "input": "PCM16 mono 16000 Hz, 3001=440 Hz, 3002=660 Hz, 3003=null audio only. Studio Cam and color bars.",
+  "scenarios": {
+    "direct": {
+      "events": [
+        {
+          "event": "ready",
+          "user": "3001",
+          "endpoint": "sip:3001@10.211.55.2:61268",
+          "source": "Studio Cam",
+          "audioRoute": "wav",
+          "inputControl": true,
+          "playbackControl": false
+        },
+        {
+          "event": "ready",
+          "user": "3002",
+          "endpoint": "sip:3002@10.211.55.2:62452",
+          "source": "彩条测试源",
+          "audioRoute": "wav",
+          "inputControl": true,
+          "playbackControl": false
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "E8DE6FFC-218E-4B9D-A8D9-498C2FE9E4FD",
+          "txAudioPT": 96,
+          "txVideoPT": 102,
+          "audioSSRC": 1148442872,
+          "videoSSRC": 296330468,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 164,
+          "audioRx": 165,
+          "videoCodec": "VP8",
+          "videoTx": 44,
+          "videoRx": 17,
+          "remoteFrames": 6,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 10.211.55.2:23224 · 未使用 ICE",
+          "iceVideo": "RTP 来源 10.211.55.2:23226 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "E8DE6FFC-218E-4B9D-A8D9-498C2FE9E4FD",
+          "txAudioPT": 96,
+          "txVideoPT": 102,
+          "audioSSRC": 1765179191,
+          "videoSSRC": 2027563479,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 208,
+          "audioRx": 206,
+          "videoCodec": "VP8",
+          "videoTx": 33,
+          "videoRx": 66,
+          "remoteFrames": 10,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "iceAudio": "RTP 来源 10.211.55.2:17242 · 未使用 ICE",
+          "iceVideo": "RTP 来源 10.211.55.2:17244 · 未使用 ICE",
+          "iceActive": false
+        },
+        {
+          "event": "preferred_codecs",
+          "audio": "opus",
+          "video": "VP8"
+        },
+        {
+          "event": "disconnected"
+        },
+        {
+          "event": "media",
+          "user": "3001",
+          "callId": "68E89EC6-A956-4E96-BD9A-BA37857B973B",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 1331454387,
+          "videoSSRC": 0,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 50,
+          "audioRx": 50,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 10.211.55.2:23228 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "media",
+          "user": "3002",
+          "callId": "68E89EC6-A956-4E96-BD9A-BA37857B973B",
+          "txAudioPT": 96,
+          "txVideoPT": -1,
+          "audioSSRC": 1096162228,
+          "videoSSRC": 0,
+          "audioCodec": "opus/48kHz",
+          "audioTx": 75,
+          "audioRx": 74,
+          "videoCodec": "",
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "iceAudio": "RTP 来源 10.211.55.2:17246 · 未使用 ICE",
+          "iceVideo": "",
+          "iceActive": false
+        },
+        {
+          "event": "direct_message_and_redial",
+          "contact": "sip:3001@10.211.55.2:61268"
+        },
+        {
+          "event": "disconnected"
+        }
+      ],
+      "passed": true
+    }
+  },
+  "finishedUtc": "2026-12-28T11:19:52.127670+00:00"
+}
