@@ -1,0 +1,1940 @@
+{
+  "commit": "5f54b9f32bc54e5e31270e9ede6b314a69affcc1",
+  "binarySha256": {
+    "mac": "24d58fc3af231ede97e642b649b26514555ebf4ab796aba7c3a26ccfa40dbf80",
+    "win": "fab35b93118be5bc33bc76e1845483f04d71157f5fb5e675a56781a70d193ab8"
+  },
+  "zipSha256": {
+    "mac": "67cea7950a25070908907a0a0092d4567f0999ff77c95933fb5d5c9275973799",
+    "win": "3789e136e67cc2ac9c9f7cfc75338e44581868c822632480e6c37c7d72db10b6"
+  },
+  "windowsNetwork": "Public",
+  "blockedRule": {
+    "profile": "Public",
+    "rule": "UDP Query User{0B8B6F3F-29C7-41B8-855A-458076A6C2A8}%TEMP%\\[test]\\BUPT-SipPhone-win64\\BUPT-SipPhone.exe",
+    "direction": "Inbound",
+    "action": "Block",
+    "enabled": "True"
+  },
+  "installedProgram": "C:\\BUPT-SipPhone\\BUPT-SipPhone-win64\\BUPT-SipPhone.exe",
+  "existingRule": {
+    "action": "Allow",
+    "enabled": "True",
+    "profile": "Any",
+    "ruleId": "{18D1CCD5-1613-4099-95DC-98897F0F35FA}",
+    "ports": "Any",
+    "remote": "Any",
+    "direction": "Inbound",
+    "title": "BUPT-SipPhone UDP",
+    "protocol": "UDP"
+  },
+  "reproductions": [
+    {
+      "dialUtc": "2026-12-28T12:24:10.257415+00:00",
+      "observationMs": 8048,
+      "winPid": 9984,
+      "source": "sip:3001@10.211.55.2:59542",
+      "destination": "sip:3004@10.211.55.3:5068",
+      "protocol": "UDP",
+      "signalCounts": {
+        "mac": [
+          0,
+          5
+        ],
+        "win": [
+          0,
+          0
+        ]
+      },
+      "incomingCallId": -1,
+      "macLastCode": 0,
+      "filterOrigin": "UDP Query User{0B8B6F3F-29C7-41B8-855A-458076A6C2A8}%TEMP%\\[test]\\BUPT-SipPhone-win64\\BUPT-SipPhone.exe",
+      "events": [
+        {
+          "EventId": 5152,
+          "RecordId": 311828,
+          "Utc": "2026-12-28T12:24:10.3335740Z"
+        },
+        {
+          "EventId": 5157,
+          "RecordId": 311829,
+          "Utc": "2026-12-28T12:24:10.3335850Z"
+        },
+        {
+          "EventId": 5152,
+          "RecordId": 311830,
+          "Utc": "2026-12-28T12:24:10.8320511Z"
+        },
+        {
+          "EventId": 5157,
+          "RecordId": 311831,
+          "Utc": "2026-12-28T12:24:10.8320590Z"
+        },
+        {
+          "EventId": 5152,
+          "RecordId": 311832,
+          "Utc": "2026-12-28T12:24:11.8336573Z"
+        },
+        {
+          "EventId": 5157,
+          "RecordId": 311833,
+          "Utc": "2026-12-28T12:24:11.8336706Z"
+        },
+        {
+          "EventId": 5152,
+          "RecordId": 311834,
+          "Utc": "2026-12-28T12:24:13.8335467Z"
+        },
+        {
+          "EventId": 5157,
+          "RecordId": 311835,
+          "Utc": "2026-12-28T12:24:13.8335509Z"
+        },
+        {
+          "EventId": 5152,
+          "RecordId": 311836,
+          "Utc": "2026-12-28T12:24:17.8336244Z"
+        },
+        {
+          "EventId": 5157,
+          "RecordId": 311837,
+          "Utc": "2026-12-28T12:24:17.8336327Z"
+        }
+      ]
+    },
+    {
+      "dialUtc": "2026-12-28T12:25:06.232925+00:00",
+      "observationMs": 8263,
+      "winPid": 9984,
+      "source": "sip:3001@10.211.55.2:5062",
+      "destination": "sip:3004@10.211.55.3:5068",
+      "protocol": "UDP",
+      "signalCounts": {
+        "mac": [
+          0,
+          5
+        ],
+        "win": [
+          0,
+          0
+        ]
+      },
+      "incomingCallId": -1,
+      "macLastCode": 0,
+      "filterOrigin": "UDP Query User{0B8B6F3F-29C7-41B8-855A-458076A6C2A8}%TEMP%\\[test]\\BUPT-SipPhone-win64\\BUPT-SipPhone.exe",
+      "events": [
+        {
+          "EventId": 5152,
+          "RecordId": 311842,
+          "Utc": "2026-12-28T12:25:06.3606878Z"
+        },
+        {
+          "EventId": 5157,
+          "RecordId": 311843,
+          "Utc": "2026-12-28T12:25:06.3619102Z"
+        },
+        {
+          "EventId": 5152,
+          "RecordId": 311844,
+          "Utc": "2026-12-28T12:25:06.8261901Z"
+        },
+        {
+          "EventId": 5157,
+          "RecordId": 311845,
+          "Utc": "2026-12-28T12:25:06.8262005Z"
+        },
+        {
+          "EventId": 5152,
+          "RecordId": 311846,
+          "Utc": "2026-12-28T12:25:07.8423276Z"
+        },
+        {
+          "EventId": 5157,
+          "RecordId": 311847,
+          "Utc": "2026-12-28T12:25:07.8424005Z"
+        },
+        {
+          "EventId": 5152,
+          "RecordId": 311848,
+          "Utc": "2026-12-28T12:25:09.8282508Z"
+        },
+        {
+          "EventId": 5157,
+          "RecordId": 311849,
+          "Utc": "2026-12-28T12:25:09.8282556Z"
+        },
+        {
+          "EventId": 5152,
+          "RecordId": 311850,
+          "Utc": "2026-12-28T12:25:13.8317922Z"
+        },
+        {
+          "EventId": 5157,
+          "RecordId": 311851,
+          "Utc": "2026-12-28T12:25:13.8317992Z"
+        }
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "test": 1,
+      "guestPid": 8724,
+      "type": "voice",
+      "protocol": "UDP",
+      "requestedMacPort": 59542,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:29:39.278288+00:00",
+      "observed180Ms": 505,
+      "macExit": 0,
+      "requestedWinPort": 5068,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:59542",
+          "boundPort": 59542,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "boundPort": 5068,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 0
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "066C31F2-06D1-498A-AFDA-FC3FE14D5068",
+          "localUri": "sip:3001@10.211.55.2:59542",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 4,
+          "audioTx": 106,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        },
+        "win": {
+          "callId": "066C31F2-06D1-498A-AFDA-FC3FE14D5068",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 117,
+          "audioTx": 29,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "066C31F2-06D1-498A-AFDA-FC3FE14D5068",
+          "localUri": "sip:3001@10.211.55.2:59542",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 297,
+          "audioTx": 381,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        },
+        "win": {
+          "callId": "066C31F2-06D1-498A-AFDA-FC3FE14D5068",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 420,
+          "audioTx": 321,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      },
+      "wfpDrops": 0,
+      "tones": {
+        "rate": 16000,
+        "frames": 73920,
+        "440": 5410.16,
+        "660": 4788.21
+      },
+      "wavSha256": "221e736401bce936ece48c2a22acd09dceb9f09177c2a3b9c02caf3c856979e3",
+      "screenshots": {
+        "voice-ring-win.png": "bdd46b9f6df3d5742818082684ffba97ba1869a5951c884b9530a5ad72fd4f92"
+      }
+    },
+    {
+      "test": 2,
+      "guestPid": 8724,
+      "type": "video",
+      "protocol": "UDP",
+      "requestedMacPort": 5062,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:30:04.137928+00:00",
+      "observed180Ms": 155,
+      "macExit": 0,
+      "requestedWinPort": 5068,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "boundPort": 5062,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "boundPort": 5068,
+          "packetCount": 7,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 10,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "85ED020C-31A0-4536-AE26-D54B920E0107",
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 47,
+          "audioTx": 49,
+          "videoRx": 11,
+          "videoTx": 49,
+          "remoteFrames": 4
+        },
+        "win": {
+          "callId": "85ED020C-31A0-4536-AE26-D54B920E0107",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 62,
+          "audioTx": 60,
+          "videoRx": 64,
+          "videoTx": 14,
+          "remoteFrames": 9
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "85ED020C-31A0-4536-AE26-D54B920E0107",
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 172,
+          "audioTx": 174,
+          "videoRx": 54,
+          "videoTx": 197,
+          "remoteFrames": 42,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        },
+        "win": {
+          "callId": "85ED020C-31A0-4536-AE26-D54B920E0107",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 191,
+          "audioTx": 187,
+          "videoRx": 222,
+          "videoTx": 62,
+          "remoteFrames": 41,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      },
+      "wfpDrops": 0
+    },
+    {
+      "test": 3,
+      "guestPid": 8724,
+      "type": "video",
+      "protocol": "UDP",
+      "requestedMacPort": 0,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:30:21.397935+00:00",
+      "observed180Ms": 297,
+      "macExit": 0,
+      "requestedWinPort": 5068,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:62024",
+          "boundPort": 62024,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "boundPort": 5068,
+          "packetCount": 14,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 17,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "80B6D22B-B187-4D2F-859E-63154EC86C8B",
+          "localUri": "sip:3001@10.211.55.2:62024",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 69,
+          "audioTx": 74,
+          "videoRx": 7,
+          "videoTx": 88,
+          "remoteFrames": 6
+        },
+        "win": {
+          "callId": "80B6D22B-B187-4D2F-859E-63154EC86C8B",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 85,
+          "audioTx": 80,
+          "videoRx": 97,
+          "videoTx": 12,
+          "remoteFrames": 11
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "80B6D22B-B187-4D2F-859E-63154EC86C8B",
+          "localUri": "sip:3001@10.211.55.2:62024",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 194,
+          "audioTx": 199,
+          "videoRx": 55,
+          "videoTx": 214,
+          "remoteFrames": 40,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        },
+        "win": {
+          "callId": "80B6D22B-B187-4D2F-859E-63154EC86C8B",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 211,
+          "audioTx": 205,
+          "videoRx": 224,
+          "videoTx": 59,
+          "remoteFrames": 42,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      }
+    },
+    {
+      "test": 4,
+      "guestPid": 8724,
+      "type": "voice",
+      "protocol": "UDP",
+      "requestedMacPort": 0,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:30:32.330748+00:00",
+      "observed180Ms": 146,
+      "macExit": 0,
+      "requestedWinPort": 5068,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:57157",
+          "boundPort": 57157,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "boundPort": 5068,
+          "packetCount": 21,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 24,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "3F6CA731-4017-48BF-9C38-34D16C3408AA",
+          "localUri": "sip:3001@10.211.55.2:57157",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 9,
+          "audioTx": 30,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        },
+        "win": {
+          "callId": "3F6CA731-4017-48BF-9C38-34D16C3408AA",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 37,
+          "audioTx": 16,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "3F6CA731-4017-48BF-9C38-34D16C3408AA",
+          "localUri": "sip:3001@10.211.55.2:57157",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 151,
+          "audioTx": 154,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        },
+        "win": {
+          "callId": "3F6CA731-4017-48BF-9C38-34D16C3408AA",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 135,
+          "audioTx": 131,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      }
+    },
+    {
+      "test": 5,
+      "guestPid": 7340,
+      "type": "video",
+      "protocol": "UDP",
+      "requestedMacPort": 0,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:31:10.243487+00:00",
+      "observed180Ms": 162,
+      "macExit": 0,
+      "requestedWinPort": 5068,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:56697",
+          "boundPort": 56697,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "boundPort": 5068,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "070C78D9-8870-4A1F-AE38-AF5B23E5690F",
+          "localUri": "sip:3001@10.211.55.2:56697",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 32,
+          "audioTx": 33,
+          "videoRx": 6,
+          "videoTx": 44,
+          "remoteFrames": 4
+        },
+        "win": {
+          "callId": "070C78D9-8870-4A1F-AE38-AF5B23E5690F",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 44,
+          "audioTx": 45,
+          "videoRx": 49,
+          "videoTx": 13,
+          "remoteFrames": 5
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "070C78D9-8870-4A1F-AE38-AF5B23E5690F",
+          "localUri": "sip:3001@10.211.55.2:56697",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 331,
+          "audioTx": 358,
+          "videoRx": 94,
+          "videoTx": 402,
+          "remoteFrames": 71,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        },
+        "win": {
+          "callId": "070C78D9-8870-4A1F-AE38-AF5B23E5690F",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 368,
+          "audioTx": 342,
+          "videoRx": 412,
+          "videoTx": 97,
+          "remoteFrames": 53,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      },
+      "tones": {
+        "rate": 16000,
+        "frames": 75200,
+        "440": 5403.1,
+        "660": 1830.2
+      },
+      "wavSha256": "a297dc6c52529cc0fda33d76980ba63bf93353575dede4f6e310e10ee9b92e25",
+      "screenshots": {
+        "video-ring-win.png": "8dc3ff5914b31fa8dc35595bb070bf07ee318e489afcbdb4196866ddb98c70f9",
+        "video-connected-win.png": "4516dcc6bac86f0502c21901da9b2b5c68e7e80497b99f585ce49b5bbfc3594e"
+      }
+    },
+    {
+      "test": 6,
+      "guestPid": 7340,
+      "type": "voice",
+      "protocol": "UDP",
+      "requestedMacPort": 0,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:31:27.508304+00:00",
+      "observed180Ms": 169,
+      "macExit": 0,
+      "requestedWinPort": 5068,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:53423",
+          "boundPort": 53423,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "boundPort": 5068,
+          "packetCount": 7,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 10,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "C5EF4B69-984B-4FF6-A384-C1889038BA59",
+          "localUri": "sip:3001@10.211.55.2:53423",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 23,
+          "audioTx": 27,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        },
+        "win": {
+          "callId": "C5EF4B69-984B-4FF6-A384-C1889038BA59",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 35,
+          "audioTx": 29,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "C5EF4B69-984B-4FF6-A384-C1889038BA59",
+          "localUri": "sip:3001@10.211.55.2:53423",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 123,
+          "audioTx": 127,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        },
+        "win": {
+          "callId": "C5EF4B69-984B-4FF6-A384-C1889038BA59",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 138,
+          "audioTx": 130,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      }
+    },
+    {
+      "test": 7,
+      "guestPid": 7340,
+      "type": "video",
+      "protocol": "UDP",
+      "requestedMacPort": 0,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:31:35.216886+00:00",
+      "observed180Ms": 140,
+      "macExit": 0,
+      "requestedWinPort": 5068,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:52683",
+          "boundPort": 52683,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "boundPort": 5068,
+          "packetCount": 14,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 17,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "5BE488C4-384E-4ACD-9ACC-F6A8825C6B16",
+          "localUri": "sip:3001@10.211.55.2:52683",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 29,
+          "audioTx": 31,
+          "videoRx": 8,
+          "videoTx": 33,
+          "remoteFrames": 6
+        },
+        "win": {
+          "callId": "5BE488C4-384E-4ACD-9ACC-F6A8825C6B16",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 43,
+          "audioTx": 41,
+          "videoRx": 47,
+          "videoTx": 11,
+          "remoteFrames": 5
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "5BE488C4-384E-4ACD-9ACC-F6A8825C6B16",
+          "localUri": "sip:3001@10.211.55.2:52683",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 154,
+          "audioTx": 156,
+          "videoRx": 52,
+          "videoTx": 180,
+          "remoteFrames": 41,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        },
+        "win": {
+          "callId": "5BE488C4-384E-4ACD-9ACC-F6A8825C6B16",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 168,
+          "audioTx": 166,
+          "videoRx": 189,
+          "videoTx": 56,
+          "remoteFrames": 35,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      }
+    },
+    {
+      "test": 8,
+      "guestPid": 7340,
+      "type": "voice",
+      "protocol": "UDP",
+      "requestedMacPort": 0,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:31:45.180636+00:00",
+      "observed180Ms": 270,
+      "macExit": 0,
+      "requestedWinPort": 5068,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:52868",
+          "boundPort": 52868,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "boundPort": 5068,
+          "packetCount": 21,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 24,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "E9F54A30-F051-44CC-BD72-308518C24AC4",
+          "localUri": "sip:3001@10.211.55.2:52868",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 25,
+          "audioTx": 30,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        },
+        "win": {
+          "callId": "E9F54A30-F051-44CC-BD72-308518C24AC4",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 12,
+          "audioTx": 8,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "E9F54A30-F051-44CC-BD72-308518C24AC4",
+          "localUri": "sip:3001@10.211.55.2:52868",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 125,
+          "audioTx": 130,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        },
+        "win": {
+          "callId": "E9F54A30-F051-44CC-BD72-308518C24AC4",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 173,
+          "audioTx": 155,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      }
+    },
+    {
+      "test": 9,
+      "guestPid": 5044,
+      "type": "video",
+      "protocol": "UDP",
+      "requestedMacPort": 5062,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:32:20.129490+00:00",
+      "observed180Ms": 150,
+      "macExit": 0,
+      "requestedWinPort": 0,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "boundPort": 5062,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "boundPort": 56948,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "6E4CFA0D-F990-4BEC-9392-FA294F429B6F",
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 51,
+          "audioTx": 88,
+          "videoRx": 8,
+          "videoTx": 97,
+          "remoteFrames": 4
+        },
+        "win": {
+          "callId": "6E4CFA0D-F990-4BEC-9392-FA294F429B6F",
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 99,
+          "audioTx": 64,
+          "videoRx": 101,
+          "videoTx": 13,
+          "remoteFrames": 9
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "6E4CFA0D-F990-4BEC-9392-FA294F429B6F",
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 203,
+          "audioTx": 238,
+          "videoRx": 65,
+          "videoTx": 272,
+          "remoteFrames": 43,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        },
+        "win": {
+          "callId": "6E4CFA0D-F990-4BEC-9392-FA294F429B6F",
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 224,
+          "audioTx": 189,
+          "videoRx": 253,
+          "videoTx": 61,
+          "remoteFrames": 40,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      }
+    },
+    {
+      "test": 10,
+      "guestPid": 5044,
+      "type": "voice",
+      "protocol": "UDP",
+      "requestedMacPort": 0,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:32:30.077670+00:00",
+      "observed180Ms": 134,
+      "macExit": 0,
+      "requestedWinPort": 0,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:50886",
+          "boundPort": 50886,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "boundPort": 56948,
+          "packetCount": 7,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 10,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "3BE1B3E5-2F2D-4551-87E7-9A931CAF5AD2",
+          "localUri": "sip:3001@10.211.55.2:50886",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 10,
+          "audioTx": 13,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        },
+        "win": {
+          "callId": "3BE1B3E5-2F2D-4551-87E7-9A931CAF5AD2",
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 23,
+          "audioTx": 20,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "3BE1B3E5-2F2D-4551-87E7-9A931CAF5AD2",
+          "localUri": "sip:3001@10.211.55.2:50886",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 135,
+          "audioTx": 138,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        },
+        "win": {
+          "callId": "3BE1B3E5-2F2D-4551-87E7-9A931CAF5AD2",
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 129,
+          "audioTx": 126,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      }
+    },
+    {
+      "test": 11,
+      "guestPid": 5044,
+      "type": "video",
+      "protocol": "UDP",
+      "requestedMacPort": 0,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:32:40.061246+00:00",
+      "observed180Ms": 136,
+      "macExit": 0,
+      "requestedWinPort": 0,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:60550",
+          "boundPort": 60550,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "boundPort": 56948,
+          "packetCount": 14,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 17,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "82EB60C5-F7F6-4649-8B6C-F6A9EDD7B4A1",
+          "localUri": "sip:3001@10.211.55.2:60550",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 52,
+          "audioTx": 56,
+          "videoRx": 12,
+          "videoTx": 55,
+          "remoteFrames": 4
+        },
+        "win": {
+          "callId": "82EB60C5-F7F6-4649-8B6C-F6A9EDD7B4A1",
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 61,
+          "audioTx": 58,
+          "videoRx": 60,
+          "videoTx": 13,
+          "remoteFrames": 6
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "82EB60C5-F7F6-4649-8B6C-F6A9EDD7B4A1",
+          "localUri": "sip:3001@10.211.55.2:60550",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 169,
+          "audioTx": 181,
+          "videoRx": 42,
+          "videoTx": 204,
+          "remoteFrames": 28,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        },
+        "win": {
+          "callId": "82EB60C5-F7F6-4649-8B6C-F6A9EDD7B4A1",
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 209,
+          "audioTx": 212,
+          "videoRx": 238,
+          "videoTx": 47,
+          "remoteFrames": 33,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      }
+    },
+    {
+      "test": 12,
+      "guestPid": 5044,
+      "type": "voice",
+      "protocol": "UDP",
+      "requestedMacPort": 59542,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:32:51.557106+00:00",
+      "observed180Ms": 283,
+      "macExit": 0,
+      "requestedWinPort": 0,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:59542",
+          "boundPort": 59542,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "boundPort": 56948,
+          "packetCount": 21,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 24,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "B265A303-EAD7-4EA5-BEB9-27CF09928786",
+          "localUri": "sip:3001@10.211.55.2:59542",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 19,
+          "audioTx": 22,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        },
+        "win": {
+          "callId": "B265A303-EAD7-4EA5-BEB9-27CF09928786",
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 21,
+          "audioTx": 17,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "B265A303-EAD7-4EA5-BEB9-27CF09928786",
+          "localUri": "sip:3001@10.211.55.2:59542",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 121,
+          "audioTx": 125,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        },
+        "win": {
+          "callId": "B265A303-EAD7-4EA5-BEB9-27CF09928786",
+          "localUri": "sip:3004@10.211.55.3:56948",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 121,
+          "audioTx": 117,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      }
+    },
+    {
+      "test": 13,
+      "guestPid": 9592,
+      "type": "voice",
+      "protocol": "UDP",
+      "requestedMacPort": 5062,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:33:26.590063+00:00",
+      "observed180Ms": 148,
+      "macExit": 0,
+      "requestedWinPort": 5068,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "boundPort": 5062,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "boundPort": 5068,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "9E23CAD1-96FB-44A1-9635-BFCB4256ADB8",
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 24,
+          "audioTx": 24,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        },
+        "win": {
+          "callId": "9E23CAD1-96FB-44A1-9635-BFCB4256ADB8",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 24,
+          "audioTx": 24,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "9E23CAD1-96FB-44A1-9635-BFCB4256ADB8",
+          "localUri": "sip:3001@10.211.55.2:5062",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 149,
+          "audioTx": 149,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        },
+        "win": {
+          "callId": "9E23CAD1-96FB-44A1-9635-BFCB4256ADB8",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": false,
+          "audioRx": 153,
+          "audioTx": 153,
+          "videoRx": 0,
+          "videoTx": 0,
+          "remoteFrames": 0,
+          "remoteWidth": -1,
+          "remoteHeight": -1,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": ""
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      }
+    },
+    {
+      "test": 14,
+      "guestPid": 9592,
+      "type": "video",
+      "protocol": "UDP",
+      "requestedMacPort": 0,
+      "caller": "mac",
+      "dialUtc": "2026-12-28T12:33:34.417506+00:00",
+      "observed180Ms": 134,
+      "macExit": 0,
+      "requestedWinPort": 5068,
+      "start": {
+        "mac": {
+          "localUri": "sip:3001@10.211.55.2:57227",
+          "boundPort": 57227,
+          "packetCount": 0,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        },
+        "win": {
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "boundPort": 5068,
+          "packetCount": 7,
+          "currentCallId": -1,
+          "incomingCallId": -1,
+          "registered": false,
+          "p2pMode": true
+        }
+      },
+      "ring": {
+        "mac": {
+          "packetCount": 3,
+          "currentCallId": 0,
+          "incomingCallId": -1,
+          "lastCallCode": 180
+        },
+        "win": {
+          "packetCount": 10,
+          "currentCallId": 0,
+          "incomingCallId": 0,
+          "lastCallCode": 180
+        }
+      },
+      "first": {
+        "mac": {
+          "callId": "35EF55F1-4FD3-461F-AB43-848731016A8F",
+          "localUri": "sip:3001@10.211.55.2:57227",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 53,
+          "audioTx": 54,
+          "videoRx": 15,
+          "videoTx": 52,
+          "remoteFrames": 6
+        },
+        "win": {
+          "callId": "35EF55F1-4FD3-461F-AB43-848731016A8F",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 56,
+          "audioTx": 58,
+          "videoRx": 53,
+          "videoTx": 16,
+          "remoteFrames": 8
+        }
+      },
+      "last": {
+        "mac": {
+          "callId": "35EF55F1-4FD3-461F-AB43-848731016A8F",
+          "localUri": "sip:3001@10.211.55.2:57227",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 174,
+          "audioTx": 175,
+          "videoRx": 58,
+          "videoTx": 201,
+          "remoteFrames": 45,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        },
+        "win": {
+          "callId": "35EF55F1-4FD3-461F-AB43-848731016A8F",
+          "localUri": "sip:3004@10.211.55.3:5068",
+          "confirmed": true,
+          "registered": false,
+          "audioActive": true,
+          "videoActive": true,
+          "audioRx": 182,
+          "audioTx": 180,
+          "videoRx": 206,
+          "videoTx": 62,
+          "remoteFrames": 42,
+          "remoteWidth": 640,
+          "remoteHeight": 480,
+          "audioLost": 0,
+          "videoLost": 0,
+          "audioCodec": "opus/48kHz",
+          "videoCodec": "H264"
+        }
+      },
+      "end": {
+        "mac": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        },
+        "win": {
+          "currentCallId": -1,
+          "incomingCallId": -1
+        }
+      }
+    }
+  ]
+}

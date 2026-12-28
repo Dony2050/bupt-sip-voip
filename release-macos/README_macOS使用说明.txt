@@ -51,5 +51,8 @@ Opus 1.5.2、OpenH264 2.6.0、libvpx 1.15.2。包内 Resources/Notices 有依赖
 long-call 为课程报告所引用的 03b6aec 版历史数据。本次桌面更新保留原始证据。
 
 本次两个发行包已在 Mac 与 Windows 11 虚拟机间完成双向语音、视频和消息测试。
-两端互拨按 Windows 先拨、Mac 回拨的顺序通过。Mac 更换端口后单独首拨有一次未响铃。
-演示前请确认 Windows 在可信网络上的入站权限。配置截图、录音和实测条件见项目 docs/P2P互通实测.md。
+任一端都可先拨。请从固定目录运行 Windows 客户端，在可信演示网络上确认该路径的入站权限。
+换目录解压时请重新检查。演示虚拟机已安装到 C:\BUPT-SipPhone\BUPT-SipPhone-win64\BUPT-SipPhone.exe。
+先前的来电失败在临时目录复现，Windows 日志确认了入站拦截。改用已获准的安装目录后，
+Mac 主叫 14 次全部接通，包含 Windows 客户端 4 次独立启动后的首次来电。
+默认端口、故障排查、接听截图和测试记录见项目 docs/P2P互通实测.md。
