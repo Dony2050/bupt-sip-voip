@@ -51,7 +51,15 @@ def exercise(args, tmp):
     env = dict(os.environ, QT_QPA_PLATFORM=args.platform)
     # The portable application shouldn't be able to pick a system Python.
     if args.binary.parent.name == "MacOS" or (args.binary.parent / "helpers").is_dir():
-        env["PATH"] = os.path.join(env["SystemRoot"], "System32") if os.name == "nt" else "/usr/bin:/bin"
+        for name in ("QT_PLUGIN_PATH", "QT_QPA_PLATFORM_PLUGIN_PATH", "DYLD_LIBRARY_PATH",
+                     "DYLD_FRAMEWORK_PATH", "BUPT_STUDIO_VIDEO"):
+            env.pop(name, None)
+        if os.name == "nt":
+            # Windows normalizes keys to uppercase before copying to a plain dict.
+            root = os.environ["SYSTEMROOT"]
+            env["PATH"] = os.pathsep.join((os.path.join(root, "System32"), root))
+        else:
+            env["PATH"] = "/usr/bin:/bin"
     argv = [str(args.binary), "--data-dir", str(tmp), "--control-port", str(a), "--colorbar", "--null-audio"]
     report = dict(commit=source_revision(), binarySha256=sha256(args.binary), system=platform.system(),
                   qtPlatform=args.platform, startedUtc=datetime.now(timezone.utc).isoformat(), calls=[])
