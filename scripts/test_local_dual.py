@@ -73,7 +73,8 @@ def exercise(args, tmp):
 
     def pair():
         select()
-        first = wait_for(a, lambda s: s["registered"] and s["companionPid"] > 0, "primary registration", 55)
+        first = wait_for(a, lambda s: s["registered"] and s["companionPid"] > 0,
+                         "primary registration", 150 if os.name == "nt" else 55)
         second = wait_for(b, lambda s: s["registered"], "companion registration")
         port = first["localServerPort"]
         require(port and first["dialTarget"] == f"sip:3002@{HOST}:{port}" and

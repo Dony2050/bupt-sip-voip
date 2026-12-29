@@ -26,7 +26,7 @@ LocalDualSession::LocalDualSession(QObject* parent) : QObject(parent) {
     connect(&server_, &QProcess::readyReadStandardOutput, this, [this] {
         while (server_.canReadLine()) {
             const QByteArray line = server_.readLine().trimmed();
-            if (!starting() || !line.startsWith("READY ")) continue;
+            if (draining_ || !starting() || !line.startsWith("READY ")) continue;
             const auto bound = line.mid(6).toUShort();
             if (!bound) continue;
             timeout_.stop();
@@ -41,6 +41,19 @@ LocalDualSession::LocalDualSession(QObject* parent) : QObject(parent) {
     });
     connect(&server_, &QProcess::finished, this, [this] {
         if (stopping_) return;
+        if (draining_) {
+            // This exit was requested by a mode switch. A second selection
+            // may already be waiting for the previous helper to release its port.
+            draining_ = false;
+            if (starting()) {
+                QTimer::singleShot(0, this, [this] {
+                    if (!starting() || server_.state() != QProcess::NotRunning) return;
+                    timeout_.stop();
+                    startServer();
+                });
+            }
+            return;
+        }
         timeout_.stop();
         port_ = 0;
         stopPeer();
@@ -73,19 +86,20 @@ LocalDualSession::~LocalDualSession() {
 }
 
 void LocalDualSession::startServer() {
-    if (starting() || server_.state() != QProcess::NotRunning) return;
+    if (starting() || port_) return;
+    // Keep the request pending while an old process finishes. A cold Windows
+    // helper can take over 45 s on an ARM VM. READY still opens 3002 immediately.
+#ifdef Q_OS_WIN
+    timeout_.start(120000);
+#else
+    timeout_.start(20000);
+#endif
+    if (draining_) return;
     QDir bin(QCoreApplication::applicationDirPath());
 #ifdef Q_OS_WIN
     const auto program = bin.filePath(QStringLiteral("helpers/BUPT-LocalSIP.exe"));
 #else
     const auto program = bin.filePath(QStringLiteral("../Helpers/BUPT-LocalSIP"));
-#endif
-    // A cold start of the packaged Windows helper can be slow on an ARM VM.
-    // READY still opens the companion immediately.
-#ifdef Q_OS_WIN
-    timeout_.start(45000);
-#else
-    timeout_.start(20000);
 #endif
     if (QFileInfo::exists(program)) {
         server_.start(program);
@@ -158,6 +172,7 @@ void LocalDualSession::stop() {
             server_.waitForFinished(1000);
         }
     }
+    draining_ = server_.state() != QProcess::NotRunning;
     port_ = 0;
     stopping_ = false;
 }

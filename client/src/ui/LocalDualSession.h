@@ -35,6 +35,7 @@ private:
     QTimer timeout_;
     int port_ = 0;
     bool stopping_ = false;
+    bool draining_ = false;
 };
 
 } // namespace bupt
