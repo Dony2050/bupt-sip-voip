@@ -222,14 +222,14 @@ dialog header{display:flex;align-items:center;justify-content:space-between;padd
     <h2>让另一台设备接入<span>局域网</span></h2>
     <p class="prep">连同一 Wi-Fi。主机先退出本地双端，再进 <code>demo</code>。Mac 双击 <code>start_classroom_demo.command</code>，Windows 双击 <code>win_start_classroom.bat</code>。</p>
     <ol>
-      <li><p><small>主机 3001 · 右上角选「局域网」</small>在「通话」右侧找 <b>服务器地址</b><br>把实际 IP 发给对方，图中仅为示例</p>
-        <button class="shot" data-img="lan-host" data-view="675 201 349 89" data-box="688 239 203 29"></button></li>
-      <li><p><small>另一台电脑 · 设置 → 局域网跨设备</small>用户名 <b>3004</b>，密码 <b>bupt3004</b><br>服务器填 <b>主机 IP</b>，端口 <b>5060</b></p>
-        <button class="shot" data-img="lan-guest" data-view="106 194 518 139" data-box="207 202 411 80,207 285 411 42"></button></li>
-      <li><p><small>另一台电脑 · 本机端口自动，协议 UDP</small>点 <b>保存并应用</b> → 等「已注册」<br>回「通话」拨 <b>3001</b> → <b>语音呼叫</b></p>
+      <li><p><small>两台电脑 · 右上角选「局域网跨设备」</small>开服务的电脑点 <b>主机 3001</b><br>把服务器 IP 发给对方，点 <b>保存并应用</b></p>
+        <button class="shot" data-img="lan-host" data-view="110 111 442 44" data-box="197 116 89 36"></button></li>
+      <li><p><small>另一台电脑 · 点「加入 3004」</small>服务器填 <b>主机发来的 IP</b><br>端口 <b>5060</b>，本机 IP 留空，选 <b>UDP</b></p>
+        <button class="shot" data-img="lan-guest" data-view="112 303 514 98" data-box="206 309 413 41"></button></li>
+      <li><p><small>另一台电脑 · 账号密码已填好</small>点一次 <b>保存并应用</b> → 等「已注册」<br>回「通话」拨 <b>3001</b> → <b>语音呼叫</b></p>
         <button class="shot" data-img="lan-guest" data-view="351 681 284 82" data-box="480 706 138 38"></button></li>
     </ol>
-    <p class="finish">主机点「语音接听」。手机用同一服务器，账号 3003，密码 bupt3003。</p>
+    <p class="finish">图中 IP 仅作示例。主机点「语音接听」。手机接入同一服务器，用 3003 / bupt3003。</p>
   </article>
   <article id="p2p" data-nav="P2P 直连">
     <h2>Mac 直接打给 Windows<span>P2P 直连</span></h2>

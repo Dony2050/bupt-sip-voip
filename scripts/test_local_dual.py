@@ -14,8 +14,8 @@ import time
 from run_e2e_capture import HOST, choose_port, require, sha256, source_revision
 
 
-def command(port, cmd="status", **kwargs):
-    with socket.create_connection((HOST, port), timeout=12) as sock:
+def command(control_port, cmd="status", **kwargs):
+    with socket.create_connection((HOST, control_port), timeout=12) as sock:
         sock.sendall((json.dumps(dict(cmd=cmd, **kwargs)) + "\n").encode())
         with sock.makefile("rb") as fp:
             data = json.loads(fp.readline(65536))
@@ -69,6 +69,12 @@ def exercise(args, tmp):
             command(port, "screenshot", path=str(args.screenshots / (name + ".png")))
 
     def select(scene="local"):
+        if scene == "p2p" and args.p2p_ip:
+            # Isolate a demo that's already listening on the default interface.
+            # Local launches still run through the header; only P2P uses an explicit binding.
+            report["p2pAddress"] = args.p2p_ip
+            command(a, "apply_preset", preset="p2p", user="3001", localIp=args.p2p_ip, port=5062)
+            return
         command(a, "activate_scene", scene=scene, peerControlPort=b)
 
     def pair():
@@ -139,6 +145,8 @@ def exercise(args, tmp):
                     select("p2p")
                     direct = wait_for(a, lambda s: s["activeScene"] == "p2p" and not s["localServerPort"] and
                                       not s["companionPid"], "P2P without local services")
+                    if args.p2p_ip:
+                        require(direct["localUri"] == f"sip:3001@{args.p2p_ip}:5062", "Wrong P2P binding")
                     released(port)
                     released(b)
                     report["p2pPorts"].append(direct["boundPort"])
@@ -176,6 +184,7 @@ if __name__ == "__main__":
     cli.add_argument("--platform", default="offscreen")
     cli.add_argument("--report", type=Path, required=True)
     cli.add_argument("--screenshots", type=Path)
+    cli.add_argument("--p2p-ip", help="Use this local IPv4 for P2P when another app owns the default interface")
     args = cli.parse_args()
     args.binary = args.binary.resolve()
     if args.screenshots:

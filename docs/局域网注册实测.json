@@ -1,0 +1,442 @@
+{
+  "startedUtc": "2026-12-29T07:10:07.845706+00:00",
+  "commit": "529ffc66b3d145b2a57136120e12967aec0bc672",
+  "binarySha256": {
+    "mac": "a2dfaba6e3c9768e49c6d11d483e16fe52900b6a4b627565c8a1e254d52d80a1",
+    "win": "2f1179b4ae5ed4304951d255490a6e94c11fab6b57e49167b82fa5e1a1f6c82d"
+  },
+  "start": {
+    "mac": {
+      "localUri": "sip:3001@10.211.55.2:52054",
+      "activeScene": "lan",
+      "registered": true,
+      "localServerPort": 0,
+      "companionPid": 0,
+      "regStatusCode": 200,
+      "registrationLabel": "● 已注册 3001@10.211.55.2:53825"
+    },
+    "win": {
+      "activeScene": "lan",
+      "localUri": "sip:3004@10.211.55.3:59642",
+      "registered": true,
+      "companionPid": 0,
+      "localServerPort": 0,
+      "regStatusCode": 200,
+      "registrationLabel": "● 已注册 3004@10.211.55.2:53825",
+      "registerEnabled": true
+    }
+  },
+  "calls": [
+    {
+      "caller": "mac",
+      "video": false,
+      "first": {
+        "mac": {
+          "audioTx": 9,
+          "audioRx": 3,
+          "remoteFrames": 0,
+          "videoTx": 0,
+          "videoRx": 0,
+          "confirmed": true,
+          "localUri": "sip:3001@10.211.55.2:52054",
+          "videoActive": false,
+          "audioActive": true,
+          "registered": true,
+          "remoteWidth": -1,
+          "remoteHeight": -1
+        },
+        "win": {
+          "audioTx": 13,
+          "audioRx": 16,
+          "remoteFrames": 0,
+          "videoTx": 0,
+          "videoRx": 0,
+          "confirmed": true,
+          "localUri": "sip:3004@10.211.55.3:59642",
+          "videoActive": false,
+          "audioActive": true,
+          "registered": true,
+          "remoteWidth": -1,
+          "remoteHeight": -1
+        }
+      },
+      "last": {
+        "mac": {
+          "audioTx": 44,
+          "audioRx": 43,
+          "remoteFrames": 0,
+          "videoTx": 0,
+          "videoRx": 0,
+          "confirmed": true,
+          "localUri": "sip:3001@10.211.55.2:52054",
+          "videoActive": false,
+          "audioActive": true,
+          "registered": true,
+          "remoteWidth": -1,
+          "remoteHeight": -1
+        },
+        "win": {
+          "audioTx": 35,
+          "audioRx": 36,
+          "remoteFrames": 0,
+          "videoTx": 0,
+          "videoRx": 0,
+          "confirmed": true,
+          "localUri": "sip:3004@10.211.55.3:59642",
+          "videoActive": false,
+          "audioActive": true,
+          "registered": true,
+          "remoteWidth": -1,
+          "remoteHeight": -1
+        }
+      }
+    },
+    {
+      "caller": "win",
+      "video": true,
+      "first": {
+        "mac": {
+          "audioTx": 35,
+          "audioRx": 35,
+          "remoteFrames": 3,
+          "videoTx": 35,
+          "videoRx": 12,
+          "confirmed": true,
+          "localUri": "sip:3001@10.211.55.2:52054",
+          "videoActive": true,
+          "audioActive": true,
+          "registered": true,
+          "remoteWidth": 640,
+          "remoteHeight": 480
+        },
+        "win": {
+          "audioTx": 33,
+          "audioRx": 33,
+          "remoteFrames": 4,
+          "videoTx": 5,
+          "videoRx": 17,
+          "confirmed": true,
+          "localUri": "sip:3004@10.211.55.3:59642",
+          "videoActive": true,
+          "audioActive": true,
+          "registered": true,
+          "remoteWidth": 640,
+          "remoteHeight": 480
+        }
+      },
+      "last": {
+        "mac": {
+          "audioTx": 45,
+          "audioRx": 45,
+          "remoteFrames": 52,
+          "videoTx": 101,
+          "videoRx": 74,
+          "confirmed": true,
+          "localUri": "sip:3001@10.211.55.2:52054",
+          "videoActive": true,
+          "audioActive": true,
+          "registered": true,
+          "remoteWidth": 640,
+          "remoteHeight": 480
+        },
+        "win": {
+          "audioTx": 52,
+          "audioRx": 52,
+          "remoteFrames": 82,
+          "videoTx": 115,
+          "videoRx": 148,
+          "confirmed": true,
+          "localUri": "sip:3004@10.211.55.3:59642",
+          "videoActive": true,
+          "audioActive": true,
+          "registered": true,
+          "remoteWidth": 640,
+          "remoteHeight": 480
+        }
+      }
+    }
+  ],
+  "host": {
+    "cmd": "lan_form",
+    "localAddress": "",
+    "localPort": 0,
+    "ok": true,
+    "port": 53825,
+    "server": "10.211.55.2",
+    "tcp": false,
+    "user": "3001"
+  },
+  "macResponse": 180,
+  "winRing": {
+    "incomingCallId": 0,
+    "currentCallId": 0,
+    "packetCount": 15
+  },
+  "draft": {
+    "cmd": "lan_form",
+    "localAddress": "",
+    "localPort": 0,
+    "ok": true,
+    "port": 5060,
+    "server": "",
+    "tcp": false,
+    "user": "3004"
+  },
+  "selfBlocked": true,
+  "pending": {
+    "registrationPending": true,
+    "registerEnabled": false,
+    "registrationLabel": "● 等待服务器 · 3004",
+    "regStatusCode": 0
+  },
+  "duplicateClicks": 3,
+  "transactionsOnUnansweredPort": 1,
+  "datagramsOnUnansweredPort": 4,
+  "registrationCount": {
+    "3001": 1,
+    "3004": 2
+  },
+  "passed": true,
+  "wire": {
+    "mac": {
+      "interface": "本机回环 · lo0",
+      "sha256": "64d6c2380e36d85afe583497bdea2608fdec943f4f97418698929356e2b6328d",
+      "frames": 14,
+      "verifiedMessages": 14,
+      "fragmentedDatagrams": 0,
+      "messages": [
+        {
+          "frame": 1,
+          "method": "INVITE",
+          "sequence": 4865,
+          "sdp": true
+        },
+        {
+          "frame": 2,
+          "method": "100 INVITE",
+          "sequence": 4865,
+          "sdp": false
+        },
+        {
+          "frame": 3,
+          "method": "180 INVITE",
+          "sequence": 4865,
+          "sdp": false
+        },
+        {
+          "frame": 4,
+          "method": "200 INVITE",
+          "sequence": 4865,
+          "sdp": true
+        },
+        {
+          "frame": 5,
+          "method": "ACK",
+          "sequence": 4865,
+          "sdp": false
+        },
+        {
+          "frame": 6,
+          "method": "BYE",
+          "sequence": 4866,
+          "sdp": false
+        },
+        {
+          "frame": 7,
+          "method": "200 BYE",
+          "sequence": 4866,
+          "sdp": false
+        },
+        {
+          "frame": 8,
+          "method": "INVITE",
+          "sequence": 19555,
+          "sdp": true
+        },
+        {
+          "frame": 9,
+          "method": "100 INVITE",
+          "sequence": 19555,
+          "sdp": false
+        },
+        {
+          "frame": 10,
+          "method": "180 INVITE",
+          "sequence": 19555,
+          "sdp": false
+        },
+        {
+          "frame": 11,
+          "method": "200 INVITE",
+          "sequence": 19555,
+          "sdp": true
+        },
+        {
+          "frame": 12,
+          "method": "ACK",
+          "sequence": 19555,
+          "sdp": false
+        },
+        {
+          "frame": 13,
+          "method": "BYE",
+          "sequence": 19556,
+          "sdp": false
+        },
+        {
+          "frame": 14,
+          "method": "200 BYE",
+          "sequence": 19556,
+          "sdp": false
+        }
+      ]
+    },
+    "win": {
+      "interface": "以太网",
+      "sha256": "94ca826835d9908b80e51bfbce411781303f3a7f522df5d43b380833f0706423",
+      "frames": 22,
+      "verifiedMessages": 20,
+      "fragmentedDatagrams": 2,
+      "messages": [
+        {
+          "frame": 1,
+          "method": "REGISTER",
+          "sequence": 37494,
+          "sdp": false
+        },
+        {
+          "frame": 2,
+          "method": "401 REGISTER",
+          "sequence": 37494,
+          "sdp": false
+        },
+        {
+          "frame": 3,
+          "method": "REGISTER",
+          "sequence": 37495,
+          "sdp": false
+        },
+        {
+          "frame": 4,
+          "method": "200 REGISTER",
+          "sequence": 37495,
+          "sdp": false
+        },
+        {
+          "frame": 5,
+          "method": "OPTIONS",
+          "sequence": 3,
+          "sdp": false
+        },
+        {
+          "frame": 6,
+          "method": "200 OPTIONS",
+          "sequence": 3,
+          "sdp": false
+        },
+        {
+          "frame": 8,
+          "method": "INVITE",
+          "sequence": 4865,
+          "sdp": true
+        },
+        {
+          "frame": 9,
+          "method": "100 INVITE",
+          "sequence": 4865,
+          "sdp": false
+        },
+        {
+          "frame": 10,
+          "method": "180 INVITE",
+          "sequence": 4865,
+          "sdp": false
+        },
+        {
+          "frame": 11,
+          "method": "200 INVITE",
+          "sequence": 4865,
+          "sdp": true
+        },
+        {
+          "frame": 12,
+          "method": "ACK",
+          "sequence": 4865,
+          "sdp": false
+        },
+        {
+          "frame": 13,
+          "method": "BYE",
+          "sequence": 4866,
+          "sdp": false
+        },
+        {
+          "frame": 14,
+          "method": "200 BYE",
+          "sequence": 4866,
+          "sdp": false
+        },
+        {
+          "frame": 16,
+          "method": "INVITE",
+          "sequence": 19555,
+          "sdp": true
+        },
+        {
+          "frame": 17,
+          "method": "100 INVITE",
+          "sequence": 19555,
+          "sdp": false
+        },
+        {
+          "frame": 18,
+          "method": "180 INVITE",
+          "sequence": 19555,
+          "sdp": false
+        },
+        {
+          "frame": 19,
+          "method": "200 INVITE",
+          "sequence": 19555,
+          "sdp": true
+        },
+        {
+          "frame": 20,
+          "method": "ACK",
+          "sequence": 19555,
+          "sdp": false
+        },
+        {
+          "frame": 21,
+          "method": "BYE",
+          "sequence": 19556,
+          "sdp": false
+        },
+        {
+          "frame": 22,
+          "method": "200 BYE",
+          "sequence": 19556,
+          "sdp": false
+        }
+      ]
+    }
+  },
+  "macTimeoutRegression": {
+    "binarySha256": "a2dfaba6e3c9768e49c6d11d483e16fe52900b6a4b627565c8a1e254d52d80a1",
+    "lanForm": "3004, UDP, 5060, auto bind, blank and self rejected, remote preserved",
+    "duplicateClicks": 3,
+    "uniqueTransactions": 1,
+    "timeout": 408,
+    "corrected": 200,
+    "unregister": 200,
+    "register": 200
+  },
+  "macSimulated403": {
+    "lastError": "认证失败，请核对分机 3004 的密码",
+    "regStatusCode": 403,
+    "registered": false,
+    "registerEnabled": true,
+    "registrationPending": false,
+    "registrationLabel": "● 注册失败 (403)"
+  }
+}

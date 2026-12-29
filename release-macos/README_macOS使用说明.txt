@@ -34,6 +34,12 @@ BUPT-SipPhone · Apple Silicon 便携版
   ICE 实验需 coturn，使用 ./demo/start_dual_demo.command --virtual --ice。
   脚本需要 Python。使用 ./demo/stop_demo.command 停止脚本启动的进程。
 
+两台电脑通过局域网互拨
+  主机先启动局域网 SIP 服务，再选「局域网跨设备」→「主机 3001」，核对服务器地址后保存。
+  另一台电脑选「局域网跨设备」→「加入 3004」，服务器填主机 IP，默认 5060 / UDP。
+  本机 IP 留空，本机端口填 0。点一次「保存并应用」，等「已注册」后拨 3001。
+  若显示「等待服务器」，核对主机地址、端口和服务状态，修改后直接保存。
+
 现场抓包
   安装 Wireshark 附带的 ChmodBPF，确认本机有抓包权限。
   进入「诊断」→「网络抓包」→「开始抓包」。拨号、接听、挂断后，点顶部「抓包中」返回。
@@ -45,13 +51,13 @@ BUPT-SipPhone · Apple Silicon 便携版
   codesign --verify --deep --strict BUPT-SipPhone.app
   BUPT-SipPhone.app/Contents/MacOS/BUPT-SipPhone --self-test --null-audio --local-ip 127.0.0.1
 
-应用源码    a99e25c814c9d32f4250b880403425c4f563a63a
+应用源码    529ffc66b3d145b2a57136120e12967aec0bc672
 ZIP SHA-256
-b673a6e78ff41cbb351f94ec1ca6e1af5c6edb5e41914efcf417998ce909fd05
+eb3536e3eab866ef1615d4328beeb9da2c03d2523ee6e195afacdff96cb6a729
 程序 SHA-256
-a8dbb45a7f93bbeb378a76938e38ad0babdccbe3029147f8d96e42d3e8fc2b35
+a2dfaba6e3c9768e49c6d11d483e16fe52900b6a4b627565c8a1e254d52d80a1
 内置本地服务 SHA-256
-d96fa7371c8b0cd1296d5015749efa3a24fb654274d03e5a0aa77b713721c486
+7adcbb00f6ef5a081bec2b8a4d3ac288e3e14c6b6ef6703950abe5e5cd2b32de
 
 mach-o.json 列出 11 个 arm64 对象的最低系统版本及摘要。依赖许可见 Resources/Notices。
 verification 包含系统启动测试、本地双端、9 个通信场景、3 段录音、10 轮独立 ICE 和原生窗口网卡直连。

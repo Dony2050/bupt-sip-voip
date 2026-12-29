@@ -1,18 +1,18 @@
 {
   "macos": {
-    "commit": "a99e25c814c9d32f4250b880403425c4f563a63a",
-    "binarySha256": "a8dbb45a7f93bbeb378a76938e38ad0babdccbe3029147f8d96e42d3e8fc2b35",
-    "helperSha256": "d96fa7371c8b0cd1296d5015749efa3a24fb654274d03e5a0aa77b713721c486",
-    "zipSha256": "b673a6e78ff41cbb351f94ec1ca6e1af5c6edb5e41914efcf417998ce909fd05"
+    "commit": "529ffc66b3d145b2a57136120e12967aec0bc672",
+    "binarySha256": "a2dfaba6e3c9768e49c6d11d483e16fe52900b6a4b627565c8a1e254d52d80a1",
+    "helperSha256": "7adcbb00f6ef5a081bec2b8a4d3ac288e3e14c6b6ef6703950abe5e5cd2b32de",
+    "zipSha256": "eb3536e3eab866ef1615d4328beeb9da2c03d2523ee6e195afacdff96cb6a729"
   },
   "windows": {
     "releaseTag": "v2.1.0",
-    "commit": "a99e25c814c9d32f4250b880403425c4f563a63a",
-    "runId": "52458479863",
-    "binarySha256": "4d1d6814dcca4023f426857a9f3698aa86c068b813389b4788f9dacbe2a3dca9",
-    "zipSha256": "ed9968608b10264b82d864460e39de5ccda902e939dc3c8a5a3a3d0ed549201c",
+    "commit": "529ffc66b3d145b2a57136120e12967aec0bc672",
+    "runId": "52468540702",
+    "binarySha256": "2f1179b4ae5ed4304951d255490a6e94c11fab6b57e49167b82fa5e1a1f6c82d",
+    "zipSha256": "dd8b93de617a58af9f4bc0fd013b68ae381b8285d595f538e5fe0e976566738c",
     "files": {
-      "BUPT-SipPhone.exe": "4d1d6814dcca4023f426857a9f3698aa86c068b813389b4788f9dacbe2a3dca9",
+      "BUPT-SipPhone.exe": "2f1179b4ae5ed4304951d255490a6e94c11fab6b57e49167b82fa5e1a1f6c82d",
       "Notices/GPL-3.0-only.txt": "0b383d5a63da644f628d99c33976ea6487ed89aaa59f0b3257992deac1171e6b",
       "Notices/LGPL-3.0-only.txt": "ea7d049c7705dc13afc202dd18e1827f3484f8212fd3fa7b82fc4a0c363432c9",
       "Notices/PyInstaller-COPYING.txt": "dcf75fdb959db1e3b41c0f8505069d2ece781b5ec6b3d0a4d30975cfc6580245",
@@ -37,13 +37,13 @@
       "Qt6Widgets.dll": "d34ef78b3d3b5506ee8279ce6efbfc263d773b74860af76e66b0715346897a3a",
       "README_Windows.txt": "8c3743450255b0694710cd18a9287916a9fb688b41230df6d31238cb88e8408b",
       "SDL2.dll": "e0769b6b8f95d9d2c1ba76de650435a36fc1350e4a34b181ed9b70b8f9fdfda0",
-      "SOURCE_COMMIT.txt": "55774358e0c86f0bc8b5e7f65c6ba67f9282c7ce9723a94491d3c3d059de97b2",
+      "SOURCE_COMMIT.txt": "7f74a72665f620d0251a520333a7fb9f473f9bb52f13089677b4644aebdee084",
       "concrt140.dll": "8efda0374a4b4df975feeefbea3d86cafdd36802a0144c3d261295bd268071c7",
       "d3dcompiler_47.dll": "1da540a0ddbc54de4142570c8ec4a4566ef610fce72c181efb55a9332c480790",
       "dxcompiler.dll": "5da37a35d53123274e2e4e7e247148350871df8ae9ecc05778bf2ac2057932be",
       "dxil.dll": "ba2f78f784b39b6e1af3a90ec99ab794953b09f4f617a5db765f800bec22d360",
       "generic/qtuiotouchplugin.dll": "8e123c011d13ddf884d33f6fba50182d6525a3a7504b7eac0788ef45ab2f2cb1",
-      "helpers/BUPT-LocalSIP.exe": "dcdf00b7a77d269e5acff1a64f27db71399df832d1e129ed40b87a1095773ad1",
+      "helpers/BUPT-LocalSIP.exe": "b9be215baf485e43ad3df45a3ddf0e8ac0a5d8bc682ebde1f03abdcd32d9a6fb",
       "iconengines/qsvgicon.dll": "6418cb7f188af89fc6876059692d3940377a80bbdb55d70ab907406b46f671d0",
       "imageformats/qgif.dll": "0ee32e5b48bf1404532842862045c523e0c915f223e34ea900c709e7c72b0b1e",
       "imageformats/qico.dll": "30b344703bccbf4bf70809cb9b6ce0075b74bdc765d18e539339190b095bb552",
@@ -68,6 +68,6 @@
       "vcruntime140_threads.dll": "44a0a0b925242699f2b31bf40a43b54ab3513584dfe7869521d1983e40ea1f06"
     },
     "launcherSourceSha256": "caff6c5da37f3ae90a1a2f102a1cedd4e8f2e04cc19bacae58850d2a7b9ffffd",
-    "singleExeSha256": "d61701dd9c257221bedeaef84857dc12de98a2bda14f0038c00a024470b5ea1d"
+    "singleExeSha256": "ddd014a5a5db3337c395696406d7e080531e1519689e37484bdf498212b4499b"
   }
 }

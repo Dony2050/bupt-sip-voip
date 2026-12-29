@@ -2,12 +2,12 @@
   "MacOS/BUPT-SipPhone": {
     "arch": "arm64",
     "minos": "13.0",
-    "sha256": "a8dbb45a7f93bbeb378a76938e38ad0babdccbe3029147f8d96e42d3e8fc2b35"
+    "sha256": "a2dfaba6e3c9768e49c6d11d483e16fe52900b6a4b627565c8a1e254d52d80a1"
   },
   "Helpers/BUPT-LocalSIP": {
     "arch": "arm64",
     "minos": "11.0",
-    "sha256": "d96fa7371c8b0cd1296d5015749efa3a24fb654274d03e5a0aa77b713721c486"
+    "sha256": "7adcbb00f6ef5a081bec2b8a4d3ac288e3e14c6b6ef6703950abe5e5cd2b32de"
   },
   "Frameworks/QtGui.framework/Versions/A/QtGui": {
     "arch": "arm64",

@@ -10,23 +10,29 @@ BUPT-SipPhone · Windows x64
 子目录内的同名 EXE 需要配套的 DLL、插件和 helpers。单独复制时请选根目录的 EXE。
 做 P2P 演示时，核对程序实际路径的入站权限。虚拟机请打开 C:\BUPT-SipPhone\BUPT-SipPhone.exe。
 
+两台电脑通过局域网互拨
+  主机先启动局域网 SIP 服务，再选「局域网跨设备」→「主机 3001」，核对服务器地址后保存。
+  另一台电脑选「局域网跨设备」→「加入 3004」，服务器填主机 IP，默认 5060 / UDP。
+  本机 IP 留空，本机端口填 0。点一次「保存并应用」，等「已注册」后拨 3001。
+  若显示「等待服务器」，核对主机地址、端口和服务状态，修改后直接保存。
+
 现场抓包
   Windows 需要 Npcap 和当前用户的抓包权限。
   进入「诊断」→「网络抓包」→「开始抓包」。拨号、接听、挂断后，点顶部「抓包中」返回。
   停止抓包，选一行看简短说明与脱敏原文，点「导出 pcapng」保存原始帧。
   若显示「信令副本」，导出文件只有脱敏的应用层消息。原始抓包请勿公开分享。
 
-客户端源码    a99e25c814c9d32f4250b880403425c4f563a63a
-构建与测试    https://github.com/Dony2050/bupt-sip-voip/actions/runs/52458479863
+客户端源码    529ffc66b3d145b2a57136120e12967aec0bc672
+构建与测试    https://github.com/Dony2050/bupt-sip-voip/actions/runs/52468540702
 构建方式      MSVC x64，CMake + Ninja，Release。单文件版使用 Windows .NET Framework 编译器。
 依赖          Qt 6.8.3，PJSIP 2.18，SDL2 2.32.10，OpenH264 2.7.0，libvpx 1.17.0，Opus 1.6.1
 
 根目录 BUPT-SipPhone.exe SHA-256
-d61701dd9c257221bedeaef84857dc12de98a2bda14f0038c00a024470b5ea1d
+ddd014a5a5db3337c395696406d7e080531e1519689e37484bdf498212b4499b
 便携目录内 BUPT-SipPhone.exe SHA-256
-4d1d6814dcca4023f426857a9f3698aa86c068b813389b4788f9dacbe2a3dca9
+2f1179b4ae5ed4304951d255490a6e94c11fab6b57e49167b82fa5e1a1f6c82d
 BUPT-SipPhone-win64.zip SHA-256
-ed9968608b10264b82d864460e39de5ccda902e939dc3c8a5a3a3d0ed549201c
+dd8b93de617a58af9f4bc0fd013b68ae381b8285d595f538e5fe0e976566738c
 
 已核对便携目录 54 个文件、35 个 AMD64 程序及库、单文件内嵌 ZIP 和程序摘要。
 verification 中保留 7 个通信场景、3 段 WAV、Windows 构建机与 Windows 11 虚拟机双端测试。

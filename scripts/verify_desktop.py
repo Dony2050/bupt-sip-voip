@@ -199,6 +199,39 @@ def check_capture_records(mac, win, vm):
           "Different messages in the two P2P traces")
 
 
+def check_lan_registration(mac, win):
+    record = load(ROOT / "docs/局域网注册实测.json")
+    check(record["passed"] and record["commit"] == mac["commit"] == win["commit"] and
+          record["binarySha256"] == {"mac": mac["binarySha256"], "win": win["binarySha256"]},
+          "LAN registration evidence belongs to a different build")
+    form = record["draft"]
+    check(form["user"] == "3004" and not form["server"] and form["port"] == 5060 and
+          not form["tcp"] and not form["localAddress"] and not form["localPort"] and record["selfBlocked"],
+          "Incorrect 3004 defaults or own address accepted")
+    pending = record["pending"]
+    check(pending["registrationPending"] and not pending["registerEnabled"] and
+          record["duplicateClicks"] >= 3 and record["transactionsOnUnansweredPort"] == 1 and
+          record["datagramsOnUnansweredPort"] >= 2, "Repeated clicks started a second REGISTER")
+    retry = record["macTimeoutRegression"]
+    check(retry["binarySha256"] == mac["binarySha256"] and retry["timeout"] == 408 and
+          retry["duplicateClicks"] >= 3 and retry["uniqueTransactions"] == 1 and
+          retry["corrected"] == retry["unregister"] == retry["register"] == 200, "Missing timeout recovery")
+    check(record["macResponse"] == 180 and [(c["caller"], c["video"]) for c in record["calls"]] ==
+          [("mac", False), ("win", True)], "Missing LAN ringing or return call")
+    for side, user in (("mac", "3001"), ("win", "3004")):
+        start = record["start"][side]
+        check(start["activeScene"] == "lan" and start["registered"] and start["regStatusCode"] == 200 and
+              start["localUri"].startswith(f"sip:{user}@") and record["registrationCount"][user] >= 1,
+              f"LAN registration failed on {side}")
+        events = Counter(m["method"] for m in record["wire"][side]["messages"])
+        check(all(events[key] >= 2 for key in ("INVITE", "180 INVITE", "200 INVITE", "ACK", "BYE", "200 BYE")),
+              f"Incomplete LAN SIP exchange on {side}")
+        for call in record["calls"]:
+            fields = ["audioTx", "audioRx"] + (["videoTx", "videoRx", "remoteFrames"] if call["video"] else [])
+            check(all(call["last"][side][key] > call["first"][side][key] > 0 for key in fields),
+                  f"Missing LAN media on {side}")
+
+
 def main():
     release = load(ROOT / "docs/桌面发行校验.json")
     mac, win = release["macos"], release["windows"]
@@ -238,8 +271,9 @@ def main():
                       for s in run["samples"].values()), "Missing ICE media")
     interop = ROOT / "docs/p2p-interop"
     check_current_p2p(interop / "desktop.json", mac, win)
+    check_lan_registration(mac, win)
     check_capture_records(mac, win, vm)
-    print("SIP 回环抓包与两端直连报文记录校验通过")
+    print("局域网 3004 注册、超时恢复、双向通话及 SIP 抓包校验通过")
     print(f'{mac["commit"]}  发行包、平台回归、本地双端与 Mac / Windows 双向直连校验通过')
     # The original voice, video, firewall and recording trials predate the new startup flow.
     builds = load(interop / "builds.json")
