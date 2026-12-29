@@ -59,6 +59,7 @@ public:
     Q_INVOKABLE QString localSipUri() const;
     Q_INVOKABLE int currentCallId() const;
     Q_INVOKABLE int boundSipPort() const;
+    QString boundSipAddress() const;
 
     Q_INVOKABLE bool isInitialized() const;
     Q_INVOKABLE bool isRegistered() const;

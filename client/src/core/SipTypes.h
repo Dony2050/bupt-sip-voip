@@ -225,6 +225,7 @@ struct SipPacketRecord {
     bool hasSdp = false;
     bool response = false;
     qint64 monotonicMs = 0;
+    qint64 epochMs = 0;
     QString callId;
     QString cseq;
     QString branch;

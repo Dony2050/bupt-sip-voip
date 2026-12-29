@@ -14,6 +14,7 @@
 #include <QHBoxLayout>
 #include <QHostAddress>
 #include <QJsonDocument>
+#include <QJsonArray>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmap>
@@ -494,6 +495,7 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
         if (engineInitialized_ || localSession_->starting()) return;
         const bool ok = engine_->initialize(config_);
         engineInitialized_ = ok;
+        refreshCaptureEndpoint();
         syncDialTargets();
         ensureDefaultChatTarget();
         refreshConversationsList();
@@ -622,7 +624,7 @@ QWidget* MainWindow::buildNavRail() {
     connect(themeRailBtn_, &QAbstractButton::clicked, this, [this]() { applyTheme(!darkTheme_); });
     col->addWidget(themeRailBtn_, 0, Qt::AlignHCenter);
 
-    auto* verLbl = new QLabel(QStringLiteral("v2.0"), rail);
+    auto* verLbl = new QLabel(QStringLiteral("v2.1"), rail);
     verLbl->setAlignment(Qt::AlignCenter);
     verLbl->setStyleSheet(QStringLiteral("color: #64748B; font-size: 10px;"));
     col->addWidget(verLbl, 0, Qt::AlignHCenter);
@@ -648,7 +650,18 @@ QWidget* MainWindow::buildHeaderBar() {
     pageSubtitleLabel_->setObjectName(QStringLiteral("PageSubtitleLabel"));
     titleWrap->addWidget(pageTitleLabel_);
     titleWrap->addWidget(pageSubtitleLabel_);
+    pageSubtitleLabel_->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     row->addLayout(titleWrap);
+    captureIndicator_ = new QPushButton(bar);
+    captureIndicator_->setProperty("btnRole", "danger");
+    captureIndicator_->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+    captureIndicator_->setFixedHeight(32);
+    captureIndicator_->hide();
+    row->addWidget(captureIndicator_);
+    connect(captureIndicator_, &QPushButton::clicked, this, [this] {
+        selectPage(3);
+        showCapture_->click();
+    });
 
     row->addStretch(1);
 
@@ -1521,16 +1534,66 @@ QWidget* MainWindow::buildMessagesPage() {
 
 QWidget* MainWindow::buildDiagnosticsPage() {
     auto* page = new QWidget(this);
-    auto* col = new QVBoxLayout(page);
-    col->setContentsMargins(0, 0, 0, 0);
-    col->setSpacing(14);
-
-    qosChart_ = new QosChartWidget(page);
-    sipInspector_ = new SipInspectorWidget(page);
-
+    auto* layout = new QVBoxLayout(page);
+    layout->setContentsMargins(0,0,0,0);
+    layout->setSpacing(10);
+    auto* tabs = new QFrame(page);
+    tabs->setObjectName("SegmentWrap");
+    auto* nav = new QHBoxLayout(tabs);
+    nav->setContentsMargins(3,3,3,3);
+    nav->setSpacing(2);
+    auto* stack = new QStackedWidget(page);
+    auto* group = new QButtonGroup(tabs);
+    showOverview_ = new QPushButton("通话质量与信令", tabs);
+    showCapture_ = new QPushButton("网络抓包", tabs);
+    for (auto* tab : {showOverview_, showCapture_}) {
+        tab->setCheckable(true);
+        tab->setProperty("btnRole", "segment");
+        tab->setAttribute(Qt::WA_LayoutUsesWidgetRect, true);
+        group->addButton(tab, tab == showCapture_ ? 1 : 0);
+        nav->addWidget(tab);
+    }
+    showOverview_->setChecked(true);
+    layout->addWidget(tabs, 0, Qt::AlignLeft);
+    layout->addWidget(stack, 1);
+    auto* overview = new QWidget;
+    auto* col = new QVBoxLayout(overview);
+    col->setContentsMargins(0,0,0,0);
+    col->setSpacing(12);
+    qosChart_ = new QosChartWidget(overview);
+    sipInspector_ = new SipInspectorWidget(overview);
     col->addWidget(qosChart_, 38);
     col->addWidget(sipInspector_, 62);
+    sipCapture_ = new SipCaptureWidget(stack);
+    stack->addWidget(overview);
+    stack->addWidget(sipCapture_);
+    connect(group, &QButtonGroup::idClicked, this, [this, stack](int id) {
+        if (id == 1) refreshCaptureEndpoint();
+        stack->setCurrentIndex(id);
+    });
+    connect(sipCapture_, &SipCaptureWidget::activityChanged, this, [this](bool on) {
+        captureIndicator_->setText(sipCapture_->capture().onWire() ? "● 抓包中" : "● 记录信令中");
+        captureIndicator_->setVisible(on);
+        pageSubtitleLabel_->setVisible(!on);
+    });
     return page;
+}
+
+void MainWindow::refreshCaptureEndpoint() {
+    SipEndpoint ep;
+    if (engine_->isInitialized()) {
+        const auto cfg = engine_->activeConfig();
+        ep.ip = engine_->boundSipAddress();
+        ep.port = engine_->boundSipPort();
+        ep.user = cfg.username;
+        ep.tcp = cfg.useTcp;
+        ep.direct = cfg.p2pMode;
+        if (!ep.direct) {
+            ep.server = cfg.registrarHost;
+            ep.serverPort = cfg.registrarPort;
+        }
+    }
+    sipCapture_->setEndpoint(ep);
 }
 
 QWidget* MainWindow::buildSettingsPage() {
@@ -1600,6 +1663,7 @@ void MainWindow::selectPage(int index) {
     if (navButtons_[index]) {
         navButtons_[index]->setChecked(true);
     }
+    if (index == 3) refreshCaptureEndpoint();
     if (index == 2) {
         ensureDefaultChatTarget();
         const QString activeKey = extractPeerKey(imTargetEdit_ ? imTargetEdit_->text() : QString());
@@ -1621,7 +1685,7 @@ void MainWindow::selectPage(int index) {
         "实时双向语音与 H.264 / VP8 视频通信",
         "通讯录管理、历史记录与 RFC 2833 拨号盘",
         "基于 RFC 3428 SIP MESSAGE 的点对点消息",
-        "RTCP 质量采样与 SIP / SDP 应用层记录",
+        "通话质量、SIP 时序与网络抓包",
         "服务器预设、视频采集源与 ICE / STUN / TURN 配置",
     };
     if (pageTitleLabel_) {
@@ -1648,6 +1712,7 @@ void MainWindow::applyTheme(bool dark) {
     if (qosChart_) {
         qosChart_->setDarkTheme(dark);
     }
+    sipCapture_->setDarkTheme(dark);
     if (sipInspector_) {
         sipInspector_->setDarkTheme(dark);
     }
@@ -1666,6 +1731,7 @@ void MainWindow::applyTheme(bool dark) {
 
 void MainWindow::onEngineReady(bool ok, const QString& message) {
     engineInitialized_ = ok;
+    refreshCaptureEndpoint();
     if (!ok) {
         lastError_ = message;
         showNotice(message);
@@ -1886,6 +1952,7 @@ void MainWindow::onInstantMessageStatus(quintptr pendingId, const QString&, bool
 void MainWindow::onSipPacketCaptured(const bupt::SipPacketRecord& record) {
     if (sipInspector_) {
         sipInspector_->appendPacket(record);
+        sipCapture_->appendSignal(record);
     }
 }
 
@@ -2049,6 +2116,7 @@ void MainWindow::onStartCall(const QString& rawUri, bool withVideo) {
         showNotice(QStringLiteral("请填写对方 SIP 地址。直连请包含 IP 和端口"));
         return;
     }
+    sipCapture_->beforeDial(uri);
     const int cid = engine_->makeCall(uri, withVideo);
     if (cid >= 0) {
         resetCallStats();
@@ -2216,6 +2284,7 @@ bool MainWindow::sendInstantMessageTo(const QString& rawUri, const QString& rawT
         return false;
     }
     const quintptr token = nextMessageId_++;
+    sipCapture_->beforeDial(target);
     const bool ok = engine_->sendInstantMessage(target, text, token);
     ChatMessageItem item;
     item.pendingId = ok ? token : 0;
@@ -3257,6 +3326,7 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
         return false;
     }
     lastError_.clear();
+    sipCapture_->stop();
     const bool ok = engine_->applyAccountConfig(next);
     engineInitialized_ = engine_->isInitialized();
     registered_ = engine_->isRegistered();
@@ -3275,6 +3345,7 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
             engineInitialized_ = engine_->isInitialized();
         }
     }
+    refreshCaptureEndpoint();
     if (ok && saved) {
         awaitingMode_ = false;
         if (activeSceneKey(config_) != "local" ||
@@ -3508,7 +3579,41 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         return res;
     }
 
+    // The opt-in test runner can exercise only this client's selected SIP
+    // interface and a fixed file in its private profile. No general capture API.
+    if (cmd == "capture" && qEnvironmentVariable("BUPT_CAPTURE_TEST") == "1") {
+        const auto action = obj.value("action").toString();
+        const auto& capture = sipCapture_->capture();
+        selectPage(3);
+        showCapture_->click();
+        bool ok = true;
+        if (action == "start") {
+            sipCapture_->start();
+            ok = capture.active();
+        } else if (action == "stop") {
+            sipCapture_->stop();
+        } else if (action == "save") {
+            const auto file = QDir(storage_->dataDirectory()).filePath("sip-test.pcapng");
+            ok = !QFileInfo::exists(file) && capture.save(file);
+            res["file"] = file;
+        } else if (action == "select") {
+            ok = sipCapture_->selectPacket(obj.value("row").toInt(-1));
+            res["lesson"] = sipCapture_->explanation();
+        }
+        res["active"] = capture.active();
+        res["wire"] = capture.onWire();
+        res["frames"] = capture.frameCount();
+        res["notice"] = capture.notice();
+        QJsonArray items;
+        for (const auto& p : capture.packets().mid(0, 128))
+            items.append(QString::number(p.id) + " " + p.methodOrStatus + " / " + p.cseq);
+        res["messages"] = items;
+        res["ok"] = ok;
+        return res;
+    }
+
     if (cmd == QStringLiteral("inspect")) {
+        showOverview_->click();
         const QString view = obj.value("view").toString();
         res["ok"] = view == "call" ? sipInspector_->focusMediaCall() :
                     view == "media" ? sipInspector_->showMedia(true) : sipInspector_->showMedia(false);

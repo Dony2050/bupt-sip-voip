@@ -8,6 +8,7 @@
 #include "QosChartWidget.h"
 #include "SettingsDialog.h"
 #include "SipInspectorWidget.h"
+#include "SipCaptureWidget.h"
 #include "VideoStageWidget.h"
 
 #include <QButtonGroup>
@@ -96,6 +97,7 @@ private:
     QWidget* buildContactsDialPage();
     QWidget* buildMessagesPage();
     QWidget* buildDiagnosticsPage();
+    void refreshCaptureEndpoint();
     QWidget* buildSettingsPage();
 
     void connectEngineSignals();
@@ -282,6 +284,10 @@ private:
     // Page 3: Diagnostics (QoS + SIP Inspector)
     QosChartWidget* qosChart_ = nullptr;
     SipInspectorWidget* sipInspector_ = nullptr;
+    SipCaptureWidget* sipCapture_ = nullptr;
+    QPushButton* showCapture_ = nullptr;
+    QPushButton* showOverview_ = nullptr;
+    QPushButton* captureIndicator_ = nullptr;
 
     // Page 4: Settings
     SettingsPageWidget* settingsPage_ = nullptr;

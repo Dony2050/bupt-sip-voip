@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(BUPT-SipPhone
-    VERSION 2.0.0
+    VERSION 2.1.0
     DESCRIPTION "BUPT Computer Networks Audio/Video SIP Softphone powered by PJSIP 2.18 and Qt 6"
     LANGUAGES C CXX
 )
@@ -96,6 +96,10 @@ set(BUPT_CORE_SOURCES
     src/core/StunProbe.cpp
     src/core/CallStorage.h
     src/core/CallStorage.cpp
+    src/core/SipCapture.cpp
+    src/core/SipCapture.h
+    src/core/SipLesson.cpp
+    src/core/SipLesson.h
     src/core/SipTrace.cpp
     src/core/SipTrace.h
     src/core/SipPacketSniffer.h
@@ -118,6 +122,8 @@ set(BUPT_UI_SOURCES
     src/ui/DialPadWidget.cpp
     src/ui/QosChartWidget.h
     src/ui/QosChartWidget.cpp
+    src/ui/SipCaptureWidget.cpp
+    src/ui/SipCaptureWidget.h
     src/ui/SipInspectorWidget.h
     src/ui/SipInspectorWidget.cpp
     src/ui/SettingsDialog.h
@@ -217,6 +223,20 @@ if(BUPT_BUILD_TESTS)
         target_compile_options(bupt-core-tests PRIVATE /utf-8 /W3)
     endif()
     add_test(NAME profile-and-addresses COMMAND bupt-core-tests)
+
+    add_executable(bupt-capture-tests tests/capture_tests.cpp src/ui/SipCaptureWidget.cpp
+        src/core/SipCapture.cpp src/core/SipLesson.cpp src/core/SipTrace.cpp)
+    target_include_directories(bupt-capture-tests PRIVATE src/core src/ui)
+    target_link_libraries(bupt-capture-tests PRIVATE Qt6::Widgets Qt6::Network)
+    if(WIN32)
+        target_link_libraries(bupt-capture-tests PRIVATE iphlpapi ws2_32)
+    endif()
+    if(MSVC)
+        target_compile_options(bupt-capture-tests PRIVATE /utf-8 /W3)
+        target_compile_definitions(bupt-capture-tests PRIVATE NOMINMAX)
+    endif()
+    add_test(NAME sip-capture-and-explanation COMMAND bupt-capture-tests)
+    set_tests_properties(sip-capture-and-explanation PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 45)
 
     add_executable(bupt-inspector-tests tests/inspector_tests.cpp src/ui/SipInspectorWidget.cpp src/core/SipTrace.cpp)
     target_include_directories(bupt-inspector-tests PRIVATE src/core src/ui)

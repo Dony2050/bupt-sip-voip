@@ -76,7 +76,9 @@ QString extractRequestTarget(const pjsip_msg* msg) {
 
 void fillCommonFields(SipPacketRecord& rec, const pjsip_msg* msg, bool outgoing) {
     rec.id = g_packetCounter.fetch_add(1, std::memory_order_relaxed) + 1;
-    rec.timestamp = QDateTime::currentDateTime().toString(QStringLiteral("HH:mm:ss.zzz"));
+    const auto now = QDateTime::currentDateTime();
+    rec.epochMs = now.toMSecsSinceEpoch();
+    rec.timestamp = now.toString(QStringLiteral("HH:mm:ss.zzz"));
     rec.outgoing = outgoing;
     rec.monotonicMs = std::chrono::duration_cast<std::chrono::milliseconds>(
         std::chrono::steady_clock::now().time_since_epoch()).count();

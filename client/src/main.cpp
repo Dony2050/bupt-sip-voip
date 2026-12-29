@@ -208,7 +208,7 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
 int runSelfTest(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("BUPT-SipPhone"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("2.0.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral("2.1.0"));
     bupt::registerSipMetaTypes();
 
     QCommandLineParser parser;
@@ -275,7 +275,7 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("BUPT-SipPhone"));
-    QApplication::setApplicationVersion(QStringLiteral("2.0.0"));
+    QApplication::setApplicationVersion(QStringLiteral("2.1.0"));
     QApplication::setOrganizationName(QStringLiteral("BUPT"));
     bupt::registerSipMetaTypes();
 

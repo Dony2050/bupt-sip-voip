@@ -1050,7 +1050,7 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     pjsua_config uaCfg;
     pjsua_config_default(&uaCfg);
     uaCfg.max_calls = 1;  // Single-call UI. PJSUA rejects concurrent INVITEs with 486.
-    uaCfg.user_agent = pj_str(const_cast<char*>("BUPT-SipPhone/2.0 (PJSIP 2.18)"));
+    uaCfg.user_agent = pj_str(const_cast<char*>("BUPT-SipPhone/2.1 (PJSIP 2.18)"));
     uaCfg.nat_type_in_sdp = 1;
     uaCfg.force_lr = PJ_FALSE;
     uaCfg.stun_ignore_failure = PJ_TRUE;
@@ -1927,6 +1927,10 @@ QString SipEngine::localSipUri() const {
 
 int SipEngine::currentCallId() const {
     return m_impl->currentCallId.load();
+}
+
+QString SipEngine::boundSipAddress() const {
+    return m_impl->localIp;
 }
 
 int SipEngine::boundSipPort() const {
