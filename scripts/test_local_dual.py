@@ -73,7 +73,7 @@ def exercise(args, tmp):
 
     def pair():
         select()
-        first = wait_for(a, lambda s: s["registered"] and s["companionPid"] > 0, "primary registration")
+        first = wait_for(a, lambda s: s["registered"] and s["companionPid"] > 0, "primary registration", 55)
         second = wait_for(b, lambda s: s["registered"], "companion registration")
         port = first["localServerPort"]
         require(port and first["dialTarget"] == f"sip:3002@{HOST}:{port}" and
@@ -131,12 +131,19 @@ def exercise(args, tmp):
                 require(again["localServerPort"] == port and again["companionPid"] != first["companionPid"],
                         "Companion was not replaced on the same service")
                 call(b, a, True)
-                select("p2p")
-                wait_for(a, lambda s: s["activeScene"] == "p2p" and not s["localServerPort"] and
-                         not s["companionPid"], "P2P without local services")
-                released(port)
-                released(b)
-                port = pair()["localServerPort"]
+                # The second P2P activation used to fail on Windows because
+                # the local helper inherited the first UDP socket.
+                report["p2pPorts"] = []
+                for _ in range(2):
+                    select("p2p")
+                    direct = wait_for(a, lambda s: s["activeScene"] == "p2p" and not s["localServerPort"] and
+                                      not s["companionPid"], "P2P without local services")
+                    released(port)
+                    released(b)
+                    report["p2pPorts"].append(direct["boundPort"])
+                    port = pair()["localServerPort"]
+                require(report["p2pPorts"][0] > 0 and len(set(report["p2pPorts"])) == 1,
+                        "P2P could not reclaim its listening port")
             else:
                 require(port != 5060, "Occupied SIP port was reused")
                 report["fallbackPort"] = port

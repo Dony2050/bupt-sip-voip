@@ -33,3 +33,36 @@ function(bupt_pj_ice_update)
 endfunction()
 
 cmake_language(DEFER CALL bupt_pj_ice_update)
+
+# LocalDualSession starts its child with inherited standard I/O while the
+# previous P2P transport is still live. The child must never keep that
+# transport bound after PJSUA shuts down. Set the flag at socket creation,
+# including for sockets created on PJSIP worker threads.
+function(bupt_private_winsock_handles)
+    get_target_property(src_dir pjlib SOURCE_DIR)
+    set(src "${src_dir}/src/pj/sock_bsd.c")
+    set(out "${CMAKE_CURRENT_BINARY_DIR}/bupt_sock_bsd.c")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${src}")
+    file(READ "${src}" code)
+    set(before "*sock = WSASocket(af, type, proto, NULL, 0, WSA_FLAG_OVERLAPPED);")
+    # Some Windows SDK headers hide the flag at pjlib's legacy _WIN32_WINNT.
+    # Our Qt 6 desktop builds target Windows 10 or later.
+    set(after [=[#ifndef WSA_FLAG_NO_HANDLE_INHERIT
+#define WSA_FLAG_NO_HANDLE_INHERIT 0x80
+#endif
+    *sock = WSASocket(af, type, proto, NULL, 0,
+                      WSA_FLAG_OVERLAPPED | WSA_FLAG_NO_HANDLE_INHERIT);]=])
+    string(FIND "${code}" "${before}" offset)
+    if(offset LESS 0)
+        message(FATAL_ERROR "Unexpected Winsock initialization in pjproject 2.18")
+    endif()
+    string(REPLACE "${before}" "${after}" patched "${code}")
+    file(CONFIGURE OUTPUT "${out}" CONTENT "@patched@" @ONLY)
+    set_source_files_properties("${src}" TARGET_DIRECTORY pjlib PROPERTIES HEADER_FILE_ONLY TRUE)
+    target_sources(pjlib PRIVATE "${out}")
+    message(STATUS "BUPT: keep Winsock handles private to each desktop client")
+endfunction()
+
+if(WIN32)
+    cmake_language(DEFER CALL bupt_private_winsock_handles)
+endif()

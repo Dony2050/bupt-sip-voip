@@ -80,7 +80,13 @@ void LocalDualSession::startServer() {
 #else
     const auto program = bin.filePath(QStringLiteral("../Helpers/BUPT-LocalSIP"));
 #endif
+    // A cold start of the packaged Windows helper can be slow on an ARM VM.
+    // READY still opens the companion immediately.
+#ifdef Q_OS_WIN
+    timeout_.start(45000);
+#else
     timeout_.start(20000);
+#endif
     if (QFileInfo::exists(program)) {
         server_.start(program);
     } else if (QFileInfo::exists(bin.filePath(QStringLiteral("dev-sip/local_service.py")))) {
