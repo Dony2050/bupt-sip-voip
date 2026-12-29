@@ -85,10 +85,23 @@ SettingsPageWidget::SettingsPageWidget(const bupt::AccountConfig& initialConfig,
 
     // Changing an identity must not silently forward its saved credentials.
     const auto clearPassword = [this] { passwordEdit_->clear(); rememberCheck_->setChecked(false); };
-    connect(registrarHostEdit_, &QLineEdit::textEdited, this, clearPassword);
-    connect(registrarPortSpin_, &QSpinBox::valueChanged, this, clearPassword);
+    const auto serverEdited = [this, clearPassword] {
+        // Only the public classroom preset can survive typing the server address.
+        const QString user = usernameEdit_->text().trimmed();
+        if (lanRole_ == LanRole::None || passwordEdit_->text() != AccountConfig::demoPassword(user))
+            clearPassword();
+        updateLanHint();
+    };
+    connect(registrarHostEdit_, &QLineEdit::textEdited, this, serverEdited);
+    connect(registrarPortSpin_, &QSpinBox::valueChanged, this, serverEdited);
     connect(stunServerEdit_, &QLineEdit::textEdited, this, &SettingsPageWidget::resetNatProbe);
-    connect(usernameEdit_, &QLineEdit::textEdited, this, clearPassword);
+    connect(usernameEdit_, &QLineEdit::textEdited, this, [this, clearPassword] {
+        clearPassword();
+        if (usernameEdit_->text().trimmed() == "3004" && lanRole_ == LanRole::Host) {
+            lanRole_ = LanRole::Join;
+            updateLanHint();
+        }
+    });
     const auto clearTurn = [this] { turnPassEdit_->clear(); rememberCheck_->setChecked(false); };
     connect(turnServerEdit_, &QLineEdit::textEdited, this, clearTurn);
     connect(turnUserEdit_, &QLineEdit::textEdited, this, clearTurn);
@@ -106,7 +119,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     title->setProperty("role", "cardTitle");
     layout->addWidget(title);
 
-    // 4 Clean Preset Chips matching the header bar
+    // A LAN registrar and a computer joining it need distinct defaults.
     auto* presetRow = new QHBoxLayout();
     presetRow->setSpacing(8);
 
@@ -139,18 +152,16 @@ QFrame* SettingsPageWidget::buildAccountCard() {
         loadServerPreset(preset);
     });
 
-    auto* lanBtn = new QPushButton(QStringLiteral("局域网跨设备"), card);
+    auto* lanBtn = new QPushButton(QStringLiteral("主机 3001"), card);
     lanBtn->setProperty("btnRole", "chip");
-    lanBtn->setToolTip(QStringLiteral("服务器在本机时使用自动填入的 IPv4，其他设备请填服务器所在电脑的地址"));
-    connect(lanBtn, &QPushButton::clicked, this, [this, activeDemoPort, activeTurnPort]() {
-        const QString user = usernameEdit_->text().trimmed().isEmpty()
-                                 ? QStringLiteral("3001")
-                                 : usernameEdit_->text().trimmed();
-        const QString pass = AccountConfig::demoPassword(user);
-        const QString lanIp = SipEngine::detectLanIpv4();
-        auto preset = AccountConfig::lanServerPreset(lanIp, user, pass, activeDemoPort(), activeTurnPort());
-        loadServerPreset(preset);
-    });
+    lanBtn->setObjectName("lanHost");
+    lanBtn->setToolTip(QStringLiteral("局域网 · 这台电脑已启动 SIP 服务，使用本机局域网 IP"));
+    connect(lanBtn, &QPushButton::clicked, this, [this] { prepareLan(true); });
+    auto* joinBtn = new QPushButton(QStringLiteral("加入 3004"), card);
+    joinBtn->setProperty("btnRole", "chip");
+    joinBtn->setObjectName("lanJoin");
+    joinBtn->setToolTip(QStringLiteral("局域网 · 加入另一台电脑，填写对方提供的服务器地址"));
+    connect(joinBtn, &QPushButton::clicked, this, [this] { prepareLan(false); });
 
     auto* p2pBtn = new QPushButton(QStringLiteral("P2P 直连"), card);
     p2pBtn->setProperty("btnRole", "chip");
@@ -181,10 +192,15 @@ QFrame* SettingsPageWidget::buildAccountCard() {
 
     presetRow->addWidget(localBtn);
     presetRow->addWidget(lanBtn);
+    presetRow->addWidget(joinBtn);
     presetRow->addWidget(p2pBtn);
     presetRow->addWidget(buptBtn);
     presetRow->addStretch(1);
     layout->addLayout(presetRow);
+    lanHint_ = new QLabel(card);
+    lanHint_->setWordWrap(true);
+    lanHint_->setProperty("role", "muted");
+    layout->addWidget(lanHint_);
 
     layout->addWidget(makeDivider(card));
 
@@ -227,9 +243,11 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     auto* serverRow = new QHBoxLayout();
     serverRow->setSpacing(8);
     registrarHostEdit_ = new QLineEdit(card);
+    registrarHostEdit_->setObjectName("registrarHost");
     registrarHostEdit_->setProperty("mono", true);
     registrarHostEdit_->setPlaceholderText(QStringLiteral("127.0.0.1 或 10.105.240.15"));
     registrarPortSpin_ = new QSpinBox(card);
+    registrarPortSpin_->setObjectName("registrarPort");
     registrarPortSpin_->setRange(1, 65535);
     registrarPortSpin_->setValue(5060);
     registrarPortSpin_->setFixedWidth(92);
@@ -258,6 +276,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     p2pModeCheck_ = new QCheckBox(QStringLiteral("P2P 直连（免注册，拨对方的完整 SIP 地址）"), card);
     connect(transportCombo_, &QComboBox::currentIndexChanged, this, &SettingsPageWidget::updateP2pFieldStates);
     connect(p2pModeCheck_, &QCheckBox::toggled, this, &SettingsPageWidget::updateP2pFieldStates);
+    connect(p2pModeCheck_, &QCheckBox::clicked, this, &SettingsPageWidget::presetEdited);
 
     addLbl(0, QStringLiteral("显示名称"));
     form->addWidget(displayNameEdit_, 0, 1);
@@ -335,14 +354,28 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     auto* footRow = new QHBoxLayout();
     savedToastLabel_ = new QLabel(QStringLiteral("配置已保存并应用"), card);
     savedToastLabel_->setProperty("pill", "online");
+    savedToastLabel_->setWordWrap(true);
     savedToastLabel_->setVisible(false);
 
     applyBtn_ = new QPushButton(QStringLiteral("保存并应用"), card);
+    applyBtn_->setObjectName("applySettings");
     applyBtn_->setProperty("btnRole", "primary");
     applyBtn_->setFixedHeight(38);
     applyBtn_->setMinimumWidth(132);
     connect(applyBtn_, &QPushButton::clicked, this, [this]() {
-        emit configApplied(config());
+        const auto draft = config();
+        if (!draft.p2pMode && lanRole_ != LanRole::None) {
+            const QString host = draft.registrarHost;
+            if (isLoopbackHost(host) || host == "0.0.0.0" ||
+                (lanRole_ == LanRole::Join && SipEngine::isOwnIpv4(host))) {
+                showApplyResult(false, lanRole_ == LanRole::Join ? QStringLiteral("请填主机的局域网 IP")
+                                                                : QStringLiteral("请填本机局域网 IP"));
+                registrarHostEdit_->setFocus();
+                registrarHostEdit_->selectAll();
+                return;
+            }
+        }
+        emit configApplied(draft);
     });
 
     footRow->addWidget(savedToastLabel_);
@@ -494,6 +527,42 @@ void SettingsPageWidget::loadServerPreset(AccountConfig preset) {
     preset.copyMediaFrom(config());
     preset.profileName = baseConfig_.profileName;
     loadConfig(preset);
+    emit presetEdited();
+}
+
+void SettingsPageWidget::prepareLan(bool host, const QString& previousServer, int previousPort) {
+    const auto draft = config();
+    const bool existing = activeSceneKey(draft) == "lan" && draft.registrarHost != "0.0.0.0" &&
+                          SipEngine::isOwnIpv4(draft.registrarHost) == host;
+    QString server = existing ? draft.registrarHost : host ? SipEngine::detectLanIpv4() : previousServer;
+    if (isLoopbackHost(server) || (!host && SipEngine::isOwnIpv4(server))) server.clear();
+    const QString user = host ? QStringLiteral("3001") : QStringLiteral("3004");
+    auto preset = AccountConfig::lanServerPreset(server, user, AccountConfig::demoPassword(user),
+                                                  existing ? draft.registrarPort : previousPort);
+    // A blank join form must not inherit the loopback fallback or the local pair's private port.
+    preset.registrarHost = server;
+    if (server.isEmpty()) preset.turnServer.clear();
+    loadServerPreset(preset);
+    lanRole_ = host ? LanRole::Host : LanRole::Join;
+    updateLanHint();
+    registrarHostEdit_->setFocus();
+    registrarHostEdit_->selectAll();
+    emit presetEdited();
+}
+
+void SettingsPageWidget::updateLanHint() {
+    const bool joining = lanRole_ == LanRole::Join;
+    registrarHostEdit_->setPlaceholderText(joining ? QStringLiteral("填主机提供的服务器 IP")
+                                                  : QStringLiteral("SIP 服务器 IPv4 或域名"));
+    lanHint_->setVisible(hasLanDraft());
+    if (lanRole_ == LanRole::None) return;
+    const auto server = registrarHostEdit_->text().trimmed();
+    if (joining && !server.isEmpty() && (SipEngine::isOwnIpv4(server) || isLoopbackHost(server))) {
+        lanHint_->setText(QStringLiteral("这是本机地址。请填运行 SIP 服务的那台电脑的 IP。"));
+    } else {
+        lanHint_->setText(joining ? QStringLiteral("局域网 · 服务器填主机 IP，本机 IP 留空。开服务的电脑选「主机 3001」。")
+                                  : QStringLiteral("局域网 · 先在本机启动 SIP 服务。把服务器地址和端口发给另一台电脑。"));
+    }
 }
 
 void SettingsPageWidget::resetNatProbe() {
@@ -510,6 +579,11 @@ void SettingsPageWidget::resetNatProbe() {
 
 void SettingsPageWidget::loadConfig(const bupt::AccountConfig& cfg) {
     const QSignalBlocker loadingPort(registrarPortSpin_);
+    lanRole_ = LanRole::None;
+    if (activeSceneKey(cfg) == "lan") {
+        if (cfg.username == "3004") lanRole_ = LanRole::Join;
+        else if (cfg.username == "3001" && SipEngine::isOwnIpv4(cfg.registrarHost)) lanRole_ = LanRole::Host;
+    }
     baseConfig_ = cfg;
     displayNameEdit_->setText(cfg.displayName);
     usernameEdit_->setText(cfg.username);
@@ -571,6 +645,8 @@ bupt::AccountConfig SettingsPageWidget::config() const {
     cfg.enableTurn = enableTurnCheck_->isChecked();
     cfg.forceRelay = cfg.enableTurn && relayOnlyCheck_->isChecked();
     cfg.turnServer = turnServerEdit_->text().trimmed();
+    if (lanRole_ != LanRole::None && !cfg.enableTurn && !cfg.registrarHost.isEmpty() &&
+        cfg.turnServer.isEmpty()) cfg.turnServer = cfg.registrarHost + QStringLiteral(":3478");
     cfg.turnUser = turnUserEdit_->text().trimmed();
     cfg.turnPass = turnPassEdit_->text();
     cfg.enableRport = enableRportCheck_->isChecked();
@@ -653,6 +729,7 @@ void SettingsPageWidget::focusLocalAddress() {
 }
 
 void SettingsPageWidget::updateP2pFieldStates() {
+    updateLanHint();
     const bool p2p = p2pModeCheck_->isChecked();
     registrarHostEdit_->setEnabled(!p2p);
     registrarPortSpin_->setEnabled(!p2p);

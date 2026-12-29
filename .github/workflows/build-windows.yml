@@ -9,6 +9,7 @@ on:
       - 'client/**'
       - 'scripts/run_e2e_capture.py'
       - 'scripts/test_local_dual.py'
+      - 'scripts/test_lan_registration.py'
       - 'server/sip_server/**'
       - 'server/lab_services.py'
       - '.github/workflows/build-windows.yml'
@@ -125,6 +126,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Portable communication test failed" }
             python scripts/test_local_dual.py --binary $exe --platform windows --report (Join-Path $media "local_dual.json")
             if ($LASTEXITCODE -ne 0) { throw "Standalone dual-window test failed" }
+            python scripts/test_lan_registration.py --binary $exe
+            if ($LASTEXITCODE -ne 0) { throw "LAN registration retry test failed" }
           } finally {
             if (Test-Path $media) { Copy-Item -Recurse $media windows-e2e }
           }

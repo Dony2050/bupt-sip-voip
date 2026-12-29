@@ -14,6 +14,7 @@ on:
       - 'scripts/analyze_pcaps.py'
       - 'scripts/lab_packets.py'
       - 'scripts/test_packet_analysis.py'
+      - 'scripts/test_lan_registration.py'
       - 'server/sip_server/**'
       - 'server/docker-compose.yml'
       - 'server/turn_server/**'
@@ -83,6 +84,8 @@ jobs:
           ctest --test-dir client/build --output-on-failure
           SDL_VIDEODRIVER=dummy client/build/BUPT-SipPhone --self-test --null-audio | tee "$RUNNER_TEMP/self-test.log"
           for codec in 'VIDEO: H264/' 'VIDEO: VP8/' 'AUDIO: opus/'; do grep -q "$codec" "$RUNNER_TEMP/self-test.log"; done
+      - name: Verify LAN role selection, REGISTER timeout and recovery
+        run: python3 scripts/test_lan_registration.py --binary client/build/BUPT-SipPhone
       - name: Drive nine scenarios and capture the unmodified loopback packets
         run: |
           set -euo pipefail

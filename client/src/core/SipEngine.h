@@ -63,6 +63,7 @@ public:
 
     Q_INVOKABLE bool isInitialized() const;
     Q_INVOKABLE bool isRegistered() const;
+    bool registrationPending() const;
     Q_INVOKABLE bool isMicMuted() const;
     Q_INVOKABLE bool isRecording() const;
     Q_INVOKABLE bool isVideoSending() const;
@@ -73,6 +74,7 @@ public:
 signals:
     void engineReady(bool ok, const QString& message);
     void registrationStateChanged(bool registered, int statusCode, const QString& reason);
+    void registrationStarted(bool renew);
     void incomingCall(int callId, const QString& remoteUri, bool hasVideo);
     void callStateChanged(int callId,
                           const QString& stateText,
@@ -94,6 +96,7 @@ signals:
     void logMessage(const QString& level, const QString& message);
 
 private:
+    void requestRegistration(bool renew);
     struct Impl;
     std::unique_ptr<Impl> m_impl;
 };

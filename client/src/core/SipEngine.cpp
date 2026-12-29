@@ -212,6 +212,8 @@ struct SipEngine::Impl {
     std::shared_ptr<std::atomic_bool> localFramePending;
     std::shared_ptr<std::atomic_bool> remoteFramePending;
     bool registered = false;
+    // Owned by the Qt thread. Final callbacks are queued to this stack's dispatch object.
+    bool registrationPending = false;
     AudioRoute audioRoute = AudioRoute::Unavailable;
     bool micMuted = false;
     float micGain = 1.0f;
@@ -272,6 +274,9 @@ struct SipEngine::Impl {
             std::fflush(stderr);
         }
         if (level > 1) return; // Do not turn routine stack warnings into UI notifications.
+        // An automatic refresh may win the race with a click. Keep the raw log
+        // on stderr and let the in-flight REGISTER report its actual outcome.
+        if (msg.contains("Unable to create/send REGISTER") && msg.contains("PJSIP_EBUSY")) return;
         QMetaObject::invokeMethod(
             eng->m_impl->dispatch,
             [eng, lvlStr, msg]() { emit eng->logMessage(lvlStr, msg); },
@@ -308,6 +313,7 @@ struct SipEngine::Impl {
             [eng, isReg, statusCode, reason]() {
                 if (eng->m_impl) {
                     eng->m_impl->registered = isReg;
+                    eng->m_impl->registrationPending = false;
                 }
                 emit eng->registrationStateChanged(isReg, statusCode, reason);
             },
@@ -854,7 +860,9 @@ struct SipEngine::Impl {
             accCfg.id = pj_str(idUtf8.data());
             accCfg.reg_uri = pj_str(regUriUtf8.data());
             accCfg.reg_timeout = 300;
-            accCfg.register_on_acc_add = cfg.password.isEmpty() ? PJ_FALSE : PJ_TRUE;
+            // Use the same checked send path for the first REGISTER and retries.
+            // pjsua_acc_add itself does not propagate errors from an automatic send.
+            accCfg.register_on_acc_add = PJ_FALSE;
             accCfg.transport_id = (cfg.useTcp && tcpTpId != PJSUA_INVALID_ID) ? tcpTpId : udpTpId;
 
             accCfg.cred_count = 1;
@@ -934,6 +942,8 @@ struct SipEngine::Impl {
         if (cfg.p2pMode) {
             registered = false;
             emit owner->registrationStateChanged(false, 0, QStringLiteral("P2P 直连模式"));
+        } else if (!cfg.password.isEmpty()) {
+            owner->reregister();
         }
 
         emitLog(QStringLiteral("INFO"),
@@ -1240,8 +1250,18 @@ void SipEngine::shutdown() {
         m_impl->probe = nullptr;
     }
     if (!m_impl->dispatch) return;
+    unsigned destroyFlags = 0;
     if (m_impl->initialized) {
         ensurePjThreadRegistered();
+        // Replacing an unanswered first REGISTER must not queue an unregister
+        // against the same busy transaction. Recheck PJSUA in case a 200 has
+        // arrived but its queued Qt callback hasn't run yet.
+        if (m_impl->registrationPending && !m_impl->registered && pjsua_call_get_count() == 0) {
+            pjsua_acc_info current{};
+            if (pjsua_acc_get_info(m_impl->accId, &current) == PJ_SUCCESS &&
+                (current.status < 200 || current.status >= 300))
+                destroyFlags = PJSUA_DESTROY_NO_NETWORK;
+        }
         stopCallRecording();
         togglePreview(false);
         m_impl->remoteFramePending.reset();
@@ -1254,10 +1274,11 @@ void SipEngine::shutdown() {
     m_impl->audioRoute = AudioRoute::Unavailable;
     m_impl->initialized = false;
     m_impl->registered = false;
+    m_impl->registrationPending = false;
     if (m_impl->sniffer.isRegistered()) m_impl->sniffer.unregisterModule();
     if (m_impl->created) {
         // PJMEDIA deinitializes all video factories after stopping the streams.
-        pjsua_destroy();
+        pjsua_destroy2(destroyFlags);
         m_impl->created = false;
     }
     {
@@ -1294,23 +1315,29 @@ bool SipEngine::applyAccountConfig(const AccountConfig& cfg) {
 }
 
 void SipEngine::reregister() {
-    if (!m_impl->initialized || m_impl->accId == PJSUA_INVALID_ID || m_impl->config.p2pMode) {
-        return;
-    }
-    ensurePjThreadRegistered();
-    const pj_status_t st = pjsua_acc_set_registration(m_impl->accId, PJ_TRUE);
-    if (st != PJ_SUCCESS) {
-        emit logMessage(QStringLiteral("WARN"),
-                        QStringLiteral("重新注册请求失败: %1").arg(pjStatusToString(st)));
-    }
+    requestRegistration(true);
 }
 
 void SipEngine::unregister() {
-    if (!m_impl->initialized || m_impl->accId == PJSUA_INVALID_ID || m_impl->config.p2pMode) {
+    requestRegistration(false);
+}
+
+void SipEngine::requestRegistration(bool renew) {
+    if (!m_impl->initialized || m_impl->accId == PJSUA_INVALID_ID || m_impl->config.p2pMode ||
+        m_impl->registrationPending || (renew && m_impl->config.password.isEmpty())) {
         return;
     }
     ensurePjThreadRegistered();
-    pjsua_acc_set_registration(m_impl->accId, PJ_FALSE);
+    const auto status = pjsua_acc_set_registration(m_impl->accId, renew ? PJ_TRUE : PJ_FALSE);
+    if (status == PJ_SUCCESS || status == PJSIP_EBUSY) {
+        m_impl->registrationPending = true;
+        emit registrationStarted(renew);
+    } else {
+        const auto reason = pjStatusToString(status);
+        QMetaObject::invokeMethod(m_impl->dispatch, [this, reason] {
+            emit registrationStateChanged(m_impl->registered, 0, reason);
+        }, Qt::QueuedConnection);
+    }
 }
 
 int SipEngine::makeCall(const QString& dstUri, bool withVideo) {
@@ -1943,6 +1970,10 @@ bool SipEngine::isInitialized() const {
 
 bool SipEngine::isRegistered() const {
     return m_impl->registered;
+}
+
+bool SipEngine::registrationPending() const {
+    return m_impl->registrationPending;
 }
 
 bool SipEngine::isMicMuted() const {

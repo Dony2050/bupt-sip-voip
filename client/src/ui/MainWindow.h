@@ -105,6 +105,7 @@ private:
     void refreshHistoryList();
     void refreshConversationsList();
     void refreshChatView();
+    QString registrationHint(int statusCode) const;
     void refreshHeaderBadges();
     void refreshVideoSourceLabels();
     void updateCallControlStates();
@@ -165,6 +166,8 @@ private:
     // Live runtime state
     bool engineInitialized_ = false;
     bool registered_ = false;
+    QTimer* registrationTimer_ = nullptr;
+    bool unregistering_ = false;
     int lastRegStatusCode_ = 0;
     QString lastRegReason_;
     int activeCallId_ = -1;

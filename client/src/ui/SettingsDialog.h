@@ -26,6 +26,8 @@ public:
 
     bupt::AccountConfig config() const;
     void loadConfig(const bupt::AccountConfig& cfg);
+    bool hasLanDraft() const { return lanRole_ != LanRole::None && !p2pModeCheck_->isChecked(); }
+    void prepareLan(bool host, const QString& previousServer = {}, int previousPort = 5060);
     void triggerNatProbe();
     void showApplyResult(bool success, const QString& text);
     void focusLocalAddress();
@@ -34,6 +36,7 @@ public slots:
     void updateNatProbeResult(const bupt::NatProbeResult& result);
 
 signals:
+    void presetEdited();
     void configApplied(const bupt::AccountConfig& cfg);
     void natProbeRequested(const bupt::AccountConfig& draftConfig);
 
@@ -43,10 +46,14 @@ private:
     void updateP2pFieldStates();
     void refreshLocalAddresses();
     void loadServerPreset(AccountConfig preset);
+    void updateLanHint();
     void resetNatProbe();
 
     SipEngine* engine_ = nullptr;
     bupt::AccountConfig baseConfig_;
+    enum class LanRole { None, Host, Join };
+    LanRole lanRole_ = LanRole::None;
+    QLabel* lanHint_ = nullptr;
 
     // Left Card: Account & Media
     QLineEdit* displayNameEdit_ = nullptr;

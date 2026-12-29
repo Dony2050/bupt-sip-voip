@@ -1599,6 +1599,12 @@ void MainWindow::refreshCaptureEndpoint() {
 QWidget* MainWindow::buildSettingsPage() {
     settingsPage_ = new SettingsPageWidget(config_, engine_, this);
     connect(settingsPage_, &SettingsPageWidget::configApplied, this, &MainWindow::applyNewConfig);
+    connect(settingsPage_, &SettingsPageWidget::presetEdited, this, [this] {
+        if (awaitingMode_) {
+            updatePresetComboFromConfig();
+            refreshHeaderBadges();
+        }
+    });
     auto* scroll = new QScrollArea(this);
     scroll->setFrameShape(QFrame::NoFrame);
     scroll->setWidgetResizable(true);
@@ -1610,6 +1616,20 @@ QWidget* MainWindow::buildSettingsPage() {
 
 void MainWindow::connectEngineSignals() {
     connect(engine_, &SipEngine::engineReady, this, &MainWindow::onEngineReady);
+    registrationTimer_ = new QTimer(this);
+    registrationTimer_->setSingleShot(true);
+    connect(registrationTimer_, &QTimer::timeout, this, [this] {
+        if (!engine_->registrationPending()) return;
+        refreshHeaderBadges();
+        showNotice(registrationHint(408));
+    });
+    connect(engine_, &SipEngine::registrationStarted, this, [this](bool renew) {
+        lastRegStatusCode_ = 0;
+        lastRegReason_.clear();
+        registrationTimer_->start(4500);
+        unregistering_ = !renew;
+        refreshHeaderBadges();
+    });
     connect(engine_, &SipEngine::registrationStateChanged, this, &MainWindow::onRegistrationStateChanged);
     connect(engine_, &SipEngine::incomingCall, this, &MainWindow::onIncomingCall);
     connect(engine_, &SipEngine::callStateChanged, this, &MainWindow::onCallStateChanged);
@@ -1659,6 +1679,10 @@ void MainWindow::selectPage(int index) {
         return;
     }
     currentPage_ = index;
+    if (awaitingMode_) {
+        updatePresetComboFromConfig();
+        refreshHeaderBadges();
+    }
     pageStack_->setCurrentIndex(index);
     if (navButtons_[index]) {
         navButtons_[index]->setChecked(true);
@@ -1745,10 +1769,36 @@ void MainWindow::onEngineReady(bool ok, const QString& message) {
     }
 }
 
+QString MainWindow::registrationHint(int statusCode) const {
+    const QString server = QStringLiteral("%1:%2").arg(config_.registrarHost).arg(config_.registrarPort);
+    if (statusCode == 401 || statusCode == 403 || statusCode == 407)
+        return QStringLiteral("认证失败，请核对分机 %1 的密码").arg(config_.username);
+    if (statusCode == 404)
+        return QStringLiteral("请确认 %1 上有分机 %2").arg(server, config_.username);
+    if (statusCode == 408) {
+        if (config_.username == "3004" && activeSceneKey(config_) == "lan" &&
+            SipEngine::isOwnIpv4(config_.registrarHost))
+            return QStringLiteral("服务器填成了本机地址。请点「加入 3004」，填主机 IP");
+        return QStringLiteral("%1 未响应，请核对主机 IP、端口和 SIP 服务").arg(server);
+    }
+    if (statusCode == 0)
+        return QStringLiteral("无法连接 %1，请核对服务器地址和网络").arg(server);
+    return QStringLiteral("注册失败（%1），请检查 %2 的服务和账号").arg(statusCode).arg(server);
+}
+
 void MainWindow::onRegistrationStateChanged(bool registered, int statusCode, const QString& reason) {
+    registrationTimer_->stop();
+    unregistering_ = false;
     registered_ = registered;
     lastRegStatusCode_ = statusCode;
     lastRegReason_ = reason;
+    if (!registered && !engine_->activeConfig().p2pMode && (statusCode == 0 || statusCode >= 300)) {
+        lastError_ = registrationHint(statusCode);
+        showNotice(lastError_);
+        if (currentPage_ == 4) settingsPage_->showApplyResult(false, lastError_);
+    } else if (registered && currentPage_ == 4) {
+        settingsPage_->showApplyResult(true, QStringLiteral("分机 %1 已注册").arg(config_.username));
+    }
     refreshHeaderBadges();
 }
 
@@ -2052,29 +2102,14 @@ void MainWindow::activatePresetByKey(const QString& key) {
         }
         return;
     } else if (key == QStringLiteral("lan")) {
-        const QString lanHost = resolveLanPresetHost();
-        nextCfg = AccountConfig::lanServerPreset(lanHost, user, pass, rememberedLocalPort_, rememberedTurnPort_);
-        nextCfg.profileName = config_.profileName;
-        nextCfg.copyMediaFrom(config_);
-        const QHostAddress ip(lanHost);
-        if (lanHost.isEmpty() || ip.isLoopback()) {
-            updatePresetComboFromConfig();
-            settingsPage_->loadConfig(nextCfg);
-            selectPage(4);
-            showNotice(QStringLiteral("未检测到可用局域网 IPv4，请连接 Wi-Fi/热点或手动输入服务器地址"));
-            return;
-        }
-        if (pass.isEmpty()) {
-            updatePresetComboFromConfig();
-            settingsPage_->loadConfig(nextCfg);
-            selectPage(4);
-            showNotice(QStringLiteral("请填写局域网服务器的分机密码，保存后切换"));
-            return;
-        }
-        if (applyNewConfig(nextCfg)) {
-            showNotice(QStringLiteral("已切至局域网 %1:%2，请将接入参数复制给对方")
-                           .arg(lanHost)
-                           .arg(nextCfg.registrarPort));
+        // The detected interface belongs to this computer, not necessarily
+        // the registrar. Do not register or tear down the live account on preview.
+        updatePresetComboFromConfig();
+        selectPage(4);
+        if (activeSceneKey(config_) != "lan" ||
+            (!registered_ && user == "3004" && SipEngine::isOwnIpv4(config_.registrarHost))) {
+            settingsPage_->prepareLan(false, customLanHost_ ? rememberedLanHost_ : QString(),
+                                      customLanHost_ ? rememberedLocalPort_ : 5060);
         }
         return;
     } else if (key == QStringLiteral("bupt")) {
@@ -2698,11 +2733,13 @@ void MainWindow::refreshHeaderBadges() {
     const QString localUri = engine_ ? engine_->localSipUri() : QString();
     const int port = engine_ ? engine_->boundSipPort() : config_.localUdpPort;
 
+    const bool pending = engine_ && engine_->registrationPending();
     if (localSession_->starting()) {
         regStatusPill_->setText(QStringLiteral("● 正在启动本地双端"));
         setPillStyle(regStatusPill_, "ringing");
     } else if (awaitingMode_) {
-        regStatusPill_->setText(QStringLiteral("● 待选择模式"));
+        regStatusPill_->setText(currentPage_ == 4 && settingsPage_->hasLanDraft()
+                                    ? QStringLiteral("● 待保存") : QStringLiteral("● 待选择模式"));
         setPillStyle(regStatusPill_, "offline");
     } else if (!engineInitialized_ && !lastError_.isEmpty()) {
         regStatusPill_->setText(QStringLiteral("● 引擎异常"));
@@ -2710,14 +2747,24 @@ void MainWindow::refreshHeaderBadges() {
     } else if (config_.p2pMode && engineInitialized_) {
         regStatusPill_->setText(QStringLiteral("● P2P 直连 · %1:%2").arg(config_.username).arg(port));
         setPillStyle(regStatusPill_, "p2p");
+    } else if (pending) {
+        const QString state = unregistering_ ? QStringLiteral("注销中") :
+                              registrationTimer_->isActive() ? QStringLiteral("注册中") : QStringLiteral("等待服务器");
+        regStatusPill_->setText(QStringLiteral("● %1 · %2").arg(state, config_.username));
+        setPillStyle(regStatusPill_, "ringing");
     } else if (registered_) {
         const QString hostText = config_.registrarPort > 0 && config_.registrarPort != 5060
                                      ? QStringLiteral("%1:%2").arg(config_.registrarHost).arg(config_.registrarPort)
                                      : config_.registrarHost;
         regStatusPill_->setText(QStringLiteral("● 已注册 %1@%2").arg(config_.username, hostText));
         setPillStyle(regStatusPill_, "online");
-    } else if (lastRegStatusCode_ >= 400) {
-        regStatusPill_->setText(QStringLiteral("● 注册失败 (%1)").arg(lastRegStatusCode_));
+    } else if (engineInitialized_ && config_.password.isEmpty()) {
+        regStatusPill_->setText(QStringLiteral("● 待填密码 · %1").arg(config_.username));
+        setPillStyle(regStatusPill_, "offline");
+    } else if (lastRegStatusCode_ >= 300 || (!lastRegStatusCode_ && !lastRegReason_.isEmpty())) {
+        regStatusPill_->setText(lastRegStatusCode_ == 408 ? QStringLiteral("● 注册超时 (408)") :
+                                lastRegStatusCode_ ? QStringLiteral("● 注册失败 (%1)").arg(lastRegStatusCode_)
+                                                   : QStringLiteral("● 注册连接失败"));
         setPillStyle(regStatusPill_, "danger");
     } else if (engineInitialized_) {
         regStatusPill_->setText(QStringLiteral("● 未注册 · %1").arg(config_.username));
@@ -2736,7 +2783,8 @@ void MainWindow::refreshHeaderBadges() {
         videoStage_->setLocalEndpointHint(uriText);
     }
     if (reregisterBtn_) {
-        reregisterBtn_->setEnabled(engineInitialized_ && !config_.p2pMode && !localSession_->starting());
+        reregisterBtn_->setEnabled(engineInitialized_ && !config_.p2pMode && !config_.password.isEmpty() &&
+                                   !pending && !localSession_->starting());
     }
 }
 
@@ -3005,8 +3053,8 @@ void MainWindow::updatePresetComboFromConfig() {
     presetCombo_->blockSignals(true);
     const int lanIdx = presetCombo_->findData(QStringLiteral("lan"));
     if (lanIdx >= 0) {
-        const QString lanHost = resolveLanPresetHost();
-        const bool hasLan = !lanHost.isEmpty() && !QHostAddress(lanHost).isLoopback();
+        const bool hasLan = activeSceneKey(config_) == "lan";
+        const auto lanHost = config_.registrarHost;
         presetCombo_->setItemText(lanIdx, hasLan ? QStringLiteral("局域网 (%1)").arg(lanHost)
                                                  : QStringLiteral("局域网跨设备"));
     }
@@ -3023,7 +3071,8 @@ void MainWindow::updatePresetComboFromConfig() {
     }
     const int idx = presetCombo_->findData(activeKey);
     if (idx >= 0) {
-        presetCombo_->setCurrentIndex(localSession_->starting() ? presetCombo_->findData("local") : (awaitingMode_ ? -1 : idx));
+        const int draft = currentPage_ == 4 && settingsPage_->hasLanDraft() ? lanIdx : -1;
+        presetCombo_->setCurrentIndex(localSession_->starting() ? presetCombo_->findData("local") : (awaitingMode_ ? draft : idx));
     }
     presetCombo_->blockSignals(false);
 }
@@ -3320,6 +3369,17 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
     const auto old = config_;
     auto next = cfg;
     next.profileName = storage_->profileName();
+    if (!next.p2pMode && next.registrarHost.trimmed().isEmpty()) {
+        settingsPage_->showApplyResult(false, QStringLiteral("请填写 SIP 服务器地址"));
+        return false;
+    }
+    if (!next.p2pMode && engine_->registrationPending() &&
+        next.registrarHost == old.registrarHost && next.registrarPort == old.registrarPort &&
+        next.username == old.username && next.password == old.password && next.useTcp == old.useTcp &&
+        next.localAddress == old.localAddress && next.localUdpPort == old.localUdpPort) {
+        settingsPage_->showApplyResult(false, QStringLiteral("正在注册，请等待响应或修改服务器地址"));
+        return false;
+    }
     if (!next.p2pMode && next.password.isEmpty()) {
         settingsPage_->showApplyResult(false, QStringLiteral("请填写登录密码"));
         updatePresetComboFromConfig();
@@ -3374,7 +3434,7 @@ bool MainWindow::applyNewConfig(const bupt::AccountConfig& cfg) {
         refreshChatView();
     }
     const QString savedTip = config_.p2pMode ? QStringLiteral("已保存，返回通话页复制本机 SIP 地址")
-                                              : QStringLiteral("已保存，注册结果见顶栏");
+                                              : QStringLiteral("已保存，正在注册 %1").arg(config_.username);
     settingsPage_->showApplyResult(ok && saved, ok && saved ? savedTip : QStringLiteral("应用失败，请检查配置"));
     updatePresetComboFromConfig();
     if (engineInitialized_ && config_.enableVideo && config_.usesVirtualSource()) engine_->togglePreview(true);
@@ -3456,6 +3516,9 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("ok")] = true;
         res[QStringLiteral("initialized")] = engine_ ? engine_->isInitialized() : false;
         res[QStringLiteral("registered")] = engine_ ? engine_->isRegistered() : registered_;
+        res["registrationPending"] = engine_->registrationPending();
+        res["registerEnabled"] = reregisterBtn_->isEnabled();
+        res["registrationLabel"] = regStatusPill_->text();
         res[QStringLiteral("regStatusCode")] = lastRegStatusCode_;
         res[QStringLiteral("regReason")] = lastRegReason_;
         res[QStringLiteral("p2pMode")] = config_.p2pMode;
@@ -3556,6 +3619,30 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
             presetCombo_->setCurrentIndex(idx);
             onHeaderPresetActivated(idx);
         }
+        return res;
+    }
+
+    // Opt-in smoke test for the actual form, including edits, validation and Save.
+    if (cmd == "lan_form" && qEnvironmentVariableIsSet("BUPT_LAN_TEST") && currentPage_ == 4) {
+        const auto role = obj.value("role").toString();
+        if (role == "host" || role == "join")
+            settingsPage_->findChild<QPushButton*>(role == "host" ? "lanHost" : "lanJoin")->click();
+        if (obj.contains("server")) {
+            auto* address = settingsPage_->findChild<QLineEdit*>("registrarHost");
+            address->selectAll();
+            address->insert(obj.value("server").toString());
+        }
+        if (obj.contains("serverPort"))
+            settingsPage_->findChild<QSpinBox*>("registrarPort")->setValue(obj.value("serverPort").toInt());
+        if (obj.value("apply").toBool()) settingsPage_->findChild<QPushButton*>("applySettings")->click();
+        const auto draft = settingsPage_->config();
+        res["user"] = draft.username;
+        res["server"] = draft.registrarHost;
+        res["port"] = draft.registrarPort;
+        res["localPort"] = draft.localUdpPort;
+        res["localAddress"] = draft.localAddress;
+        res["tcp"] = draft.useTcp;
+        res["ok"] = true;
         return res;
     }
 

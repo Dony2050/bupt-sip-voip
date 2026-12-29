@@ -119,7 +119,7 @@ SceneGuide buildSceneGuide(const QString& requestedKey, const AccountConfig& act
                                        : lan ? QStringLiteral("自动选网卡 / 0（自动）") : QStringLiteral("127.0.0.1 / 0（自动）"), false},
         };
         if (lan) {
-            g.subtitle = available ? QStringLiteral("在一台电脑上启动局域网 SIP 服务，所有设备连接同一网络。")
+            g.subtitle = available ? QStringLiteral("开服务的电脑选「主机 3001」，另一台选「加入 3004」。")
                                    : QStringLiteral("请先连接 Wi-Fi 或热点，或在设置中填写服务器地址。");
             peer.heading = QStringLiteral("其他设备 · 任选一组用户名 / 密码");
             QStringList accounts;
@@ -133,13 +133,13 @@ SceneGuide buildSceneGuide(const QString& requestedKey, const AccountConfig& act
             add(QStringLiteral("手机端"), QStringLiteral("3003"));
             add(QStringLiteral("电脑端"), QStringLiteral("3004"));
             add(QStringLiteral("其他设备"), QStringLiteral("3006"));
-            peer.note = QStringLiteral("填上方服务器地址和端口。每台用不同账号，认证域填 bupt-voip。");
+            peer.note = QStringLiteral("服务器填上方地址，本机 IP 留空。每台使用不同账号。");
             g.dialTip = QStringLiteral("注册后，本机拨对方分机号，对方拨 %1。").arg(user);
             g.defaults = QStringLiteral("服务器局域网 IP · 端口 %1 · UDP · 本机端口 0\n主机 3001，手机 3003，电脑 3004，其他 3006")
                              .arg(defaults.registrarPort);
             if (current && available) {
                 g.copyText = QStringLiteral("局域网｜连接同一网络\n服务器地址 %1\n端口 %2 · %3，认证域 bupt-voip\n"
-                                            "任选一组未用的用户名 / 密码\n%4\n本机 IP 自动，端口 0。注册后拨 %5。")
+                                            "任选一组未用的用户名 / 密码\n%4\n服务器填上方地址。本机 IP 自动，端口 0。注册后拨 %5。")
                                  .arg(host).arg(port).arg(protocol, accounts.join(QLatin1Char('\n')), user);
             }
         } else {
