@@ -269,7 +269,7 @@ dialog header{display:flex;align-items:center;justify-content:space-between;padd
       <li><p><small>同一页 · 右侧「STUN 地址映射」</small>点 <b>探测映射</b><br>等「Binding 成功」</p>
         <button class="shot" data-img="ice-default" data-view="671 432 516 88" data-box="1079 447 84 38"></button></li>
       <li><p><small>3001 拨 3002 · 接听后</small>点 <b>诊断</b> → <b>媒体路径</b><br>看音频、视频的 ICE 候选对</p>
-        <button class="shot" data-img="sip" data-view="672 331 365 68" data-box="876 352 82 38"></button></li>
+        <button class="shot" data-img="capture-inspector" data-view="672 364 365 68" data-box="876 379 82 38"></button></li>
     </ol>
     <p class="finish">测试中继时先挂断。两端勾选「仅用中继（实验）」→ 保存并应用 → 重拨，查看 relay。</p>
   </article>
@@ -278,29 +278,29 @@ dialog header{display:flex;align-items:center;justify-content:space-between;padd
 <section class="sheet" data-title="诊断与抓包">
   <article id="diagnostics" data-nav="诊断与导出">
     <h2>看通话质量，导出日志<span>诊断</span></h2>
-    <p class="prep">通话接通后点左侧「诊断」。上方看时延和丢包率，下方按这三步操作。</p>
+    <p class="prep">接通后点「诊断」→「通话质量与信令」。上方看时延和丢包率。</p>
     <ol>
       <li><p><small>「SIP / SDP 信令记录」右侧</small>点 <b>媒体路径</b><br>看音视频收发包数是否增长</p>
-        <button class="shot" data-img="sip" data-view="667 331 383 69" data-box="876 352 82 38"></button></li>
+        <button class="shot" data-img="capture-inspector" data-view="667 364 383 69" data-box="876 379 82 38"></button></li>
       <li><p><small>媒体明细 · 右上角</small>点 <b>定位信令</b><br>选 <b>INVITE</b> 行看详情</p>
-        <button class="shot" data-img="media" data-view="877 347 321 107" data-box="1024 394 82 38"></button></li>
+        <button class="shot" data-img="capture-media" data-view="877 366 321 107" data-box="1024 421 82 38"></button></li>
       <li><p><small>回「通话」挂断 → 再进「诊断」</small>点 <b>导出日志</b> → 选保存位置</p>
-        <button class="shot" data-img="sip" data-view="863 331 340 67" data-box="1106 352 82 38"></button></li>
+        <button class="shot" data-img="capture-inspector" data-view="863 366 340 67" data-box="1106 379 82 38"></button></li>
     </ol>
     <p class="finish">打开保存的日志，找本次呼叫的 INVITE 和挂断时的 BYE。</p>
   </article>
-  <article id="packets" data-nav="看抓包">
-    <h2>查看一次完整呼叫<span>抓包复核</span></h2>
-    <p class="prep">打开项目里的 <a href="抓包复核.html#03" target="_blank" rel="noopener">docs/抓包复核.html</a>，用已保存的实验样本演示。</p>
+  <article id="packets" data-nav="现场抓包">
+    <h2>现场抓 SIP 报文<span>网络抓包</span></h2>
+    <p class="prep">先选通话模式。Mac 需要 ChmodBPF，Windows 需要 Npcap。显示「信令副本」时未抓到网卡原始帧。</p>
     <ol>
-      <li><p><small>网页 · 左侧列表</small>选 <b>03 代理呼叫、按键与保持</b></p>
-        <button class="shot" data-img="trace" data-view="0 171 250 97" data-box="9 208 231 48"></button></li>
-      <li><p><small>上方「信令与 SDP」</small>点 <b>#13 INVITE</b> 这一行<br>看右侧的地址和音视频端口</p>
-        <button class="shot" data-img="trace" data-view="278 622 439 74" data-box="289 626 339 65"></button></li>
-      <li><p><small>同一页 · 上方标签</small>点 <b>媒体与 RTCP</b> → 选 <b>3001 音频</b><br>看「电话事件」里的按键</p>
-        <button class="shot" data-img="trace" data-view="273 262 344 83" data-box="387 281 105 46"></button></li>
+      <li><p><small>左侧「诊断」→「网络抓包」</small>点 <b>开始抓包</b>，自动选网卡<br>要看注册，再点右上角 <b>重新注册</b></p>
+        <button class="shot" data-img="capture-ready" data-view="860 113 339 65" data-box="993 127 84 38"></button></li>
+      <li><p><small>回「通话」→ 拨号 → 接听 → 挂断</small>点顶部 <b>抓包中</b> 返回<br>点 <b>停止抓包</b> → <b>导出 pcapng</b></p>
+        <button class="shot" data-img="capture-live" data-view="864 115 336 65" data-box="993 127 84 38,1079 127 107 38"></button></li>
+      <li><p><small>左侧呼叫时序 → 点 INVITE</small>右侧看 <b>简短解释和原文</b><br>点 <b>定位 SDP</b> 看音视频端口</p>
+        <button class="shot" data-img="capture" data-view="629 213 572 115" data-box="1099 224 87 38,640 260 366 56"></button></li>
     </ol>
-    <p class="finish">切到 01 看注册，04 / 05 对比直连和中继，07 看拒接与忙线，14 看丢包。</p>
+    <p class="finish">P2P 直接拨号。用 Wireshark 打开文件，输入 sip 查看信令。<a href="抓包复核.html#03" target="_blank" rel="noopener">历史样本见抓包复核页</a></p>
   </article>
 </section>
 </main>

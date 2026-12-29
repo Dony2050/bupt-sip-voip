@@ -34,18 +34,24 @@ BUPT-SipPhone · Apple Silicon 便携版
   ICE 实验需 coturn，使用 ./demo/start_dual_demo.command --virtual --ice。
   脚本需要 Python。使用 ./demo/stop_demo.command 停止脚本启动的进程。
 
+现场抓包
+  安装 Wireshark 附带的 ChmodBPF，确认本机有抓包权限。
+  进入「诊断」→「网络抓包」→「开始抓包」。拨号、接听、挂断后，点顶部「抓包中」返回。
+  停止抓包，选一行看简短说明与脱敏原文，点「导出 pcapng」保存原始帧。
+  若显示「信令副本」，导出文件只有脱敏的应用层消息。原始抓包请勿公开分享。
+
 离线核验
   shasum -a 256 BUPT-SipPhone-macos-arm64.zip
   codesign --verify --deep --strict BUPT-SipPhone.app
   BUPT-SipPhone.app/Contents/MacOS/BUPT-SipPhone --self-test --null-audio --local-ip 127.0.0.1
 
-应用源码    45ca6f729cb78e18973f649a888a8cbe5250346a
+应用源码    a99e25c814c9d32f4250b880403425c4f563a63a
 ZIP SHA-256
-ac680b0147253fe00f2a8a766dcb40bc78e1e3350b05ed1b84233d6db61d2373
+b673a6e78ff41cbb351f94ec1ca6e1af5c6edb5e41914efcf417998ce909fd05
 程序 SHA-256
-8a3c75e17efa251417ce04935cd32b607280c9310a2d552d5190e7995c17fe8a
+a8dbb45a7f93bbeb378a76938e38ad0babdccbe3029147f8d96e42d3e8fc2b35
 内置本地服务 SHA-256
-9b47c48fde8e7ae5f716cdf1744036ad648646bad51113f35a28cd1b93f01922
+d96fa7371c8b0cd1296d5015749efa3a24fb654274d03e5a0aa77b713721c486
 
 mach-o.json 列出 11 个 arm64 对象的最低系统版本及摘要。依赖许可见 Resources/Notices。
 verification 包含系统启动测试、本地双端、9 个通信场景、3 段录音、10 轮独立 ICE 和原生窗口网卡直连。

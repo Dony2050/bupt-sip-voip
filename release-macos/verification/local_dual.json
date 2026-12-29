@@ -1,26 +1,26 @@
 {
-  "commit": "45ca6f729cb78e18973f649a888a8cbe5250346a",
-  "binarySha256": "8a3c75e17efa251417ce04935cd32b607280c9310a2d552d5190e7995c17fe8a",
+  "commit": "a99e25c814c9d32f4250b880403425c4f563a63a",
+  "binarySha256": "a8dbb45a7f93bbeb378a76938e38ad0babdccbe3029147f8d96e42d3e8fc2b35",
   "system": "Darwin",
   "qtPlatform": "offscreen",
-  "startedUtc": "2026-12-28T14:44:00.827952+00:00",
+  "startedUtc": "2026-12-29T05:43:28.348211+00:00",
   "calls": [
     {
       "caller": "3001",
       "video": false,
       "samples": [
         {
-          "callId": "8FB798FD-D230-41F3-AC49-D276881F68AE",
+          "callId": "D38FA618-E09F-4B01-9BE9-E82FA557E0C8",
           "audioTx": 7,
-          "audioRx": 7,
+          "audioRx": 6,
           "remoteFrames": 0,
           "videoTx": 0,
           "videoRx": 0
         },
         {
-          "callId": "8FB798FD-D230-41F3-AC49-D276881F68AE",
-          "audioTx": 12,
-          "audioRx": 13,
+          "callId": "D38FA618-E09F-4B01-9BE9-E82FA557E0C8",
+          "audioTx": 18,
+          "audioRx": 19,
           "remoteFrames": 0,
           "videoTx": 0,
           "videoRx": 0
@@ -32,20 +32,20 @@
       "video": true,
       "samples": [
         {
-          "callId": "92552489-3491-4FBE-B78B-1FCF219E887C",
-          "audioTx": 23,
-          "audioRx": 23,
+          "callId": "3B5EB2A0-6678-4594-A190-A822B0FD042C",
+          "audioTx": 33,
+          "audioRx": 32,
           "remoteFrames": 2,
-          "videoTx": 5,
-          "videoRx": 20
+          "videoTx": 9,
+          "videoRx": 31
         },
         {
-          "callId": "92552489-3491-4FBE-B78B-1FCF219E887C",
-          "audioTx": 23,
-          "audioRx": 23,
+          "callId": "3B5EB2A0-6678-4594-A190-A822B0FD042C",
+          "audioTx": 33,
+          "audioRx": 33,
           "remoteFrames": 3,
-          "videoTx": 20,
-          "videoRx": 5
+          "videoTx": 44,
+          "videoRx": 12
         }
       ]
     },
@@ -54,17 +54,17 @@
       "video": false,
       "samples": [
         {
-          "callId": "81EAA6E1-B01E-4B5C-BEBC-83A2B46EE8CE",
-          "audioTx": 21,
-          "audioRx": 22,
+          "callId": "819C23FA-FE61-4987-A0D6-602F98EB9E5C",
+          "audioTx": 1,
+          "audioRx": 1,
           "remoteFrames": 0,
           "videoTx": 0,
           "videoRx": 0
         },
         {
-          "callId": "81EAA6E1-B01E-4B5C-BEBC-83A2B46EE8CE",
-          "audioTx": 18,
-          "audioRx": 17,
+          "callId": "819C23FA-FE61-4987-A0D6-602F98EB9E5C",
+          "audioTx": 20,
+          "audioRx": 21,
           "remoteFrames": 0,
           "videoTx": 0,
           "videoRx": 0
@@ -72,7 +72,11 @@
       ]
     }
   ],
-  "port": 55203,
-  "fallbackPort": 52089,
+  "port": 60826,
+  "p2pPorts": [
+    5062,
+    5062
+  ],
+  "fallbackPort": 53696,
   "passed": true
 }

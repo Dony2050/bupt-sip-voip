@@ -1,7 +1,7 @@
 {
-  "commit": "45ca6f729cb78e18973f649a888a8cbe5250346a",
-  "binarySha256": "8a3c75e17efa251417ce04935cd32b607280c9310a2d552d5190e7995c17fe8a",
-  "startedUtc": "2026-12-28T14:52:53.301904+00:00",
+  "commit": "a99e25c814c9d32f4250b880403425c4f563a63a",
+  "binarySha256": "a8dbb45a7f93bbeb378a76938e38ad0babdccbe3029147f8d96e42d3e8fc2b35",
+  "startedUtc": "2026-12-29T05:42:55.113485+00:00",
   "launch": "macOS LaunchServices",
   "start": {
     "activeScene": "",
@@ -18,16 +18,16 @@
     "companionPid": 0,
     "localServerPort": 0,
     "dialTarget": "",
-    "localUri": "sip:3004@127.0.0.1:62299"
+    "localUri": "sip:3004@127.0.0.1:61001"
   },
   "pair": [
     {
       "activeScene": "local",
       "initialized": true,
       "registered": true,
-      "companionPid": 5676,
-      "localServerPort": 64850,
-      "dialTarget": "sip:3002@127.0.0.1:64850"
+      "companionPid": 21895,
+      "localServerPort": 49404,
+      "dialTarget": "sip:3002@127.0.0.1:49404"
     },
     {
       "activeScene": "local",
@@ -35,15 +35,15 @@
       "registered": true,
       "companionPid": 0,
       "localServerPort": 0,
-      "dialTarget": "sip:3001@127.0.0.1:64850"
+      "dialTarget": "sip:3001@127.0.0.1:49404"
     }
   ],
   "ivr": {
     "confirmed": true,
     "audioActive": true,
-    "audioTx": 31,
-    "audioRx": 38,
-    "callId": "57EDF5B1-83ED-4739-9D7E-1F8DEF5075B4"
+    "audioTx": 18,
+    "audioRx": 20,
+    "callId": "1D9D707C-FBD1-4F3A-BA5B-1C9D2A245FF1"
   },
   "passed": true
 }

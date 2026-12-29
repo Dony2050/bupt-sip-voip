@@ -1,89 +1,193 @@
 {
-    "commit":  "45ca6f729cb78e18973f649a888a8cbe5250346a",
-    "binarySha256":  "74e1ab7303f5f913e7c1bfc1af0d7b40acd9cba2d64d9585cf14622d1f2934bd",
-    "system":  "Windows",
-    "qtPlatform":  "windows",
-    "windowsVersion":  "10.0.26200.0",
-    "startedUtc":  "2026-12-28T15:02:56.7641097Z",
-    "calls":  [
-                  {
-                      "samples":  [
-                                      {
-                                          "callId":  "ec7884e890e64019b4c01cfbca1cf1f9",
-                                          "audioTx":  22,
-                                          "audioRx":  21,
-                                          "remoteFrames":  0,
-                                          "videoTx":  0,
-                                          "videoRx":  0
-                                      },
-                                      {
-                                          "callId":  "ec7884e890e64019b4c01cfbca1cf1f9",
-                                          "audioTx":  32,
-                                          "audioRx":  32,
-                                          "remoteFrames":  0,
-                                          "videoTx":  0,
-                                          "videoRx":  0
-                                      }
-                                  ],
-                      "caller":  "3001",
-                      "video":  false
-                  },
-                  {
-                      "samples":  [
-                                      {
-                                          "callId":  "0d0610e077934464806b28bb481f48a8",
-                                          "audioTx":  34,
-                                          "audioRx":  35,
-                                          "remoteFrames":  2,
-                                          "videoTx":  67,
-                                          "videoRx":  63
-                                      },
-                                      {
-                                          "callId":  "0d0610e077934464806b28bb481f48a8",
-                                          "audioTx":  36,
-                                          "audioRx":  36,
-                                          "remoteFrames":  1,
-                                          "videoTx":  72,
-                                          "videoRx":  71
-                                      }
-                                  ],
-                      "caller":  "3002",
-                      "video":  true
-                  },
-                  {
-                      "samples":  [
-                                      {
-                                          "callId":  "b1127289d7974cd3ab4fbf507ace6513",
-                                          "audioTx":  22,
-                                          "audioRx":  23,
-                                          "remoteFrames":  0,
-                                          "videoTx":  0,
-                                          "videoRx":  0
-                                      },
-                                      {
-                                          "callId":  "b1127289d7974cd3ab4fbf507ace6513",
-                                          "audioTx":  23,
-                                          "audioRx":  22,
-                                          "remoteFrames":  0,
-                                          "videoTx":  0,
-                                          "videoRx":  0
-                                      }
-                                  ],
-                      "caller":  "3001",
-                      "video":  false
-                  }
-              ],
-    "startupMs0":  14800,
-    "port":  5060,
-    "firstPid":  12240,
-    "reselectedPid":  12240,
-    "reopenedPid":  11012,
-    "p2pSwitchMs":  6154,
-    "startupMs1":  7164,
-    "fallbackPort":  57988,
-    "singleExeSha256":  "b0c93e6a71c120d69f0bacd77295f875b2d23142b4b0172ddebbfe83fa735bf9",
-    "singleFileOnly":  true,
-    "reusedCache":  true,
-    "extractedOnFirstRun":  true,
-    "passed":  true
+  "commit": "a99e25c814c9d32f4250b880403425c4f563a63a",
+  "system": "Windows",
+  "qtPlatform": "windows",
+  "windowsVersion": "10.0.26200.0",
+  "startedUtc": "2026-12-29T06:02:39.8195206Z",
+  "calls": [
+    {
+      "caller": "3001",
+      "video": false,
+      "samples": [
+        {
+          "callId": "7e8126264e164723b097bf33f14432a9",
+          "audioTx": 27,
+          "audioRx": 25,
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0
+        },
+        {
+          "callId": "7e8126264e164723b097bf33f14432a9",
+          "audioTx": 21,
+          "audioRx": 22,
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0
+        }
+      ]
+    },
+    {
+      "caller": "3002",
+      "video": true,
+      "samples": [
+        {
+          "callId": "8425e4bfd4f44fd5a8116d0730b4b236",
+          "audioTx": 32,
+          "audioRx": 32,
+          "videoTx": 34,
+          "videoRx": 13,
+          "remoteFrames": 3
+        },
+        {
+          "callId": "8425e4bfd4f44fd5a8116d0730b4b236",
+          "audioTx": 33,
+          "audioRx": 33,
+          "videoTx": 19,
+          "videoRx": 58,
+          "remoteFrames": 2
+        }
+      ]
+    },
+    {
+      "caller": "3001",
+      "video": false,
+      "samples": [
+        {
+          "callId": "03f8aea079c743e28a999b1f228e5881",
+          "audioTx": 26,
+          "audioRx": 27,
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0
+        },
+        {
+          "callId": "03f8aea079c743e28a999b1f228e5881",
+          "audioTx": 27,
+          "audioRx": 27,
+          "videoTx": 0,
+          "videoRx": 0,
+          "remoteFrames": 0
+        }
+      ]
+    }
+  ],
+  "transitions": [
+    {
+      "scene": "local",
+      "seconds": 18.6362939,
+      "port": 5060,
+      "pid": 7104,
+      "registered": true
+    },
+    {
+      "scene": "local",
+      "seconds": 0.1323295,
+      "port": 5060,
+      "pid": 7104,
+      "registered": true
+    },
+    {
+      "scene": "local",
+      "seconds": 5.1802794,
+      "port": 5060,
+      "pid": 708,
+      "registered": true
+    },
+    {
+      "scene": "p2p",
+      "seconds": 8.281643599999999,
+      "port": 5062,
+      "localServerPort": 0,
+      "companionPid": 0
+    },
+    {
+      "scene": "local",
+      "seconds": 9.408633499999999,
+      "port": 5060,
+      "pid": 424,
+      "registered": true
+    },
+    {
+      "scene": "p2p",
+      "seconds": 4.2022856,
+      "port": 5062,
+      "localServerPort": 0,
+      "companionPid": 0
+    },
+    {
+      "scene": "local",
+      "seconds": 8.5145121,
+      "port": 5060,
+      "pid": 5988,
+      "registered": true
+    },
+    {
+      "scene": "p2p",
+      "seconds": 4.7783919,
+      "port": 5062,
+      "localServerPort": 0,
+      "companionPid": 0
+    },
+    {
+      "scene": "local",
+      "seconds": 4.9403822,
+      "port": 5060,
+      "pid": 6172,
+      "registered": true
+    },
+    {
+      "scene": "local",
+      "seconds": 8.1009634,
+      "port": 59252,
+      "pid": 6352,
+      "registered": true
+    }
+  ],
+  "singleExeSha256": "d61701dd9c257221bedeaef84857dc12de98a2bda14f0038c00a024470b5ea1d",
+  "singleFileOnly": true,
+  "cacheWasPresent": false,
+  "binarySha256": "4d1d6814dcca4023f426857a9f3698aa86c068b813389b4788f9dacbe2a3dca9",
+  "extractedOnFirstRun": true,
+  "cacheStamp": 624511008000000000,
+  "port": 5060,
+  "firstPid": 7104,
+  "reselectedPid": 7104,
+  "reopenedPid": 708,
+  "lesson": "#7   INVITE  ·  发起呼叫\n3001 邀请 3002 通话。SDP 列出可用的媒体参数。\n音频端口 19156",
+  "capture": {
+    "active": false,
+    "cmd": "capture",
+    "frames": 20,
+    "messages": [
+      "1 REGISTER / 20143 REGISTER",
+      "2 401 Unauthorized / 20143 REGISTER",
+      "3 REGISTER / 20144 REGISTER",
+      "4 200 OK / 20144 REGISTER",
+      "5 OPTIONS / 3 OPTIONS",
+      "6 200 OK / 3 OPTIONS",
+      "7 INVITE / 13829 INVITE",
+      "8 100 Trying / 13829 INVITE",
+      "9 180 Ringing / 13829 INVITE",
+      "10 200 OK / 13829 INVITE",
+      "11 ACK / 13829 ACK",
+      "12 BYE / 9894 BYE",
+      "13 200 OK / 9894 BYE",
+      "14 INVITE / 30592 INVITE",
+      "15 100 Trying / 30592 INVITE",
+      "16 180 Ringing / 30592 INVITE",
+      "17 200 OK / 30592 INVITE",
+      "18 ACK / 30592 ACK",
+      "19 BYE / 11840 BYE",
+      "20 200 OK / 11840 BYE"
+    ],
+    "notice": "",
+    "ok": true,
+    "wire": true
+  },
+  "p2pSwitch": true,
+  "verifiedPortReleaseCycles": 3,
+  "reusedCache": true,
+  "fallbackPort": 59252,
+  "passed": true
 }

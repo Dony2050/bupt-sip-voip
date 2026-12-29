@@ -166,6 +166,39 @@ def check_single_exe(build, vm):
           "Missing single-file launch or repeat launch in Windows VM")
 
 
+def check_capture_records(mac, win, vm):
+    report = load(ROOT / "docs/抓包实测.json")
+    check(report["verified"] and report["commit"] == mac["commit"] == win["commit"] and
+          report["binarySha256"] == {"mac": mac["binarySha256"], "win": win["binarySha256"]},
+          "Capture records belong to a different build")
+    local = report["macLocal"]
+    check(local["passed"] and local["binarySha256"] == mac["binarySha256"] and
+          {"REGISTER", "INVITE", "180 INVITE", "200 INVITE", "ACK", "BYE", "200 BYE"} <= set(local["verified"]),
+          "Incomplete Mac loopback capture")
+    panel = vm["capture"]
+    check(panel["wire"] and not panel["active"] and panel["frames"] == report["windowsLocal"]["frames"] and
+          len(panel["messages"]) == report["windowsLocal"]["verifiedMessages"], "Windows loopback mismatch")
+    modes = vm["transitions"]
+    direct = [i for i, m in enumerate(modes) if m["scene"] == "p2p"]
+    check(len(direct) == vm["verifiedPortReleaseCycles"] >= 3 and
+          all(modes[i]["port"] == 5062 and not modes[i]["localServerPort"] and not modes[i]["companionPid"]
+              and i + 1 < len(modes) and modes[i + 1]["scene"] == "local" and modes[i + 1]["registered"]
+              for i in direct), "Missing Windows P2P port reuse after opening the local helper")
+    for side in ("windowsLocal", "macDirect", "windowsDirect"):
+        trace = report[side]
+        rows = trace["messages"]
+        numbers = [m["frame"] for m in rows]
+        check(trace["interface"] and rows and len(rows) == trace["verifiedMessages"] and
+              numbers == sorted(set(numbers)) and 0 < numbers[0] <= numbers[-1] <= trace["frames"] and
+              any(m["method"] == "INVITE" and m["sdp"] for m in rows), f"Incomplete SIP capture on {side}")
+
+    def events(side):
+        return Counter((m["method"], m["sequence"], m["sdp"]) for m in report[side]["messages"])
+
+    check(report["matchedBothSides"] and events("macDirect") == events("windowsDirect"),
+          "Different messages in the two P2P traces")
+
+
 def main():
     release = load(ROOT / "docs/桌面发行校验.json")
     mac, win = release["macos"], release["windows"]
@@ -205,6 +238,8 @@ def main():
                       for s in run["samples"].values()), "Missing ICE media")
     interop = ROOT / "docs/p2p-interop"
     check_current_p2p(interop / "desktop.json", mac, win)
+    check_capture_records(mac, win, vm)
+    print("SIP 回环抓包与两端直连报文记录校验通过")
     print(f'{mac["commit"]}  发行包、平台回归、本地双端与 Mac / Windows 双向直连校验通过')
     # The original voice, video, firewall and recording trials predate the new startup flow.
     builds = load(interop / "builds.json")

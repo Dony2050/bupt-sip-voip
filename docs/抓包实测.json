@@ -1,0 +1,454 @@
+{
+  "commit": "a99e25c814c9d32f4250b880403425c4f563a63a",
+  "binarySha256": {
+    "mac": "a8dbb45a7f93bbeb378a76938e38ad0babdccbe3029147f8d96e42d3e8fc2b35",
+    "win": "4d1d6814dcca4023f426857a9f3698aa86c068b813389b4788f9dacbe2a3dca9"
+  },
+  "macLocal": {
+    "startedUtc": "2026-12-29T05:43:01.397070+00:00",
+    "binarySha256": "a8dbb45a7f93bbeb378a76938e38ad0babdccbe3029147f8d96e42d3e8fc2b35",
+    "passed": true,
+    "frames": 13,
+    "verified": [
+      "REGISTER",
+      "401 REGISTER",
+      "REGISTER",
+      "200 REGISTER",
+      "OPTIONS",
+      "200 OPTIONS",
+      "INVITE",
+      "100 INVITE",
+      "180 INVITE",
+      "200 INVITE",
+      "ACK",
+      "BYE",
+      "200 BYE"
+    ]
+  },
+  "macLanSameHost": {
+    "interface": "本机回环 · lo0",
+    "sha256": "5571e3e0060d69a1f1b0fa9a6c5728d65450a54287e862c56c0d9f5e42b26ec6",
+    "frames": 13,
+    "verifiedMessages": 13,
+    "fragmentedDatagrams": 0,
+    "messages": [
+      {
+        "frame": 1,
+        "method": "REGISTER",
+        "sequence": 36108,
+        "sdp": false
+      },
+      {
+        "frame": 2,
+        "method": "401 REGISTER",
+        "sequence": 36108,
+        "sdp": false
+      },
+      {
+        "frame": 3,
+        "method": "REGISTER",
+        "sequence": 36109,
+        "sdp": false
+      },
+      {
+        "frame": 4,
+        "method": "200 REGISTER",
+        "sequence": 36109,
+        "sdp": false
+      },
+      {
+        "frame": 5,
+        "method": "OPTIONS",
+        "sequence": 3,
+        "sdp": false
+      },
+      {
+        "frame": 6,
+        "method": "200 OPTIONS",
+        "sequence": 3,
+        "sdp": false
+      },
+      {
+        "frame": 7,
+        "method": "INVITE",
+        "sequence": 29082,
+        "sdp": true
+      },
+      {
+        "frame": 8,
+        "method": "100 INVITE",
+        "sequence": 29082,
+        "sdp": false
+      },
+      {
+        "frame": 9,
+        "method": "180 INVITE",
+        "sequence": 29082,
+        "sdp": false
+      },
+      {
+        "frame": 10,
+        "method": "200 INVITE",
+        "sequence": 29082,
+        "sdp": true
+      },
+      {
+        "frame": 11,
+        "method": "ACK",
+        "sequence": 29082,
+        "sdp": false
+      },
+      {
+        "frame": 12,
+        "method": "BYE",
+        "sequence": 5972,
+        "sdp": false
+      },
+      {
+        "frame": 13,
+        "method": "200 BYE",
+        "sequence": 5972,
+        "sdp": false
+      }
+    ]
+  },
+  "windowsLocal": {
+    "interface": "本机回环 · Npcap",
+    "sha256": "c7199483268ef085e3726a3dde71efd9d2c65e96f12935e5b765f03c14eb4337",
+    "frames": 20,
+    "verifiedMessages": 20,
+    "fragmentedDatagrams": 0,
+    "messages": [
+      {
+        "frame": 1,
+        "method": "REGISTER",
+        "sequence": 20143,
+        "sdp": false
+      },
+      {
+        "frame": 2,
+        "method": "401 REGISTER",
+        "sequence": 20143,
+        "sdp": false
+      },
+      {
+        "frame": 3,
+        "method": "REGISTER",
+        "sequence": 20144,
+        "sdp": false
+      },
+      {
+        "frame": 4,
+        "method": "200 REGISTER",
+        "sequence": 20144,
+        "sdp": false
+      },
+      {
+        "frame": 5,
+        "method": "OPTIONS",
+        "sequence": 3,
+        "sdp": false
+      },
+      {
+        "frame": 6,
+        "method": "200 OPTIONS",
+        "sequence": 3,
+        "sdp": false
+      },
+      {
+        "frame": 7,
+        "method": "INVITE",
+        "sequence": 13829,
+        "sdp": true
+      },
+      {
+        "frame": 8,
+        "method": "100 INVITE",
+        "sequence": 13829,
+        "sdp": false
+      },
+      {
+        "frame": 9,
+        "method": "180 INVITE",
+        "sequence": 13829,
+        "sdp": false
+      },
+      {
+        "frame": 10,
+        "method": "200 INVITE",
+        "sequence": 13829,
+        "sdp": true
+      },
+      {
+        "frame": 11,
+        "method": "ACK",
+        "sequence": 13829,
+        "sdp": false
+      },
+      {
+        "frame": 12,
+        "method": "BYE",
+        "sequence": 9894,
+        "sdp": false
+      },
+      {
+        "frame": 13,
+        "method": "200 BYE",
+        "sequence": 9894,
+        "sdp": false
+      },
+      {
+        "frame": 14,
+        "method": "INVITE",
+        "sequence": 30592,
+        "sdp": true
+      },
+      {
+        "frame": 15,
+        "method": "100 INVITE",
+        "sequence": 30592,
+        "sdp": false
+      },
+      {
+        "frame": 16,
+        "method": "180 INVITE",
+        "sequence": 30592,
+        "sdp": false
+      },
+      {
+        "frame": 17,
+        "method": "200 INVITE",
+        "sequence": 30592,
+        "sdp": true
+      },
+      {
+        "frame": 18,
+        "method": "ACK",
+        "sequence": 30592,
+        "sdp": false
+      },
+      {
+        "frame": 19,
+        "method": "BYE",
+        "sequence": 11840,
+        "sdp": false
+      },
+      {
+        "frame": 20,
+        "method": "200 BYE",
+        "sequence": 11840,
+        "sdp": false
+      }
+    ]
+  },
+  "macDirect": {
+    "interface": "bridge100",
+    "sha256": "a331f250fc1b3be5b21cf7e7a0602f5857659bf064a298b65e88a8e46b2ecf70",
+    "frames": 15,
+    "verifiedMessages": 14,
+    "fragmentedDatagrams": 1,
+    "messages": [
+      {
+        "frame": 1,
+        "method": "INVITE",
+        "sequence": 1848,
+        "sdp": true
+      },
+      {
+        "frame": 2,
+        "method": "100 INVITE",
+        "sequence": 1848,
+        "sdp": false
+      },
+      {
+        "frame": 3,
+        "method": "180 INVITE",
+        "sequence": 1848,
+        "sdp": false
+      },
+      {
+        "frame": 4,
+        "method": "200 INVITE",
+        "sequence": 1848,
+        "sdp": true
+      },
+      {
+        "frame": 5,
+        "method": "ACK",
+        "sequence": 1848,
+        "sdp": false
+      },
+      {
+        "frame": 6,
+        "method": "BYE",
+        "sequence": 1849,
+        "sdp": false
+      },
+      {
+        "frame": 7,
+        "method": "200 BYE",
+        "sequence": 1849,
+        "sdp": false
+      },
+      {
+        "frame": 9,
+        "method": "INVITE",
+        "sequence": 23640,
+        "sdp": true
+      },
+      {
+        "frame": 10,
+        "method": "100 INVITE",
+        "sequence": 23640,
+        "sdp": false
+      },
+      {
+        "frame": 11,
+        "method": "180 INVITE",
+        "sequence": 23640,
+        "sdp": false
+      },
+      {
+        "frame": 12,
+        "method": "200 INVITE",
+        "sequence": 23640,
+        "sdp": true
+      },
+      {
+        "frame": 13,
+        "method": "ACK",
+        "sequence": 23640,
+        "sdp": false
+      },
+      {
+        "frame": 14,
+        "method": "BYE",
+        "sequence": 23641,
+        "sdp": false
+      },
+      {
+        "frame": 15,
+        "method": "200 BYE",
+        "sequence": 23641,
+        "sdp": false
+      }
+    ]
+  },
+  "windowsDirect": {
+    "interface": "以太网",
+    "sha256": "2437ecf23cc58f084c722639cb77458c6e62f41d0bc8e949c8d2f40b33108da5",
+    "frames": 15,
+    "verifiedMessages": 14,
+    "fragmentedDatagrams": 1,
+    "messages": [
+      {
+        "frame": 1,
+        "method": "INVITE",
+        "sequence": 1848,
+        "sdp": true
+      },
+      {
+        "frame": 2,
+        "method": "100 INVITE",
+        "sequence": 1848,
+        "sdp": false
+      },
+      {
+        "frame": 3,
+        "method": "180 INVITE",
+        "sequence": 1848,
+        "sdp": false
+      },
+      {
+        "frame": 4,
+        "method": "200 INVITE",
+        "sequence": 1848,
+        "sdp": true
+      },
+      {
+        "frame": 5,
+        "method": "ACK",
+        "sequence": 1848,
+        "sdp": false
+      },
+      {
+        "frame": 6,
+        "method": "BYE",
+        "sequence": 1849,
+        "sdp": false
+      },
+      {
+        "frame": 7,
+        "method": "200 BYE",
+        "sequence": 1849,
+        "sdp": false
+      },
+      {
+        "frame": 9,
+        "method": "INVITE",
+        "sequence": 23640,
+        "sdp": true
+      },
+      {
+        "frame": 10,
+        "method": "100 INVITE",
+        "sequence": 23640,
+        "sdp": false
+      },
+      {
+        "frame": 11,
+        "method": "180 INVITE",
+        "sequence": 23640,
+        "sdp": false
+      },
+      {
+        "frame": 12,
+        "method": "200 INVITE",
+        "sequence": 23640,
+        "sdp": true
+      },
+      {
+        "frame": 13,
+        "method": "ACK",
+        "sequence": 23640,
+        "sdp": false
+      },
+      {
+        "frame": 14,
+        "method": "BYE",
+        "sequence": 23641,
+        "sdp": false
+      },
+      {
+        "frame": 15,
+        "method": "200 BYE",
+        "sequence": 23641,
+        "sdp": false
+      }
+    ]
+  },
+  "matchedBothSides": true,
+  "macTCP": {
+    "frames": 40,
+    "applicationMessages": 13,
+    "sha256": "9456864d05cb2ad387e2661fa3f57040e0c91847b4dfb6d28e7dc098063771f1",
+    "verifiedStream": 0,
+    "verifiedSipFrames": [
+      1,
+      3,
+      5,
+      7,
+      9,
+      11,
+      13,
+      15,
+      23,
+      27,
+      29,
+      35,
+      37
+    ]
+  },
+  "analyzer": "TShark (Wireshark) 4.6.9 (v4.6.9-0-g2d548b197c75).",
+  "verified": true
+}

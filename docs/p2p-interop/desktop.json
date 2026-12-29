@@ -1,9 +1,9 @@
 {
-  "startedUtc": "2026-12-28T15:05:31.658186+00:00",
-  "commit": "45ca6f729cb78e18973f649a888a8cbe5250346a",
+  "startedUtc": "2026-12-29T06:08:42.812751+00:00",
+  "commit": "a99e25c814c9d32f4250b880403425c4f563a63a",
   "binarySha256": {
-    "mac": "8a3c75e17efa251417ce04935cd32b607280c9310a2d552d5190e7995c17fe8a",
-    "win": "74e1ab7303f5f913e7c1bfc1af0d7b40acd9cba2d64d9585cf14622d1f2934bd"
+    "mac": "a8dbb45a7f93bbeb378a76938e38ad0babdccbe3029147f8d96e42d3e8fc2b35",
+    "win": "4d1d6814dcca4023f426857a9f3698aa86c068b813389b4788f9dacbe2a3dca9"
   },
   "start": {
     "mac": {
@@ -15,12 +15,12 @@
       "packetCount": 0
     },
     "win": {
-      "localUri": "sip:3004@10.211.55.3:5068",
       "activeScene": "p2p",
+      "localUri": "sip:3004@10.211.55.3:5068",
       "registered": false,
-      "packetCount": 0,
+      "companionPid": 0,
       "localServerPort": 0,
-      "companionPid": 0
+      "packetCount": 0
     }
   },
   "calls": [
@@ -29,9 +29,9 @@
       "video": false,
       "first": {
         "mac": {
-          "callId": "0CA6C842-187F-4EE3-8B1B-58D8B0A67F03",
-          "audioTx": 32,
-          "audioRx": 32,
+          "callId": "C7D00795-B73A-44A1-AAC8-B00E5F832854",
+          "audioTx": 19,
+          "audioRx": 19,
           "remoteFrames": 0,
           "videoTx": 0,
           "videoRx": 0,
@@ -44,9 +44,9 @@
           "remoteHeight": -1
         },
         "win": {
-          "callId": "0CA6C842-187F-4EE3-8B1B-58D8B0A67F03",
-          "audioTx": 14,
-          "audioRx": 28,
+          "callId": "C7D00795-B73A-44A1-AAC8-B00E5F832854",
+          "audioTx": 8,
+          "audioRx": 8,
           "remoteFrames": 0,
           "videoTx": 0,
           "videoRx": 0,
@@ -61,9 +61,9 @@
       },
       "last": {
         "mac": {
-          "callId": "0CA6C842-187F-4EE3-8B1B-58D8B0A67F03",
-          "audioTx": 39,
-          "audioRx": 38,
+          "callId": "C7D00795-B73A-44A1-AAC8-B00E5F832854",
+          "audioTx": 44,
+          "audioRx": 44,
           "remoteFrames": 0,
           "videoTx": 0,
           "videoRx": 0,
@@ -76,9 +76,9 @@
           "remoteHeight": -1
         },
         "win": {
-          "callId": "0CA6C842-187F-4EE3-8B1B-58D8B0A67F03",
-          "audioTx": 39,
-          "audioRx": 40,
+          "callId": "C7D00795-B73A-44A1-AAC8-B00E5F832854",
+          "audioTx": 36,
+          "audioRx": 36,
           "remoteFrames": 0,
           "videoTx": 0,
           "videoRx": 0,
@@ -97,12 +97,12 @@
       "video": true,
       "first": {
         "mac": {
-          "callId": "4d5eb97b866b44a69f58ad42f59c3124",
-          "audioTx": 32,
-          "audioRx": 32,
-          "remoteFrames": 1,
-          "videoTx": 13,
-          "videoRx": 38,
+          "callId": "985dac83a3554f1abf6c29fa2538443a",
+          "audioTx": 13,
+          "audioRx": 14,
+          "remoteFrames": 3,
+          "videoTx": 7,
+          "videoRx": 7,
           "confirmed": true,
           "localUri": "sip:3001@10.211.55.2:5062",
           "videoActive": true,
@@ -112,12 +112,12 @@
           "remoteHeight": 480
         },
         "win": {
-          "callId": "4d5eb97b866b44a69f58ad42f59c3124",
-          "audioTx": 33,
-          "audioRx": 33,
+          "callId": "985dac83a3554f1abf6c29fa2538443a",
+          "audioTx": 29,
+          "audioRx": 29,
           "remoteFrames": 3,
-          "videoTx": 51,
-          "videoRx": 22,
+          "videoTx": 12,
+          "videoRx": 11,
           "confirmed": true,
           "localUri": "sip:3004@10.211.55.3:5068",
           "videoActive": true,
@@ -129,12 +129,12 @@
       },
       "last": {
         "mac": {
-          "callId": "4d5eb97b866b44a69f58ad42f59c3124",
-          "audioTx": 39,
-          "audioRx": 39,
-          "remoteFrames": 27,
-          "videoTx": 64,
-          "videoRx": 177,
+          "callId": "985dac83a3554f1abf6c29fa2538443a",
+          "audioTx": 40,
+          "audioRx": 40,
+          "remoteFrames": 52,
+          "videoTx": 73,
+          "videoRx": 76,
           "confirmed": true,
           "localUri": "sip:3001@10.211.55.2:5062",
           "videoActive": true,
@@ -144,12 +144,12 @@
           "remoteHeight": 480
         },
         "win": {
-          "callId": "4d5eb97b866b44a69f58ad42f59c3124",
-          "audioTx": 40,
-          "audioRx": 40,
-          "remoteFrames": 43,
-          "videoTx": 193,
-          "videoRx": 71,
+          "callId": "985dac83a3554f1abf6c29fa2538443a",
+          "audioTx": 50,
+          "audioRx": 50,
+          "remoteFrames": 108,
+          "videoTx": 139,
+          "videoRx": 141,
           "confirmed": true,
           "localUri": "sip:3004@10.211.55.3:5068",
           "videoActive": true,
@@ -163,8 +163,8 @@
   ],
   "macResponse": 180,
   "winRing": {
-    "currentCallId": 0,
     "incomingCallId": 0,
+    "currentCallId": 0,
     "packetCount": 3
   },
   "passed": true
