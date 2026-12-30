@@ -220,7 +220,7 @@ def check_lan_registration(mac, win):
           [("mac", False), ("win", True)], "Missing LAN ringing or return call")
     for side, user in (("mac", "3001"), ("win", "3004")):
         start = record["start"][side]
-        check(start["activeScene"] == "lan" and start["registered"] and start["regStatusCode"] == 200 and
+        check(start["activeScene"] in ("lan", "campus_lan") and start["registered"] and start["regStatusCode"] == 200 and
               start["localUri"].startswith(f"sip:{user}@") and record["registrationCount"][user] >= 1,
               f"LAN registration failed on {side}")
         events = Counter(m["method"] for m in record["wire"][side]["messages"])

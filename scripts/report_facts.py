@@ -7,8 +7,12 @@ from __future__ import annotations
 
 from collections import Counter
 import json
+from pathlib import Path
 import re
 from xml.etree import ElementTree as ET
+
+
+SUPPLEMENT = Path("docs/抓包与媒体测量附表.md")
 
 
 def need(condition, what):
@@ -22,8 +26,15 @@ def markdown_tables(markdown):
         need(number not in tables, f"duplicate table {number}")
         tables[number] = [[c.strip() for c in row.strip("|").split("|")]
                           for i, row in enumerate(block.splitlines()) if i != 1]
-    need(len(tables) == 20, "expected 20 numbered tables")
+    captions = re.findall(r"^\*\*表 (\d+-\d+)", markdown, re.M)
+    need(tables and list(tables) == captions, "missing, duplicate or malformed numbered table")
     return tables
+
+
+def contributions(tables):
+    found = [r for r in tables.values() if r[0][0] == "工作环节"]
+    need(len(found) == 1, "expected one team contribution table")
+    return found[0]
 
 
 def compare_word(markdown, tables, doc, relationships):
@@ -50,7 +61,7 @@ def compare_word(markdown, tables, doc, relationships):
                if r.get("TargetMode") == "External" and r.get("Type", "").endswith("/hyperlink")}
     refs = [targets.get(value) for link in doc.findall(".//{*}hyperlink")
             for name, value in link.attrib.items() if name.endswith("}id")]
-    need(len(wanted) == 17 and refs == wanted, "Word reference links")
+    need(len(wanted) == len(set(wanted)) == 11 and refs == wanted, "Word reference links")
 
 
 def negotiations(case):
@@ -118,27 +129,28 @@ def nat_rows(data, outside):
 
 
 def compare_upgrade(markdown, data, timeline):
-    """Check the narrative referring to table 5-4, including the actual pause."""
-    match = re.search(r"^## 5\.5\s+(.*?)(?=^# )", markdown, re.M | re.S)
-    need(match is not None, "missing 5.5")
+    """Validate both descriptions of the negotiation and the measured pause."""
+    match = re.search(r"^## (?:样本 09 的视频启停|5\.1　区分视频停发和网络丢包)\s+"
+                      r"(.*?)(?=^## |^我们在路由器上)", markdown, re.M | re.S)
+    need(match is not None, "missing sample 09")
     section = match.group(1)
     key = next(k for k in data["captures"] if k.startswith("09_"))
     case = data["captures"][key]
     calls = list(negotiations(case))
-    need(len(calls) >= 7, "5.5 missing negotiations")
+    need(len(calls) >= 7, "sample 09 missing negotiations")
     voice, upgrade, send = calls[:3]
     accepted = next(s for s in upgrade[1]["sdp"] if s["kind"] == "video")
     need(accepted["direction"] == "recvonly" and
-         re.findall(r"视频端口为 (\d+)", section) == [str(accepted["port"])], "5.5 video port")
+         re.findall(r"视频端口为 (\d+)", section) == [str(accepted["port"])], "sample 09 video port")
     track_no = next(i for i, s in enumerate(case["streams"]) if s["kind"] == "video" and s["user"] == "3002")
     rows = timeline["files"][key]["tracks"][track_no]
     a, b = max(zip(rows, rows[1:]), key=lambda pair: pair[1][1] - pair[0][1])
     cited = [int(x) for x in re.findall(r"#(\d+)", section)]
     expected = [p["frame"] for p in (voice[1], upgrade[0], upgrade[1], send[0], send[1],
                                      calls[4][0], calls[6][1])]
-    need(cited == expected + [a[0], b[0]], "5.5 referenced frames")
+    need(cited == expected + [a[0], b[0]], "sample 09 referenced frames")
     need((b[2] - a[2]) % 65536 == 1 and f"{(b[1] - a[1])/1000:.3f} ms" in section,
-         "5.5 pause interval")
+         "sample 09 pause interval")
 
 
 def measurement_columns(root, data, timeline):
@@ -216,8 +228,65 @@ def measurement_columns(root, data, timeline):
 
 
 def compare_measurements(root, tables, data, timeline):
-    for number, (columns, expected) in measurement_columns(root, data, timeline).items():
+    measured = measurement_columns(root, data, timeline)
+    need(tables.keys() == measured.keys(), "supplement table index")
+    for number, (columns, expected) in measured.items():
         actual = [tuple(row[columns]) for row in tables[number][1:]]
         ordered = number in ("4-1", "4-2", "5-4", "6-1")
         match = actual == expected if ordered else Counter(actual) == Counter(expected)
         need(match, f"table {number} vs. observations")
+
+def compare_field_report(root, md, tables, data, timeline):
+    """Match the short report to the Mac call history, SIP events, P2P run and captures."""
+    need(list(tables) == ["1-1", "2-1", "2-2", "3-1", "4-1", "4-2", "5-1"], "report table index")
+    compare_upgrade(md, data, timeline)
+    field = json.loads((root / "docs/双机通话实验.json").read_text(encoding="utf-8"))
+    events = field["kamailio"]
+
+    def video(end, mode, from_a):
+        calls = [c for c in field["clientHistory"] if c["end"] == end]
+        need(len(calls) == 1, f"missing or repeated Mac call at {end}")
+        c = calls[0]
+        need(c["mode"] == mode and c["fromA"] == from_a and c["video"] and c["status"] == 200
+             and c["seconds"] > 0, f"Mac call at {end}")
+        return c
+
+    campus = [video("17:13:53", "campus", False), video("17:30:57", "campus", True)]
+    need(tables["2-2"][1:] == [["A → B" if c["fromA"] else "B → A", c["direction"] + "视频",
+                                c["end"], str(c["seconds"]) + " 秒", "正常挂断（200）"] for c in campus],
+         "table 2-2 vs. Mac history")
+    durations = []
+    for start, end, from_a in (("17:25:01", "17:25:25", False), ("17:25:52", "17:26:13", True)):
+        durations.append(str(video(end, "vps", from_a)["seconds"]) + " 秒")
+        src, dst, tx, rx = ("3001", "3004", "tcp", "udp") if from_a else ("3004", "3001", "udp", "tcp")
+        messages = [e[9:] for e in events if start <= e[:8] <= end]
+        expected = [f"forward INVITE {src} to {dst} via {tx}", f"reply INVITE 180 via {rx}",
+                    f"reply INVITE 200 via {rx}", f"forward BYE {dst} to {src} via {rx}",
+                    f"reply BYE 200 via {tx}"]
+        need(start in md and list(dict.fromkeys(m for m in messages if m in expected)) == expected,
+             f"VPS call at {start}")
+    need("和 ".join(durations) in md, "VPS durations")
+    for label, user in (("A", "3001"), ("B", "3004")):
+        seconds = [int(e[3:5])*60 + int(e[6:8]) for e in events
+                   if "17:15:16" <= e[:8] <= "17:18:32" and e[9:].startswith(f"registered {user} via ")]
+        need(len(seconds) > 1, f"missing {label} renewals")
+        maximum = max(b - a for a, b in zip(seconds, seconds[1:]))
+        need(f"{label} 成功注册 {len(seconds)} 次，最大间隔 {maximum} 秒" in md, "VPS renewals")
+
+    p2p = json.loads((root / "docs/p2p-interop/desktop.json").read_text(encoding="utf-8"))
+    voice, video_call = p2p["calls"]
+    need(p2p["passed"] and not voice["video"] and voice["caller"] == "mac" and
+         video_call["video"] and video_call["caller"] == "win", "P2P call direction")
+    for call in (voice, video_call):
+        mac, win = (call["last"][k] for k in ("mac", "win"))
+        need(mac["callId"] == win["callId"] and all(p["confirmed"] and not p["registered"] and
+             p["localUri"] in md and min(p["audioRx"], p["audioTx"]) > 0 for p in (mac, win)),
+             "P2P addresses or media")
+    frames = [video_call["last"][k]["remoteFrames"] for k in ("mac", "win")]
+    need(min(frames) > 0 and f"{frames[0]} 帧和 {frames[1]} 帧" in md, "P2P decoded frames")
+
+    measured = measurement_columns(root, data, timeline)
+    paths = [(r[0].split("（")[0], *r[1:-1], r[-1].rsplit(" ", 1)[0]) for r in tables["4-1"][1:]]
+    need(paths == measured["6-2"][1], "table 4-1 vs. ICE candidates")
+    streams = [r[:3] + r[4:] for r in measured["5-1"][1]]
+    need(Counter(map(tuple, tables["4-2"][1:])) == Counter(streams), "table 4-2 vs. RTP streams")

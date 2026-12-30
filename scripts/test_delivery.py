@@ -11,7 +11,8 @@ import report_facts
 from package_submission import allowed
 from verify_delivery import (BASIC, DECK, REPORT, ROOT, STAMPS, WIN_ZIP, WINDOWS_DIR,
                              check_archived_evidence, check_contributions, check_run, check_stamps,
-                             check_windows_files, check_long_call, load, notes_path, parse_args, verify)
+                             check_windows_files, check_long_call, contribution_part, load, notes_path,
+                             parse_args, slide_order, verify)
 
 
 class SnapshotTests(unittest.TestCase):
@@ -138,7 +139,7 @@ class SnapshotTests(unittest.TestCase):
     def test_reject_wrong_report_values(self):
         data = load(ROOT / "captures/analysis_summary.json")
         timeline = load(ROOT / "docs/媒体时间轴.json")
-        original = (ROOT / (REPORT + ".md")).read_text(encoding="utf-8")
+        original = (ROOT / report_facts.SUPPLEMENT).read_text(encoding="utf-8")
         tables = report_facts.markdown_tables(original)
         report_facts.compare_measurements(ROOT, tables, data, timeline)
         for number, column in (("4-1", 2), ("4-2", 2), ("5-1", 4), ("5-2", 3), ("5-3", 3), ("5-4", 4),
@@ -152,13 +153,29 @@ class SnapshotTests(unittest.TestCase):
     def test_video_paragraph_must_match_capture_even_when_table_is_correct(self):
         data = load(ROOT / "captures/analysis_summary.json")
         timeline = load(ROOT / "docs/媒体时间轴.json")
-        md = (ROOT / (REPORT + ".md")).read_text(encoding="utf-8")
+        md = (ROOT / report_facts.SUPPLEMENT).read_text(encoding="utf-8")
         report_facts.compare_upgrade(md, data, timeline)
-        before, after = md.split("## 5.5", 1)
+        before, after = md.split("## 样本 09 的视频启停", 1)
         for field in ("#", "视频端口为 "):
-            wrong = before + "## 5.5" + after.replace(field, field + "99", 1)
-            with self.assertRaisesRegex(ValueError, "5.5"):
+            wrong = before + "## 样本 09 的视频启停" + after.replace(field, field + "99", 1)
+            with self.assertRaisesRegex(ValueError, "sample 09"):
                 report_facts.compare_upgrade(wrong, data, timeline)
+
+    def test_field_report_must_match_observations(self):
+        data = load(ROOT / "captures/analysis_summary.json")
+        timeline = load(ROOT / "docs/媒体时间轴.json")
+        md = (ROOT / (REPORT + ".md")).read_text(encoding="utf-8")
+        report_facts.compare_field_report(ROOT, md, report_facts.markdown_tables(md), data, timeline)
+        for actual, incorrect, error in (("17:13:53", "17:13:54", "table 2-2"),
+                                         ("19 秒和 17 秒", "19 秒和 37 秒", "VPS durations"),
+                                         ("最大间隔 32 秒", "最大间隔 33 秒", "VPS renewals"),
+                                         ("52 帧和 88 帧", "52 帧和 89 帧", "P2P decoded"),
+                                         ("#1586", "#1587", "sample 09"),
+                                         ("21295 ↔ 22495", "21295 ↔ 22496", "table 4-1"),
+                                         ("67F959AC", "67F959AD", "table 4-2")):
+            with self.subTest(value=actual), self.assertRaisesRegex(ValueError, error):
+                wrong = md.replace(actual, incorrect, 1)
+                report_facts.compare_field_report(ROOT, wrong, report_facts.markdown_tables(wrong), data, timeline)
 
     def test_register_and_nat_report_require_the_right_transactions(self):
         data = load(ROOT / "captures/analysis_summary.json")
@@ -243,10 +260,11 @@ class SnapshotTests(unittest.TestCase):
     def test_contributions_match_report_readme_and_linked_notes(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         md = (ROOT / (REPORT + ".md")).read_text(encoding="utf-8")
-        table = report_facts.markdown_tables(md)["3-2"]
+        table = report_facts.contributions(report_facts.markdown_tables(md))
         with ZipFile(ROOT / (DECK + ".pptx")) as z:
-            slide = ET.fromstring(z.read("ppt/slides/slide10.xml"))
-            notes = "".join(ET.fromstring(z.read(notes_path(z, 10))).itertext())
+            part = contribution_part(z, slide_order(z))
+            slide = ET.fromstring(z.read(f"ppt/slides/slide{part}.xml"))
+            notes = "".join(ET.fromstring(z.read(notes_path(z, part))).itertext())
         check_contributions(readme, table, slide, notes)
         with self.assertRaisesRegex(ValueError, "README"):
             check_contributions(readme.replace(table[1][1], "other"), table, slide, notes)

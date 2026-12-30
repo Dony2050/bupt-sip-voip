@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.20)
 
 project(BUPT-SipPhone
-    VERSION 2.1.0
+    VERSION 2.2.0
     DESCRIPTION "BUPT Computer Networks Audio/Video SIP Softphone powered by PJSIP 2.18 and Qt 6"
     LANGUAGES C CXX
 )
@@ -144,6 +144,7 @@ add_executable(BUPT-SipPhone
     ${BUPT_UI_SOURCES}
     ${BUPT_RESOURCES}
 )
+target_compile_definitions(BUPT-SipPhone PRIVATE BUPT_VERSION="${PROJECT_VERSION}")
 
 # Source builds run the same server with the developer's Python. Portable
 # applications use the frozen helper installed by the platform packager.

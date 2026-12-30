@@ -19,6 +19,9 @@
 
 #include <pjsua-lib/pjsua.h>
 
+// PJSIP's runtime setting is documented in pjsip/sip_config.h.
+extern "C" pj_bool_t pjsip_include_allow_hdr_in_dlg;
+
 #include <algorithm>
 #include <atomic>
 #include <cmath>
@@ -214,6 +217,80 @@ struct SipEngine::Impl {
     bool registered = false;
     // Owned by the Qt thread. Final callbacks are queued to this stack's dispatch object.
     bool registrationPending = false;
+    qint64 registrationDeadline = 0;
+    qint64 registrationStartedAt = 0;
+    qint64 requestSentAt = 0;
+    QString registerCseq;
+    bool challenged = false;
+    bool expired = false;
+    quintptr registrationTransport = 0;
+    bool explicitUnregister = false;
+    bool registeredBefore = false;
+    bool routeLost = false;
+    qint64 nextRouteCheck = 0;
+    QString candidateAddress;
+
+    void beginRegister(bool renew) {
+        if (registrationPending) return;
+        registrationPending = true;
+        registrationStartedAt = QDateTime::currentMSecsSinceEpoch();
+        requestSentAt = 0;
+        registerCseq.clear();
+        challenged = false;
+        explicitUnregister = !renew;
+        emit owner->registrationStarted(renew);
+    }
+
+    void invalidateRegistration(const QString& reason, int code = 0) {
+        registered = false;
+        expired = true;
+        registrationDeadline = 0;
+        registrationTransport = 0;
+        emit owner->registrationStateChanged(false, code, reason);
+    }
+
+    void checkRoute() {
+        if (!initialized || !config.isVps() || !config.localAddress.isEmpty() ||
+            explicitUnregister || config.password.isEmpty()) return;
+        const auto now = QDateTime::currentMSecsSinceEpoch();
+        if (now < nextRouteCheck) return;
+        nextRouteCheck = now + 2000;
+        const auto routed = resolveLocalIpv4(config.registrarHost);
+        if (routed == localIp && !routeLost) {
+            candidateAddress.clear();
+            return;
+        }
+        if (!SipEngine::isOwnIpv4(localIp) && !routeLost) {
+            routeLost = true;
+            invalidateRegistration(QStringLiteral("本机网络地址已变更"));
+        }
+        if (QHostAddress(routed).isLoopback() || currentCallId.load() != PJSUA_INVALID_ID) return;
+        if (candidateAddress != routed) {
+            candidateAddress = routed;
+            return;
+        }
+        // The transport is explicitly bound to the old IP. Re-registering
+        // that same socket cannot move it from Wi-Fi to a hotspot.
+        nextRouteCheck = now + 10000;
+        emit owner->networkRebindNeeded();
+    }
+
+    void observeRegistration(const SipPacketRecord& rec) {
+        if (!initialized || config.p2pMode || !rec.cseq.endsWith(" REGISTER", Qt::CaseInsensitive)) return;
+        // PJSIP refreshes via its own timer. These REGISTERs do not go through
+        // requestRegistration(). Retransmissions must not restart our clock.
+        if (rec.outgoing && !rec.response) {
+            if (!registrationPending) beginRegister(true);
+            if (registerCseq != rec.cseq) {
+                requestSentAt = rec.epochMs;
+                registerCseq = rec.cseq;
+            }
+        } else if (!rec.outgoing && rec.response && registrationPending && registerCseq == rec.cseq) {
+            const auto code = rec.methodOrStatus.left(3).toInt();
+            if (code == 401 || code == 407) challenged = true;
+        }
+    }
+
     AudioRoute audioRoute = AudioRoute::Unavailable;
     bool micMuted = false;
     float micGain = 1.0f;
@@ -227,6 +304,18 @@ struct SipEngine::Impl {
 
     std::atomic_bool videoAllowed{false};
     std::atomic_bool cameraConsent{false};
+    // Only the UI thread owns this state. The user may cancel the request
+    // while the previous offer/answer exchange or TURN allocation completes.
+    struct VideoUpgrade {
+        int call = PJSUA_INVALID_ID;
+        qint64 deadline = 0;
+        qint64 retryAt = 0;
+        int attempts = 0;
+        bool inFlight = false;
+        bool openedPreview = false;
+        bool callee = false;
+    } upgrade;
+    static constexpr int StartingOutgoing = -2;
     std::atomic<int> currentCallId{PJSUA_INVALID_ID};
     pjmedia_vid_dev_index qtRenderDevId = PJMEDIA_VID_INVALID_DEV;
     pjmedia_vid_dev_index previewCapDev = PJMEDIA_VID_INVALID_DEV;
@@ -277,10 +366,26 @@ struct SipEngine::Impl {
         // An automatic refresh may win the race with a click. Keep the raw log
         // on stderr and let the in-flight REGISTER report its actual outcome.
         if (msg.contains("Unable to create/send REGISTER") && msg.contains("PJSIP_EBUSY")) return;
+        // Re-INVITE contention is handled by the per-call request below.
+        if (msg.contains("another media operation is in progress") ||
+            (msg.contains("Unable to create re-INVITE") && msg.contains("PJ_EINVALIDOP"))) return;
         QMetaObject::invokeMethod(
             eng->m_impl->dispatch,
             [eng, lvlStr, msg]() { emit eng->logMessage(lvlStr, msg); },
             Qt::QueuedConnection);
+    }
+
+    static void onTransportState(pjsip_transport* tp, pjsip_transport_state state,
+                                 const pjsip_transport_state_info*) {
+        auto* eng = activeEngine();
+        if (!eng || !tp || state != PJSIP_TP_STATE_DISCONNECTED) return;
+        const auto transport = reinterpret_cast<quintptr>(tp);
+        QMetaObject::invokeMethod(eng->m_impl->dispatch, [eng, transport] {
+            auto& impl = *eng->m_impl;
+            if (impl.config.useTcp && impl.registered && impl.registrationTransport == transport &&
+                !impl.explicitUnregister)
+                impl.invalidateRegistration(QStringLiteral("SIP TCP 连接已断开"));
+        }, Qt::QueuedConnection);
     }
 
     static void onRegState2(pjsua_acc_id accId, pjsua_reg_info* info) {
@@ -293,8 +398,14 @@ struct SipEngine::Impl {
         int statusCode = 0;
         QString reason;
         bool isReg = false;
+        unsigned ttl = 0;
+        quintptr transport = 0;
+        const auto receivedAt = QDateTime::currentMSecsSinceEpoch();
         if (info && info->cbparam) {
             const auto& response = *info->cbparam;
+            ttl = response.expiration;
+            if (response.rdata)
+                transport = reinterpret_cast<quintptr>(response.rdata->tp_info.transport);
             statusCode = response.code;
             reason = response.status == PJ_SUCCESS ? pjStrToQString(response.reason) : pjStatusToString(response.status);
             // A successful removal also returns 200. ai.expires can be the
@@ -302,6 +413,7 @@ struct SipEngine::Impl {
             isReg = info->renew && !response.is_unreg && response.status == PJ_SUCCESS &&
                     statusCode >= 200 && statusCode < 300 && response.expiration > 0;
         } else if (pjsua_acc_get_info(accId, &ai) == PJ_SUCCESS) {
+            ttl = ai.expires;
             statusCode = static_cast<int>(ai.status);
             reason = pjStrToQString(ai.status_text);
             isReg = ai.status >= 200 && ai.status < 300 && ai.expires > 0 &&
@@ -310,12 +422,29 @@ struct SipEngine::Impl {
 
         QMetaObject::invokeMethod(
             eng->m_impl->dispatch,
-            [eng, isReg, statusCode, reason]() {
-                if (eng->m_impl) {
-                    eng->m_impl->registered = isReg;
-                    eng->m_impl->registrationPending = false;
-                }
-                emit eng->registrationStateChanged(isReg, statusCode, reason);
+            [eng, isReg, statusCode, reason, ttl, transport, receivedAt, accId]() {
+                auto& impl = *eng->m_impl;
+                if (impl.accId != accId || !impl.initialized) return;
+                const bool valid = isReg && ttl > 0 && ttl != PJSIP_REGC_EXPIRATION_NOT_SPECIFIED;
+                // The server may already have processed the first copy of a
+                // retransmitted request. Never extend a lease by the retry time.
+                const auto base = impl.requestSentAt > 0 ? qMin(impl.requestSentAt, receivedAt) : receivedAt;
+                // A lost UDP renewal reply does not cancel the prior binding.
+                // Retain only the time left on the last confirmed lease.
+                const bool uncertain = impl.config.isVps() && !impl.config.useTcp && !impl.explicitUnregister &&
+                                       statusCode == 408 && !valid && eng->isRegistered();
+                if (!uncertain)
+                    impl.registrationDeadline = valid ? base + qint64(ttl) * 1000 : 0;
+                impl.registrationTransport = valid ? transport : 0;
+                impl.registered = !impl.routeLost && (valid || uncertain) &&
+                                  impl.registrationDeadline > QDateTime::currentMSecsSinceEpoch();
+                impl.expired = !impl.registered && (valid || impl.expired || impl.registeredBefore) &&
+                               !impl.explicitUnregister;
+                impl.registeredBefore = impl.registered || (!impl.explicitUnregister && impl.registeredBefore);
+                impl.registrationPending = false;
+                impl.registrationStartedAt = impl.requestSentAt = 0;
+                impl.challenged = false;
+                emit eng->registrationStateChanged(impl.registered, statusCode, reason);
             },
             Qt::QueuedConnection);
     }
@@ -349,6 +478,97 @@ struct SipEngine::Impl {
             },
             Qt::QueuedConnection);
         pjsua_call_answer(callId, 180, nullptr, nullptr);
+    }
+
+    void cancelUpgrade(const QString& reason = {}) {
+        if (upgrade.call < 0) return;
+        const bool closePreview = upgrade.openedPreview;
+        upgrade = {};
+        cameraConsent.store(false);
+        if (closePreview && previewActive) owner->togglePreview(false);
+        if (!reason.isEmpty()) emit owner->logMessage(QStringLiteral("WARN"), reason);
+    }
+
+    static void onCallTransaction(pjsua_call_id id, pjsip_transaction* tsx, pjsip_event* event) {
+        auto* eng = activeEngine();
+        if (!eng || !tsx || tsx->role != PJSIP_ROLE_UAC ||
+            tsx->method.id != PJSIP_INVITE_METHOD || tsx->status_code < 300 ||
+            (tsx->state != PJSIP_TSX_STATE_COMPLETED && tsx->state != PJSIP_TSX_STATE_TERMINATED))
+            return;
+        const int code = tsx->status_code;
+        if (code == 401 || code == 407) return; // Digest challenge
+        const bool registrationRequired = code == 403 &&
+            pjStrToQString(tsx->status_text).contains("Registration required", Qt::CaseInsensitive);
+        const bool finalResponse = event && event->body.tsx_state.type == PJSIP_EVENT_RX_MSG;
+        if (tsx->state == PJSIP_TSX_STATE_TERMINATED && !finalResponse && code != 408) return;
+        QMetaObject::invokeMethod(eng->m_impl->dispatch, [eng, id, code, registrationRequired] {
+            auto& impl = *eng->m_impl;
+            if (registrationRequired && impl.config.isVps() && !impl.explicitUnregister) {
+                impl.invalidateRegistration(QStringLiteral("服务器要求重新注册"), 403);
+                if (!impl.registrationPending) eng->reregister();
+            }
+            if (impl.upgrade.call != id || !impl.upgrade.inFlight || id != eng->currentCallId()) return;
+            if ((code == 491 || registrationRequired) && impl.upgrade.attempts < 2) {
+                impl.upgrade.inFlight = false;
+                impl.upgrade.retryAt = QDateTime::currentMSecsSinceEpoch() + (impl.upgrade.callee ? 1250 : 3100);
+                return;
+            }
+            const QString what = code == 480 ? QStringLiteral("对方暂时离线，请等对方重新注册") :
+                                 code == 488 ? QStringLiteral("对方未能建立视频通道，请检查对方的中继连接") :
+                                 code == 408 ? QStringLiteral("对方未及时回应视频请求") :
+                                               QStringLiteral("对方未接受视频请求");
+            impl.cancelUpgrade(QStringLiteral("%1（%2），保留语音通话").arg(what).arg(code));
+        }, Qt::QueuedConnection);
+    }
+
+    void advanceUpgrade() {
+        const int id = upgrade.call;
+        if (id < 0 || !initialized) return;
+        if (id != currentCallId.load() || !pjsua_call_is_active(id)) {
+            cancelUpgrade();
+            return;
+        }
+        if (owner->isVideoSending()) {
+            upgrade = {};
+            return;
+        }
+        const auto now = QDateTime::currentMSecsSinceEpoch();
+        if (now >= upgrade.deadline) {
+            cancelUpgrade(QStringLiteral("视频协商超时，已保留语音。请确认两端在线后再开启视频"));
+            return;
+        }
+        if (now < upgrade.retryAt) return;
+        pjsua_call_info ci{};
+        if (pjsua_call_get_info(id, &ci) != PJ_SUCCESS || ci.state != PJSIP_INV_STATE_CONFIRMED) return;
+        // PJSUA 2.18 refuses another offer while provisional streams are
+        // being added. Never submit a second offer while the first is live.
+        if (ci.prov_media_cnt > ci.media_cnt) return;
+        for (unsigned i = 0; i < ci.media_cnt; ++i) {
+            const auto& media = ci.media[i];
+            if (media.type == PJMEDIA_TYPE_AUDIO && media.status != PJSUA_CALL_MEDIA_ACTIVE) return;
+            if (media.type == PJMEDIA_TYPE_VIDEO && media.status == PJSUA_CALL_MEDIA_ACTIVE &&
+                (media.dir & PJMEDIA_DIR_ENCODING)) {
+                startAuthorizedVideo(id);
+                return;
+            }
+        }
+        if (upgrade.inFlight || (config.isVps() && !owner->isRegistered())) return;
+        pjsua_call_setting offer;
+        pjsua_call_setting_default(&offer);
+        offer.aud_cnt = 1;
+        offer.txt_cnt = 0;
+        offer.vid_cnt = 1;
+        offer.flag |= PJSUA_CALL_SET_MEDIA_DIR;
+        for (auto& direction : offer.media_dir) direction = PJMEDIA_DIR_ENCODING_DECODING;
+        const auto st = pjsua_call_reinvite2(id, &offer, nullptr);
+        if (st == PJ_SUCCESS || st == PJ_EPENDING) {
+            upgrade.inFlight = true;
+            ++upgrade.attempts;
+        } else if (st == PJ_EINVALIDOP || st == PJ_EBUSY || st == PJSIP_EBUSY) {
+            upgrade.retryAt = now + 700;
+        } else {
+            cancelUpgrade(QStringLiteral("无法发起视频协商，保留语音。%1").arg(pjStatusToString(st)));
+        }
     }
 
     void startAuthorizedVideo(int callId) {
@@ -398,6 +618,7 @@ struct SipEngine::Impl {
                 auto& impl = *eng->m_impl;
                 if (impl.currentCallId.load() != callId) return;
                 if (disconnected) {
+                    impl.cancelUpgrade();
                     impl.remoteFramePending.reset();
                     impl.remoteVideoSink.detach();
                     if (impl.cameraConsent.load() && !impl.config.usesVirtualSource()) eng->togglePreview(false);
@@ -413,6 +634,42 @@ struct SipEngine::Impl {
                 emit eng->callStateChanged(callId, stateText, sipStatus, remoteUri, active, disconnected);
             },
             Qt::QueuedConnection);
+    }
+
+    // Called only for forced-relay UDP accounts. Each m-line has a single
+    // relay candidate and RTCP mux. SSRC and bandwidth hints are optional.
+    static void compactRelaySdp(pjsua_call_id, pjmedia_sdp_session* sdp,
+                                pj_pool_t*, const pjmedia_sdp_session* remote) {
+        if (!sdp) return;
+        sdp->bandw_count = 0;
+        sdp->name = pj_str(const_cast<char*>("-"));
+        for (unsigned i=0; i<sdp->media_count; ++i) {
+            auto* m = sdp->media[i];
+            if (!m || !m->desc.port) continue;
+            m->bandw_count = 0;
+            pjmedia_sdp_media_remove_all_attr(m, "ssrc");
+            // A new offer would otherwise advertise every codec and clock
+            // rate again. Keep the first (preferred) audio/video payload.
+            // For answers let PJSIP select the match from the remote offer.
+            if (remote || m->desc.fmt_count < 2 ||
+                (pj_stricmp2(&m->desc.media, "audio") && pj_stricmp2(&m->desc.media, "video")))
+                continue;
+            const auto pt = m->desc.fmt[0];
+            unsigned kept = 0;
+            for (unsigned j=0; j<m->attr_count; ++j) {
+                auto* attr = m->attr[j];
+                if (!pj_stricmp2(&attr->name, "rtpmap") || !pj_stricmp2(&attr->name, "fmtp") ||
+                    !pj_stricmp2(&attr->name, "rtcp-fb")) {
+                    const auto& v = attr->value;
+                    if (v.slen && v.ptr[0] != '*' && (v.slen <= pt.slen ||
+                        v.ptr[pt.slen] != ' ' || pj_strncmp(&v, &pt, pt.slen) != 0))
+                        continue;
+                }
+                m->attr[kept++] = attr;
+            }
+            m->attr_count = kept;
+            m->desc.fmt_count = 1;
+        }
     }
 
     static void onRxOffer(pjsua_call_id callId, const pjmedia_sdp_session* offer, void*,
@@ -738,8 +995,8 @@ struct SipEngine::Impl {
                 param.enc_fmt.det.vid.size.h = 480;
                 param.enc_fmt.det.vid.fps.num = 15;
                 param.enc_fmt.det.vid.fps.denum = 1;
-                param.enc_fmt.det.vid.avg_bps = 512000;
-                param.enc_fmt.det.vid.max_bps = 1024000;
+                param.enc_fmt.det.vid.avg_bps = config.useTurnTcp() ? 256000 : 512000;
+                param.enc_fmt.det.vid.max_bps = config.useTurnTcp() ? 448000 : 1024000;
                 param.dec_fmt.det.vid.size.w = 640;
                 param.dec_fmt.det.vid.size.h = 480;
                 param.dec_fmt.det.vid.fps.num = 30;
@@ -859,7 +1116,21 @@ struct SipEngine::Impl {
 
             accCfg.id = pj_str(idUtf8.data());
             accCfg.reg_uri = pj_str(regUriUtf8.data());
-            accCfg.reg_timeout = 300;
+            accCfg.reg_timeout = cfg.useTurnTcp() ? 75 : 300;
+            if (cfg.useTurnTcp()) {
+                accCfg.reg_first_retry_interval = 2;
+                accCfg.reg_retry_interval = 12;
+                accCfg.reg_retry_random_interval = 2;
+            }
+            // Renew well before expiry. A missed response on a cellular link
+            // must not consume the whole lifetime of the contact.
+            if (cfg.isVps()) {
+                accCfg.reg_timeout = 180;
+                accCfg.reg_delay_before_refresh = 150;
+                accCfg.reg_first_retry_interval = 2;
+                accCfg.reg_retry_interval = 6;
+                accCfg.reg_retry_random_interval = 1;
+            }
             // Use the same checked send path for the first REGISTER and retries.
             // pjsua_acc_add itself does not propagate errors from an automatic send.
             accCfg.register_on_acc_add = PJ_FALSE;
@@ -875,6 +1146,7 @@ struct SipEngine::Impl {
             accCfg.allow_contact_rewrite = cfg.allowContactRewrite ? PJ_TRUE : PJ_FALSE;
             accCfg.allow_via_rewrite = cfg.enableRport ? PJ_TRUE : PJ_FALSE;
             accCfg.ka_interval = cfg.keepAliveSec > 0 ? static_cast<unsigned>(cfg.keepAliveSec) : 0;
+            if (cfg.isVps() && accCfg.ka_interval > 10) accCfg.ka_interval = 10;
             accCfg.ka_data = pj_str(const_cast<char*>("\r\n"));
         }
 
@@ -882,8 +1154,8 @@ struct SipEngine::Impl {
         accCfg.ice_cfg_use = PJSUA_ICE_CONFIG_USE_CUSTOM;
         accCfg.ice_cfg.enable_ice = cfg.enableIce ? PJ_TRUE : PJ_FALSE;
 
-        const bool hasStun = !cfg.stunServer.trimmed().isEmpty();
-        accCfg.sip_stun_use = (hasStun && !cfg.p2pMode) ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
+        const bool hasStun = !cfg.stunServer.trimmed().isEmpty() && !(cfg.isVps() && cfg.forceRelay && cfg.enableTurn);
+        accCfg.sip_stun_use = (hasStun && !cfg.p2pMode && !cfg.useTurnTcp()) ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
         accCfg.media_stun_use = (hasStun && cfg.enableIce) ? PJSUA_STUN_USE_DEFAULT : PJSUA_STUN_USE_DISABLED;
 
         if (cfg.forceRelay) {
@@ -891,11 +1163,27 @@ struct SipEngine::Impl {
             accCfg.media_stun_use = PJSUA_STUN_USE_DISABLED;
         }
 
+        if (!cfg.p2pMode && cfg.enableIce && cfg.enableTurn && cfg.forceRelay) {
+            // Offer RTCP multiplexing. One allocation per media line keeps
+            // the handshake small on cellular links.
+            accCfg.enable_rtcp_mux = PJ_TRUE;
+            accCfg.ice_cfg.ice_no_rtcp = PJ_TRUE;
+            // With only one relayed candidate per media line, the selected
+            // address normally equals the one already offered. Keep the
+            // stack's re-offer on address changes, not on every ICE check.
+            accCfg.ice_cfg.ice_always_update = PJ_FALSE;
+            if (!cfg.useTcp) {
+                accCfg.use_timer = PJSUA_SIP_TIMER_INACTIVE;
+            }
+            emitLog(QStringLiteral("INFO"), cfg.useTurnTcp() ?
+                    QStringLiteral("仅用中继 · TURN/TCP · RTCP 复用") :
+                    QStringLiteral("仅用中继 · TURN/UDP · RTCP 复用"));
+        }
         accCfg.turn_cfg_use = PJSUA_TURN_CONFIG_USE_CUSTOM;
         accCfg.turn_cfg.enable_turn = (cfg.enableTurn && !turnSrvUtf8.isEmpty()) ? PJ_TRUE : PJ_FALSE;
         if (accCfg.turn_cfg.enable_turn) {
             accCfg.turn_cfg.turn_server = pj_str(turnSrvUtf8.data());
-            accCfg.turn_cfg.turn_conn_type = PJ_TURN_TP_UDP;
+            accCfg.turn_cfg.turn_conn_type = cfg.useTurnTcp() ? PJ_TURN_TP_TCP : PJ_TURN_TP_UDP;
             accCfg.turn_cfg.turn_auth_cred.type = PJ_STUN_AUTH_CRED_STATIC;
             accCfg.turn_cfg.turn_auth_cred.data.static_cred.realm = pj_str(const_cast<char*>("*"));
             accCfg.turn_cfg.turn_auth_cred.data.static_cred.username = pj_str(turnUserUtf8.data());
@@ -1007,6 +1295,10 @@ SipEngine::SipEngine(QObject* parent) : QObject(parent), m_impl(std::make_unique
     m_impl->statsTimer->setInterval(500);
     connect(m_impl->statsTimer, &QTimer::timeout, this, [this]() {
         if (m_impl) {
+            if (m_impl->initialized && m_impl->registered && !isRegistered())
+                m_impl->invalidateRegistration(QStringLiteral("注册有效期已到，未收到续注册确认"), 408);
+            m_impl->checkRoute();
+            m_impl->advanceUpgrade();
             m_impl->onStatsTimerTick();
         }
     });
@@ -1059,15 +1351,30 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
 
     pjsua_config uaCfg;
     pjsua_config_default(&uaCfg);
-    uaCfg.max_calls = 1;  // Single-call UI. PJSUA rejects concurrent INVITEs with 486.
-    uaCfg.user_agent = pj_str(const_cast<char*>("BUPT-SipPhone/2.1 (PJSIP 2.18)"));
-    uaCfg.nat_type_in_sdp = 1;
+    // An unanswered call can remain in PJSUA after local hangup while the
+    // INVITE transaction waits for a response. Allow it to drain without
+    // blocking a new call. currentCallId still admits only one live call.
+    uaCfg.max_calls = std::min<unsigned>(PJSUA_MAX_CALLS, 4u);
+    uaCfg.user_agent = pj_str(const_cast<char*>("BUPT-SipPhone/" BUPT_VERSION " (PJSIP 2.18)"));
+    // Keep UDP answers compact when relaying through a SIP proxy. Its
+    // Via and Record-Route headers are echoed in the 200 response.
+    const bool smallUdp = !cfg.p2pMode && !cfg.useTcp && cfg.enableIce &&
+                          cfg.enableTurn && cfg.forceRelay;
+    pjsip_cfg()->endpt.use_compact_form = smallUdp ? PJ_TRUE : PJ_FALSE;
+    pjsip_include_allow_hdr_in_dlg = smallUdp ? PJ_FALSE : PJSIP_INCLUDE_ALLOW_HDR_IN_DLG;
+    uaCfg.nat_type_in_sdp = smallUdp ? 0 : 1;
+    if (smallUdp) {
+        uaCfg.cb.on_call_sdp_created = &Impl::compactRelaySdp;
+        uaCfg.user_agent = pj_str(const_cast<char*>("BUPT/" BUPT_VERSION));
+    }
     uaCfg.force_lr = PJ_FALSE;
     uaCfg.stun_ignore_failure = PJ_TRUE;
 
     uaCfg.cb.on_reg_state2 = &Impl::onRegState2;
+    uaCfg.cb.on_transport_state = &Impl::onTransportState;
     uaCfg.cb.on_incoming_call = &Impl::onIncomingCall;
     uaCfg.cb.on_call_state = &Impl::onCallState;
+    uaCfg.cb.on_call_tsx_state = &Impl::onCallTransaction;
     m_impl->videoAllowed.store(cfg.enableVideo);
     m_impl->cameraConsent.store(false);
     uaCfg.cb.on_call_rx_offer = &Impl::onRxOffer;
@@ -1079,7 +1386,9 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     uaCfg.cb.on_vid_conf_op_completed = &Impl::onVidConfOpCompleted;
 
     QByteArray stunUtf8 = cfg.stunServer.trimmed().toUtf8();
-    if (!stunUtf8.isEmpty()) {
+    // The VPS registers the observed source (rport) and only accepts
+    // relay candidates. A separate STUN binding cannot change that route.
+    if (!cfg.useTurnTcp() && !(cfg.isVps() && cfg.enableTurn && cfg.forceRelay) && !stunUtf8.isEmpty()) {
         uaCfg.stun_srv_cnt = 1;
         uaCfg.stun_srv[0] = pj_str(stunUtf8.data());
     }
@@ -1107,7 +1416,7 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
     if (cfg.enableTurn && !turnSrvUtf8.isEmpty()) {
         medCfg.enable_turn = PJ_TRUE;
         medCfg.turn_server = pj_str(turnSrvUtf8.data());
-        medCfg.turn_conn_type = PJ_TURN_TP_UDP;
+        medCfg.turn_conn_type = cfg.useTurnTcp() ? PJ_TURN_TP_TCP : PJ_TURN_TP_UDP;
         medCfg.turn_auth_cred.type = PJ_STUN_AUTH_CRED_STATIC;
         medCfg.turn_auth_cred.data.static_cred.realm = pj_str(const_cast<char*>("*"));
         medCfg.turn_auth_cred.data.static_cred.username = pj_str(turnUserUtf8.data());
@@ -1124,12 +1433,20 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
         return false;
     }
 
+    // Only the VPS proxy has a matching short no-response timer. Restore
+    // standard transaction timers on every switch back to LAN or P2P.
+    pjsip_tsx_set_timers(0, cfg.isVps() ? 2000 : PJSIP_T2_TIMEOUT, 0,
+                         cfg.isVps() ? 18000 : PJSIP_TD_TIMEOUT);
+
     // Register SIP packet sniffer BEFORE transport & registration so every packet is captured
     m_impl->sniffer.resetCounter();
     m_impl->sniffer.registerModule([this](const SipPacketRecord& rec) {
         QMetaObject::invokeMethod(
             m_impl->dispatch,
-            [this, rec]() { emit sipPacketCaptured(rec); },
+            [this, rec]() {
+                m_impl->observeRegistration(rec);
+                emit sipPacketCaptured(rec);
+            },
             Qt::QueuedConnection);
     });
 
@@ -1171,6 +1488,12 @@ bool SipEngine::initialize(const AccountConfig& cfg) {
 
     // Configure H.264 / VP8 video codec parameters (640x480 @ 15fps, 512kbps)
     m_impl->configureCodecs();
+    if (smallUdp) {
+        // The client already falls back to SIP INFO for DTMF.
+        const pj_bool_t telephoneEvent = PJ_FALSE;
+        pjmedia_endpt_set_flag(pjsua_get_pjmedia_endpt(),
+                               PJMEDIA_ENDPT_HAS_TELEPHONE_EVENT_FLAG, &telephoneEvent);
+    }
 
     // A direct call has no registrar. Never infer its interface from the
     // unused proxy field, and never announce an unopened transport.
@@ -1273,8 +1596,16 @@ void SipEngine::shutdown() {
     m_impl->micSlot = 0;
     m_impl->audioRoute = AudioRoute::Unavailable;
     m_impl->initialized = false;
+    m_impl->upgrade = {};
     m_impl->registered = false;
     m_impl->registrationPending = false;
+    m_impl->registrationStartedAt = m_impl->registrationDeadline = m_impl->requestSentAt = 0;
+    m_impl->registerCseq.clear();
+    m_impl->registrationTransport = 0;
+    m_impl->routeLost = false;
+    m_impl->nextRouteCheck = 0;
+    m_impl->candidateAddress.clear();
+    m_impl->expired = m_impl->registeredBefore = m_impl->explicitUnregister = m_impl->challenged = false;
     if (m_impl->sniffer.isRegistered()) m_impl->sniffer.unregisterModule();
     if (m_impl->created) {
         // PJMEDIA deinitializes all video factories after stopping the streams.
@@ -1330,8 +1661,7 @@ void SipEngine::requestRegistration(bool renew) {
     ensurePjThreadRegistered();
     const auto status = pjsua_acc_set_registration(m_impl->accId, renew ? PJ_TRUE : PJ_FALSE);
     if (status == PJ_SUCCESS || status == PJSIP_EBUSY) {
-        m_impl->registrationPending = true;
-        emit registrationStarted(renew);
+        m_impl->beginRegister(renew);
     } else {
         const auto reason = pjStatusToString(status);
         QMetaObject::invokeMethod(m_impl->dispatch, [this, reason] {
@@ -1347,6 +1677,11 @@ int SipEngine::makeCall(const QString& dstUri, bool withVideo) {
     }
     ensurePjThreadRegistered();
 
+    if (m_impl->config.isVps() && !isRegistered()) {
+        if (!registrationPending()) reregister();
+        emit logMessage(QStringLiteral("WARN"), QStringLiteral("正在确认 VPS 注册，显示「已注册」后再拨号"));
+        return PJSUA_INVALID_ID;
+    }
     if (currentCallId() != PJSUA_INVALID_ID || (withVideo && !m_impl->config.enableVideo)) {
         emit logMessage(QStringLiteral("WARN"), QStringLiteral("已有通话或视频未启用"));
         return PJSUA_INVALID_ID;
@@ -1357,10 +1692,18 @@ int SipEngine::makeCall(const QString& dstUri, bool withVideo) {
         return PJSUA_INVALID_ID;
     }
 
+    // Reserve before starting media so an incoming call on a SIP thread
+    // cannot win the same slot while make_call is running.
+    int idle = PJSUA_INVALID_ID;
+    if (!m_impl->currentCallId.compare_exchange_strong(idle, Impl::StartingOutgoing))
+        return PJSUA_INVALID_ID;
     const bool enableVid = withVideo && m_impl->config.enableVideo;
     if (enableVid && !m_impl->previewActive) {
         togglePreview(true);
-        if (!m_impl->previewActive) return PJSUA_INVALID_ID;
+        if (!m_impl->previewActive) {
+            m_impl->currentCallId.store(PJSUA_INVALID_ID);
+            return PJSUA_INVALID_ID;
+        }
     }
 
     pjsua_call_setting callOpt;
@@ -1379,6 +1722,7 @@ int SipEngine::makeCall(const QString& dstUri, bool withVideo) {
         m_impl->cameraConsent.store(false);
         if (enableVid && !m_impl->config.usesVirtualSource()) togglePreview(false);
         auto reason = pjStatusToString(st);
+        m_impl->currentCallId.store(PJSUA_INVALID_ID);
         // The default sound port opens lazily inside pjsua_call_make_call.
         if (audioRoute() == AudioRoute::System && !pjsua_snd_is_active())
             reason += QStringLiteral("。请同时检查系统默认音频设备和麦克风权限");
@@ -1442,6 +1786,7 @@ void SipEngine::hangupCall(int callId) {
     if (targetId == PJSUA_INVALID_ID) {
         return;
     }
+    if (m_impl->upgrade.call == targetId) m_impl->cancelUpgrade();
     pjsua_call_hangup(targetId, 0, nullptr, nullptr);
 }
 
@@ -1515,6 +1860,10 @@ void SipEngine::setMicVolume(float gain) {
     }
 }
 
+bool SipEngine::videoUpgradePending() const {
+    return m_impl->upgrade.call >= 0 && m_impl->upgrade.call == currentCallId();
+}
+
 bool SipEngine::setVideoSending(int callId, bool enabled) {
     if (!m_impl->initialized) {
         return false;
@@ -1528,6 +1877,10 @@ bool SipEngine::setVideoSending(int callId, bool enabled) {
     }
 
     if (enabled && !m_impl->config.enableVideo) return false;
+    if (videoUpgradePending()) {
+        if (enabled) return true;
+        m_impl->cancelUpgrade();
+    }
     if (enabled == isVideoSending()) {
         m_impl->cameraConsent.store(enabled);
         return true;
@@ -1551,14 +1904,16 @@ bool SipEngine::setVideoSending(int callId, bool enabled) {
     pj_status_t st = PJ_SUCCESS;
     const bool previousConsent = m_impl->cameraConsent.exchange(enabled);
     if (enabled && !negotiatedSend) {
-        pjsua_call_setting offer;
-        pjsua_call_setting_default(&offer);
-        offer.aud_cnt = 1;
-        offer.txt_cnt = 0;
-        offer.vid_cnt = 1;
-        offer.flag |= PJSUA_CALL_SET_MEDIA_DIR;
-        for (auto& direction : offer.media_dir) direction = PJMEDIA_DIR_ENCODING_DECODING;
-        st = pjsua_call_reinvite2(targetId, &offer, nullptr);
+        // On simultaneous clicks give the original caller the first offer.
+        // Consent is already set, so the callee can answer it with sendrecv
+        // and skip its own re-INVITE altogether.
+        const auto now = QDateTime::currentMSecsSinceEpoch();
+        const bool callee = info.role == PJSIP_ROLE_UAS;
+        const int delay = callee ? (m_impl->config.isVps() ? 1200 : 450) : 0;
+        m_impl->upgrade = {targetId, now + 23000, now + delay, 0, false, openForSend, callee};
+        if (m_impl->config.isVps() && !isRegistered() && !registrationPending()) reregister();
+        m_impl->advanceUpgrade();
+        return videoUpgradePending() || isVideoSending();
     } else if (vidIdx >= 0) {
         param.med_idx = vidIdx;
         st = pjsua_call_set_vid_strm(targetId, enabled ? PJSUA_CALL_VID_STRM_START_TRANSMIT
@@ -1969,7 +2324,24 @@ bool SipEngine::isInitialized() const {
 }
 
 bool SipEngine::isRegistered() const {
-    return m_impl->registered;
+    return m_impl->registered && !m_impl->routeLost && registrationSecondsLeft() > 0;
+}
+
+int SipEngine::registrationSecondsLeft() const {
+    return int((qMax<qint64>(0, m_impl->registrationDeadline - QDateTime::currentMSecsSinceEpoch()) + 999) / 1000);
+}
+
+int SipEngine::registrationWaitSeconds() const {
+    return !m_impl->registrationPending ? 0 :
+        int(qMax<qint64>(0, QDateTime::currentMSecsSinceEpoch() - m_impl->registrationStartedAt) / 1000);
+}
+
+bool SipEngine::registrationExpired() const {
+    return m_impl->expired || (m_impl->registered && !isRegistered());
+}
+
+bool SipEngine::registrationChallenged() const {
+    return m_impl->challenged;
 }
 
 bool SipEngine::registrationPending() const {

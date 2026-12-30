@@ -58,14 +58,14 @@ int main(int argc, char** argv) {
     const auto localCustom = AccountConfig::localServerPreset("3002", "bupt3002", 0, 5070, 3479);
     CHECK(localCustom.registrarHost == "127.0.0.1" && localCustom.registrarPort == 5070 &&
           localCustom.turnServer == "127.0.0.1:3479");
-    const auto lanPreset = AccountConfig::lanServerPreset("10.29.65.235", "3001", "bupt3001", 5060, 3478);
-    CHECK(!lanPreset.p2pMode && lanPreset.registrarHost == "10.29.65.235" && lanPreset.registrarPort == 5060 &&
-          lanPreset.localAddress.isEmpty() && lanPreset.turnServer == "10.29.65.235:3478");
-    CHECK(dialUri("3002", lanPreset) == "sip:3002@10.29.65.235:5060");
+    const auto lanPreset = AccountConfig::lanServerPreset("10.0.0.10", "3001", "bupt3001", 5060, 3478);
+    CHECK(!lanPreset.p2pMode && lanPreset.registrarHost == "10.0.0.10" && lanPreset.registrarPort == 5060 &&
+          lanPreset.localAddress.isEmpty() && lanPreset.turnServer == "10.0.0.10:3478");
+    CHECK(dialUri("3002", lanPreset) == "sip:3002@10.0.0.10:5060");
 
     // Scene guide generation tests across all 4 modes
     CHECK(activeSceneKey(AccountConfig::localServerPreset("3001", "bupt3001")) == "local");
-    CHECK(activeSceneKey(lanPreset) == "lan");
+    CHECK(activeSceneKey(lanPreset) == "campus_lan");
     CHECK(activeSceneKey(AccountConfig::p2pDirectPreset("3001", 5062)) == "p2p");
     CHECK(activeSceneKey(campusPreset) == "bupt");
 
@@ -85,9 +85,9 @@ int main(int argc, char** argv) {
     CHECK(gLocalB.copyText.contains("3001 / bupt3001") && gLocalB.copyText.contains("127.0.0.1:5070") &&
           gLocalB.dialTip.contains("拨 3001") && gLocalB.defaults == gLocal.defaults);
 
-    const auto gLan = buildSceneGuide("lan", lanPreset, "192.168.1.91");
+    const auto gLan = buildSceneGuide("lan", AccountConfig::lanServerPreset("10.0.0.11"), "192.168.1.91");
     CHECK(gLan.key == "lan" && gLan.sections.size() == 2 && gLan.defaults.contains("5060"));
-    CHECK(gLan.copyText.contains("10.29.65.235\n端口 5060") && gLan.copyText.contains("3003 / bupt3003") &&
+    CHECK(gLan.copyText.contains("10.0.0.11\n端口 5060") && gLan.copyText.contains("3003 / bupt3003") &&
           gLan.copyText.contains("3004 / bupt3004") && gLan.copyText.contains("3006 / bupt3006") &&
           gLan.copyText.contains("bupt-voip") && !gLan.copyText.contains("3478"));
     auto lanComputer = AccountConfig::lanServerPreset("192.168.1.31", "3004", "private-test-value", 5088);
@@ -164,6 +164,71 @@ int main(int argc, char** argv) {
 
     QTemporaryDir dir;
     CHECK(dir.isValid());
+    // An R3 file has only accountConfig. Exercise both roles across a real
+    // save/reload, including a detour through a local 3001 session on B.
+    for (const auto& user : {QStringLiteral("3001"), QStringLiteral("3004")}) {
+        const bool aSide = user == "3001";
+        const auto peer = aSide ? QStringLiteral("3004") : QStringLiteral("3001");
+        const auto name = "computer-" + user;
+        auto vps = AccountConfig::computerPreset(user, true);
+        CHECK(vps.password.isEmpty() && vps.turnPass.isEmpty());
+        CHECK(activeSceneKey(vps) == "vps" && vps.registrarHost == AccountConfig::vpsHost() && vps.registrarPort == 15060);
+        CHECK(vps.useTcp == aSide && vps.useTurnTcp() == aSide && vps.enableIce && vps.enableTurn && vps.forceRelay);
+        CHECK(vps.stunServer == AccountConfig::vpsTurnServer() && vps.turnServer == vps.stunServer && vps.turnUser == user);
+        vps.password = "test-sip-" + user;
+        vps.turnPass = "test-turn-" + user;
+        vps.rememberPasswords = true;
+        vps.videoSourceMode = "camera";
+        vps.audioCodec = "opus";
+        vps.localUdpPort = 5099;
+        vps.localAddress = "192.0.2.10";
+        const auto guide = buildSceneGuide("vps", vps, {});
+        CHECK(guide.key == "vps" && guide.copyText.contains(peer) && guide.dialTip.contains(peer));
+        CHECK(!visible(guide).contains(vps.password) && !visible(guide).contains(vps.turnPass) &&
+              !guide.copyText.contains(vps.password) && !guide.copyText.contains(vps.turnPass));
+        CallStorage legacy(name, dir.path());
+        legacy.setAccountConfig(vps);
+        CHECK(legacy.contacts().size() == 1 && legacy.contacts().first().sipUri == dialUri(peer, vps));
+        CHECK(legacy.save());
+        CallStorage first(name, dir.path());
+        CHECK(first.load());
+        auto lan = first.computerPreset(false, peer);
+        CHECK(lan.username == user && lan.profileName == name && lan.password == AccountConfig::demoPassword(user));
+        CHECK(lan.isCampusLan() && !lan.useTcp && !lan.enableTurn && !lan.enableIce && !lan.forceRelay);
+        CHECK(lan.stunServer.isEmpty() && lan.turnPass != vps.turnPass && lan.turnUser != user);
+        CHECK(lan.localAddress.isEmpty() && lan.localUdpPort == 0 && lan.videoSourceMode == "camera" && lan.audioCodec == "opus");
+        CHECK(buildSceneGuide("campus_lan", lan, {}).dialTip.contains(peer));
+        first.setAccountConfig(lan);
+        CHECK(first.save());
+        CallStorage second(name, dir.path());
+        CHECK(second.load() && second.accountConfig().password == lan.password);
+        second.setAccountConfig(AccountConfig::localServerPreset());
+        CHECK(second.save());
+        CallStorage third(name, dir.path());
+        CHECK(third.load());
+        auto restored = third.computerPreset(true, peer);
+        CHECK(restored.username == user && restored.useTurnTcp() == aSide && restored.rememberPasswords &&
+              restored.password == vps.password && restored.turnPass == vps.turnPass &&
+              restored.localAddress.isEmpty() && restored.localUdpPort == 0);
+        restored.rememberPasswords = false;
+        third.setAccountConfig(restored);
+        third.setAccountConfig(lan);
+        CHECK(third.save() && third.computerPreset(true, peer).password == vps.password);
+        CallStorage fourth(name, dir.path());
+        CHECK(fourth.load() && fourth.computerPreset(true, peer).password.isEmpty() &&
+              fourth.computerPreset(true, peer).turnPass.isEmpty());
+        vps.turnServer = "192.0.2.1:3478";
+        fourth.setAccountConfig(vps);
+        CHECK(fourth.computerPreset(true, peer).turnPass.isEmpty());
+        fourth.setAccountConfig(AccountConfig::computerPreset(peer, false));
+        CHECK(fourth.computerPreset(true, user).password.isEmpty());
+        fourth.setProfile("another", dir.path());
+        vps.registrarPort = 5060;
+        CHECK(activeSceneKey(vps) == "lan");
+        fourth.setAccountConfig(vps);
+        CHECK(fourth.computerPreset(true, user).password.isEmpty());
+    }
+
     CallStorage directBook("direct", dir.path());
     directB.localAddress = "10.211.55.3";
     directBook.setAccountConfig(directB);

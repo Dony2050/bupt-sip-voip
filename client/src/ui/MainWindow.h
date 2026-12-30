@@ -111,6 +111,7 @@ private:
     void updateCallControlStates();
     void refreshAudioRoute();
     void activatePresetByKey(const QString& key);
+    AccountConfig computerPreset(bool vps) const;
     void updatePresetComboFromConfig();
     void refreshSceneGuide(bool syncToActive = false);
     void rememberServerEndpoints(const bupt::AccountConfig& cfg);
@@ -197,6 +198,7 @@ private:
     QPushButton* idleVideoBtn_ = nullptr;
     QPushButton* idleVoiceBtn_ = nullptr;
     QPushButton* idleSourceBtn_ = nullptr;
+    QFrame* demoExtensions_ = nullptr;
     QPushButton* quickExtension_ = nullptr;
     QPushButton* quickLanComputer_ = nullptr;
     QPushButton* quickIvr_ = nullptr;
@@ -236,7 +238,7 @@ private:
     QString guideCopyText_;
     QPushButton* guideCopyBtn_ = nullptr;
     QLabel* guideActivePill_ = nullptr;
-    QPushButton* guideTabBtns_[4] = {nullptr, nullptr, nullptr, nullptr};
+    QPushButton* guideTabBtns_[6] = {};
     QLabel* guideSubtitleLabel_ = nullptr;
     QWidget* guideBodyWidget_ = nullptr;
     QLabel* guideDefaultsLabel_ = nullptr;

@@ -67,7 +67,7 @@ void setupParser(QCommandLineParser& parser) {
                       QStringLiteral("Local SIP UDP/TCP bind port (0 = auto)."),
                       QStringLiteral("localPort")});
     parser.addOption({QStringLiteral("local-ip"), QStringLiteral("IPv4 address to bind and announce (auto if omitted)."), QStringLiteral("ipv4")});
-    parser.addOption({QStringLiteral("tcp"), QStringLiteral("Use SIP over TCP; RTP remains UDP.")});
+    parser.addOption({QStringLiteral("tcp"), QStringLiteral("Use SIP over TCP. With --force-relay, also use TCP to the TURN server.")});
     parser.addOption({QStringLiteral("force-relay"), QStringLiteral("Use TURN relay candidates only for ICE testing.")});
     parser.addOption({QStringLiteral("audio-codec"), QStringLiteral("Audio preference: auto | opus | pcmu | pcma."), QStringLiteral("codec")});
     parser.addOption({QStringLiteral("video-codec"), QStringLiteral("Video preference: h264 | vp8."), QStringLiteral("codec")});
@@ -208,7 +208,7 @@ void applyCliOverrides(const QCommandLineParser& parser, bupt::AccountConfig& cf
 int runSelfTest(int argc, char* argv[]) {
     QCoreApplication app(argc, argv);
     QCoreApplication::setApplicationName(QStringLiteral("BUPT-SipPhone"));
-    QCoreApplication::setApplicationVersion(QStringLiteral("2.1.0"));
+    QCoreApplication::setApplicationVersion(QStringLiteral(BUPT_VERSION));
     bupt::registerSipMetaTypes();
 
     QCommandLineParser parser;
@@ -275,7 +275,7 @@ int main(int argc, char* argv[]) {
 
     QApplication app(argc, argv);
     QApplication::setApplicationName(QStringLiteral("BUPT-SipPhone"));
-    QApplication::setApplicationVersion(QStringLiteral("2.1.0"));
+    QApplication::setApplicationVersion(QStringLiteral(BUPT_VERSION));
     QApplication::setOrganizationName(QStringLiteral("BUPT"));
     bupt::registerSipMetaTypes();
 

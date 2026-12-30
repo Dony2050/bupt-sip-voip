@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Exercise the packaged client's actual header path in a private profile."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import json
 import os
@@ -89,7 +90,7 @@ def exercise(args, tmp):
         print("PAIR", first["dialTarget"], second["dialTarget"], flush=True)
         return first
 
-    def call(caller, callee, video):
+    def call(caller, callee, video, upgrade=False):
         command(caller, "call", uri=command(caller)["dialTarget"], video=video)
         wait_for(callee, lambda s: s["incomingCallId"] >= 0, "incoming call")
         require(not command(caller)["presetEnabled"], "Mode selector active during call")
@@ -104,6 +105,19 @@ def exercise(args, tmp):
         fields = ["callId","audioTx","audioRx","remoteFrames","videoTx","videoRx"]
         report["calls"].append(dict(caller="3001" if caller == a else "3002", video=video,
                                     samples=[{k:s[k] for k in fields} for s in states]))
+        if upgrade:
+            def enable_twice(port):
+                command(port, "video", on=True)
+                command(port, "video", on=True)
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                list(pool.map(enable_twice, (caller, callee)))
+            for n, initial in zip((a, b), states):
+                final = wait_for(n, lambda s: s["confirmed"] and not s["videoUpgradePending"] and
+                                 min(s["remoteFrames"], s["videoTx"], s["videoRx"]) > 2 and
+                                 s["audioRx"] > initial["audioRx"], "simultaneous video upgrade")
+                require(final["callId"] == initial["callId"], "Video upgrade replaced the voice call")
+            print("PASS: simultaneous video upgrade with repeated requests", flush=True)
         command(callee, "hangup")
         for n in (a,b):
             wait_for(n, lambda s: s["currentCallId"] < 0 and s["presetEnabled"], "hangup")
@@ -156,7 +170,7 @@ def exercise(args, tmp):
             else:
                 require(port != 5060, "Occupied SIP port was reused")
                 report["fallbackPort"] = port
-                call(a, b, False)
+                call(a, b, False, upgrade=True)
             command(a, "quit")
             require(proc.wait(timeout=18) == 0, "Main window exit")
             released(port)

@@ -24,6 +24,7 @@ public:
 
     AccountConfig accountConfig() const;
     void setAccountConfig(const AccountConfig& cfg);
+    AccountConfig computerPreset(bool vps, const QString& fallbackUser) const;
 
     QList<ContactItem> contacts() const;
     void setContacts(const QList<ContactItem>& contacts);
@@ -60,6 +61,11 @@ private:
     QString m_profileName;
     QString m_dataDir;
     AccountConfig m_accountConfig;
+    // An R3 profile has a single computer role, independent of local dual/P2P.
+    QString m_computerUser;
+    QString m_vpsPassword;
+    QString m_vpsTurnPass;
+    bool m_rememberVps = false;
     QMap<QString, QList<ContactItem>> m_contacts;
     bool m_writable = true;
     QList<CallHistoryItem> m_callHistory;

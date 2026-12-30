@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Wrap a tested Windows deployment with a single root directory and stable ZIP metadata."""
 import argparse
+import json
 import shutil
 from pathlib import Path
 import re
@@ -52,7 +53,10 @@ def package(folder, report, output):
         # Publish only after every member has been re-read. Never overwrite a previous package.
         with tmp.open("rb") as src, output.open("xb") as dst:
             shutil.copyfileobj(src, dst)
-    print(f"Verified {len(files)} files. SHA-256 {file_hash(output)}  {output}")
+    digest = file_hash(output)
+    print(f"Verified {len(files)} files. SHA-256 {digest}  {output}")
+    return {"windows": {"commit": build["commit"], "runId": str(build.get("runId", "")),
+                        "binarySha256": build["binarySha256"], "zipSha256": digest, "files": files}}
 
 
 if __name__ == "__main__":
@@ -60,9 +64,15 @@ if __name__ == "__main__":
     cli.add_argument("--input-dir", type=Path, default=ROOT / WIN_ZIP.parent / WINDOWS_DIR)
     cli.add_argument("--report", type=Path, default=ROOT / WIN_ZIP.parent / "e2e_run_report.json")
     cli.add_argument("--output", type=Path, default=ROOT / WIN_ZIP)
+    cli.add_argument("--manifest", type=Path, help="Write the verified ZIP catalog for build_windows_single.ps1")
     args = cli.parse_args()
     try:
-        package(args.input_dir, args.report, args.output)
+        check(not args.manifest or not args.manifest.exists(), "Use a new manifest path")
+        catalog = package(args.input_dir, args.report, args.output)
+        if args.manifest:
+            with args.manifest.open("x", encoding="utf-8") as f:
+                json.dump(catalog, f, indent=2, ensure_ascii=False)
+                f.write("\n")
     except (OSError, ValueError, KeyError, BadZipFile) as exc:
         print(f"FAIL  {exc}", file=sys.stderr)
         sys.exit(1)

@@ -100,6 +100,10 @@ void CallStorage::setProfile(const QString& profileName, const QString& dataDir)
     m_contacts.clear();
     m_callHistory.clear();
     m_chatMessages.clear();
+    m_computerUser.clear();
+    m_vpsPassword.clear();
+    m_vpsTurnPass.clear();
+    m_rememberVps = false;
     m_accountConfig = AccountConfig::localServerPreset();
     m_accountConfig.profileName = m_profileName;
     ensureDefaultContacts();
@@ -145,6 +149,12 @@ QList<ContactItem> CallStorage::defaultContacts(const QString& registrarHost, in
     const QString hostPort = (port == 5060) ? QStringLiteral("%1:5060").arg(host)
                                             : QStringLiteral("%1:%2").arg(host).arg(port);
 
+    if (host == AccountConfig::vpsHost() && port == AccountConfig::vpsPort) {
+        return {
+            {"主机 3001", "sip:3001@" + hostPort, "VPS 穿透", "电脑 A"},
+            {"电脑端 3004", "sip:3004@" + hostPort, "VPS 穿透", "电脑 B"},
+        };
+    }
     if (host == QStringLiteral("10.105.240.15")) {
         return {
             {QStringLiteral("北邮校内 IVR"), QStringLiteral("sip:12345@%1").arg(hostPort),
@@ -234,7 +244,9 @@ bool CallStorage::load() {
         if (root.contains(k) && !root.value(k).isArray()) return false;
         for (const auto& entry : root.value(k).toArray()) if (!entry.isObject()) return false;
     }
-    const AccountConfig cfg = accountConfigFromJson(account, m_profileName);
+    AccountConfig cfg = accountConfigFromJson(account, m_profileName);
+    if (cfg.isCampusLan() && cfg.password.isEmpty() && !cfg.rememberPasswords)
+        cfg.password = AccountConfig::demoPassword(cfg.username);
     if (cfg.username.trimmed().isEmpty() || cfg.registrarPort < 1 || cfg.registrarPort > 65535 ||
         cfg.localUdpPort < 0 || cfg.localUdpPort > 65535) return false;
     const QString fallbackOwner = canonicalAccountKey(cfg);
@@ -257,9 +269,17 @@ bool CallStorage::load() {
             entries.append(item);
         }
     }
-    m_accountConfig = cfg;
     m_contacts = contacts;
-    ensureDefaultContacts();
+    const auto pair = root.value("computerPreset").toObject();
+    m_computerUser = pair.value("username").toString();
+    if (!AccountConfig::isComputerUser(m_computerUser)) m_computerUser.clear();
+    const auto relay = AccountConfig::computerPreset(m_computerUser, true);
+    m_rememberVps = !m_computerUser.isEmpty() && pair.value("account").toString() == canonicalAccountKey(relay) &&
+                    pair.value("turnServer").toString() == relay.turnServer;
+    m_vpsPassword = m_rememberVps ? pair.value("password").toString() : QString();
+    m_vpsTurnPass = m_rememberVps ? pair.value("turnPass").toString() : QString();
+    // An existing R3 account is authoritative even before the first switch.
+    setAccountConfig(cfg);
 
     m_callHistory.clear();
     const QJsonArray historyArr = root.value(QStringLiteral("callHistory")).toArray();
@@ -320,6 +340,19 @@ bool CallStorage::save() const {
     QJsonObject root;
     root.insert(QStringLiteral("schemaVersion"), 2);
     root.insert(QStringLiteral("accountConfig"), accountConfigToJson(m_accountConfig));
+    // Store the inactive account only when the user chose to remember it.
+    // The active VPS account is already written above, including by R3.
+    if (!m_computerUser.isEmpty() && !m_accountConfig.isVps()) {
+        QJsonObject pair{{"username", m_computerUser}};
+        if (m_rememberVps) {
+            const auto relay = AccountConfig::computerPreset(m_computerUser, true);
+            pair.insert("account", canonicalAccountKey(relay));
+            pair.insert("turnServer", relay.turnServer);
+            pair.insert("password", m_vpsPassword);
+            pair.insert("turnPass", m_vpsTurnPass);
+        }
+        root.insert("computerPreset", pair);
+    }
 
     QJsonObject books;
     for (auto it = m_contacts.constBegin(); it != m_contacts.constEnd(); ++it) {
@@ -379,11 +412,38 @@ AccountConfig CallStorage::accountConfig() const {
 }
 
 void CallStorage::setAccountConfig(const AccountConfig& cfg) {
+    if (cfg.isVps() || cfg.isCampusLan()) {
+        if (m_computerUser != cfg.username) {
+            m_vpsPassword.clear();
+            m_vpsTurnPass.clear();
+            m_rememberVps = false;
+        }
+        m_computerUser = cfg.username;
+        if (cfg.isVps()) {
+            m_vpsPassword = cfg.password;
+            m_vpsTurnPass = cfg.turnUser == cfg.username && cfg.turnServer == AccountConfig::vpsTurnServer()
+                                ? cfg.turnPass : QString();
+            m_rememberVps = cfg.rememberPasswords;
+        }
+    }
     m_accountConfig = cfg;
     ensureDefaultContacts();
     if (m_accountConfig.profileName.isEmpty()) {
         m_accountConfig.profileName = m_profileName;
     }
+}
+
+AccountConfig CallStorage::computerPreset(bool vps, const QString& fallbackUser) const {
+    const auto user = m_computerUser.isEmpty() ? fallbackUser : m_computerUser;
+    auto cfg = AccountConfig::computerPreset(user, vps);
+    cfg.profileName = m_profileName;
+    cfg.copyMediaFrom(m_accountConfig);
+    if (vps) {
+        cfg.password = m_vpsPassword;
+        cfg.turnPass = m_vpsTurnPass;
+        cfg.rememberPasswords = m_rememberVps;
+    }
+    return cfg;
 }
 
 QList<ContactItem> CallStorage::contacts() const {

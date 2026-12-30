@@ -27,7 +27,8 @@ SceneGuide buildSceneGuide(const QString& requestedKey, const AccountConfig& act
                            const QString& detectedLanHost, const QString& localSipUri,
                            int boundSipPort, int demoSipPort) {
     SceneGuide g;
-    g.key = requestedKey == "lan" || requestedKey == "p2p" || requestedKey == "bupt"
+    g.key = requestedKey == "lan" || requestedKey == "p2p" || requestedKey == "bupt" ||
+            requestedKey == "campus_lan" || requestedKey == "vps"
                 ? requestedKey : QStringLiteral("local");
     const bool current = g.key == activeSceneKey(activeCfg);
     const QString protocol = current && activeCfg.useTcp ? QStringLiteral("TCP") : QStringLiteral("UDP");
@@ -38,7 +39,35 @@ SceneGuide buildSceneGuide(const QString& requestedKey, const AccountConfig& act
     const int port = serverPort > 0 && serverPort <= 65535 ? serverPort : defaults.registrarPort;
     SceneGuideSection self, peer;
 
-    if (g.key == "p2p") {
+    if (g.key == "campus_lan" || g.key == "vps") {
+        const bool vps = g.key == "vps";
+        const auto cfg = current ? activeCfg : AccountConfig::computerPreset(
+            AccountConfig::isComputerUser(user) ? user : QStringLiteral("3001"), vps);
+        const auto other = cfg.username == "3001" ? QStringLiteral("3004") : QStringLiteral("3001");
+        const auto server = QStringLiteral("%1:%2").arg(cfg.registrarHost).arg(cfg.registrarPort);
+        g.title = vps ? QStringLiteral("VPS 穿透") : QStringLiteral("校内局域网");
+        g.subtitle = vps ? QStringLiteral("两台电脑可接入不同网络。选择此模式后自动注册。")
+                         : QStringLiteral("两台电脑都需能访问校内 SIP 服务器。选择此模式后自动注册。");
+        self.heading = QStringLiteral("本机 · 分机 %1").arg(cfg.username);
+        self.rows = {
+            {QStringLiteral("SIP 服务器"), server},
+            {QStringLiteral("信令协议"), cfg.useTcp ? QStringLiteral("TCP") : QStringLiteral("UDP")},
+            {QStringLiteral("本机 IP / 端口"), binding(cfg), false},
+        };
+        if (cfg.enableTurn) {
+            self.rows.append({QStringLiteral("TURN 中继"), cfg.turnServer +
+                              (cfg.useTurnTcp() ? QStringLiteral(" · TCP") : QStringLiteral(" · UDP"))});
+        }
+        peer.heading = QStringLiteral("另一台电脑 · 分机 %1").arg(other);
+        peer.rows = {{QStringLiteral("右上角选择"), g.title, false},
+                     {QStringLiteral("拨回本机"), cfg.username}};
+        peer.note = QStringLiteral("等待两台电脑都显示「已注册」。");
+        g.dialTip = QStringLiteral("已选中 %1，点「视频呼叫」，对方点「视频接听」。").arg(other);
+        g.defaults = vps ? QStringLiteral("A 端 3001 用 TCP · B 端 3004 用 UDP\nICE 和 TURN 已启用，音视频走中继")
+                         : QStringLiteral("A 端 3001 · B 端 3004 · UDP\n音视频在校内网直接传输");
+        g.copyText = QStringLiteral("右上角选「%1」，使用分机 %2。双方注册成功后拨 %3。")
+                         .arg(g.title, other, cfg.username);
+    } else if (g.key == "p2p") {
         const auto other = user == "3004" ? QStringLiteral("3001") : QStringLiteral("3004");
         const auto otherPort = AccountConfig::defaultP2pPort(other);
         const auto uri = localSipUri.trimmed();
@@ -82,7 +111,7 @@ SceneGuide buildSceneGuide(const QString& requestedKey, const AccountConfig& act
         const auto campus = AccountConfig::buptCampusPreset();
         const auto& cfg = current ? activeCfg : campus;
         const auto server = QStringLiteral("%1:%2").arg(cfg.registrarHost).arg(cfg.registrarPort);
-        g.title = QStringLiteral("北邮校内");
+        g.title = QStringLiteral("课程服务器");
         g.subtitle = QStringLiteral("先连接校园网或校园 VPN，服务器以课程通知为准。");
         self.heading = QStringLiteral("两端使用同一台校内服务器");
         self.rows = {

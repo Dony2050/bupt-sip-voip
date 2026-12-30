@@ -36,6 +36,8 @@ BUPT-SipPhone-win64/
 
 # Generated document & slide preview renders (reproducible via build scripts)
 report/preview_pages/
+report_new/preview_pages/
+report_new/基于PJSIP的音视频SIP通信系统设计与实现.pdf
 presentation/preview_slides/
 presentation/code_cards/
 

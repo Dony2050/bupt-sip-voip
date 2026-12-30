@@ -355,6 +355,29 @@ def check_macos(root, build):
                       f"Missing framework link: {framework}")
 
 
+def slide_order(archive):
+    """PowerPoint slide part numbers survive deletion and reordering."""
+    presentation = ET.fromstring(archive.read("ppt/presentation.xml"))
+    relationships = ET.fromstring(archive.read("ppt/_rels/presentation.xml.rels"))
+    parts = {r.get("Id"): posixpath.normpath(posixpath.join("ppt", r.get("Target"))).lstrip("/")
+             for r in relationships if r.get("Type", "").endswith("/slide")}
+    rel_id = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}id"
+    ordered = [parts[item.get(rel_id)] for item in presentation.findall("{*}sldIdLst/{*}sldId")]
+    files = {p for p in archive.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", p)}
+    check(len(ordered) == len(files) and set(ordered) == files, "Missing or duplicate slide relationship")
+    return [int(Path(p).stem[5:]) for p in ordered]
+
+
+def contribution_part(archive, ordered):
+    candidates = []
+    for i in ordered:
+        xml = ET.fromstring(archive.read(f"ppt/slides/slide{i}.xml"))
+        if any(t.text == "工作环节" for t in xml.findall(".//{*}tbl//{*}t")):
+            candidates.append(i)
+    check(len(candidates) == 1, "Expected one team table in presentation")
+    return candidates[0]
+
+
 def notes_path(archive, number):
     # Inserted slides retain their own notes IDs, independent of slide order.
     rels = ET.fromstring(archive.read(f"ppt/slides/_rels/slide{number}.xml.rels"))
@@ -384,14 +407,13 @@ def check_pdf(path, pages):
           len(re.findall(rb"/Type\s*/Page\b", raw)) == pages, f"Unexpected PDF structure: {path}")
 
 
-def check_documents(root, data, timeline):
-    slide_count = 24
-    check_pdf(root / (DECK + ".pdf"), slide_count)
-    figures = {file_hash(p): p for p in (root / "docs").rglob("*.png")}
+def check_report(root, data, timeline):
     md = (root / (REPORT + ".md")).read_text(encoding="utf-8")
     numbered = report_facts.markdown_tables(md)
-    report_facts.compare_measurements(root, numbered, data, timeline)
-    report_facts.compare_upgrade(md, data, timeline)
+    measurements = (root / report_facts.SUPPLEMENT).read_text(encoding="utf-8")
+    report_facts.compare_measurements(root, report_facts.markdown_tables(measurements), data, timeline)
+    report_facts.compare_upgrade(measurements, data, timeline)
+    report_facts.compare_field_report(root, md, numbered, data, timeline)
     pictures = re.findall(r"!\[.*?\]\((.+?\.png)\)", md)
     with ZipFile(root / (REPORT + ".docx")) as z:
         doc = ET.fromstring(z.read("word/document.xml"))
@@ -402,18 +424,32 @@ def check_documents(root, data, timeline):
         check(len(pages) == 1 and pages[0] > 1, "Missing final page in the report contents")
         check_pdf(root / (REPORT + ".pdf"), pages[0])
         media = {sha(z.read(p)) for p in z.namelist() if p.startswith("word/media/")}
-        check(len(pictures) == len(media) == 17 and media == {file_hash(root/"report"/p) for p in pictures},
+        check(len(pictures) == len(media) == 8 and media == {file_hash(root/"report"/p) for p in pictures},
               "Document illustrations differ from their source files")
-        check(len(doc.findall(".//{*}bookmarkStart")) == 41, "Check report bookmarks")
+        headings = re.findall(r"^#{1,3} (.+)$", md, re.M)[1:]
+        anchors = {"Lab_" + sha(s.replace("`", "").encode())[:16] for s in headings}
+        bookmarks = doc.findall(".//{*}bookmarkStart")
+        names = {v for e in bookmarks for k, v in e.attrib.items() if k.endswith("}name")}
+        check(len(bookmarks) == len(headings) and names == anchors, "Check report bookmarks")
         report_facts.compare_word(md, numbered, doc, z.read("word/_rels/document.xml.rels"))
+    return numbered
+
+
+def check_documents(root, data, timeline):
+    figures = {file_hash(p): p for p in (root / "docs").rglob("*.png")}
+    numbered = check_report(root, data, timeline)
     with ZipFile(root / (DECK + ".pptx")) as z:
+        ordered = slide_order(z)
+        count = len(ordered)
+        check(count in (20, 24), "Unexpected presentation length")
+        check_pdf(root / (DECK + ".pdf"), count)
+        team = contribution_part(z, ordered)
+        expected_images, expected_tables = (13, 7) if count == 20 else (11, 11)
         media = {sha(z.read(p)) for p in z.namelist() if p.startswith("ppt/media/")}
-        check(len(media) == 11 and media <= figures.keys(), "Unknown slide screenshot")
-        slides = [p for p in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", p)]
-        check(len(slides) == slide_count, f"Expected {slide_count} slides")
+        check(len(media) == expected_images and media <= figures.keys(), "Unknown slide screenshot")
         tables = 0
         notes_files = set()
-        for i in range(1, slide_count + 1):
+        for position, i in enumerate(ordered, 1):
             slide = ET.fromstring(z.read(f"ppt/slides/slide{i}.xml"))
             path = notes_path(z, i)
             check(path not in notes_files, f"Reused speaker notes on slide {i}")
@@ -423,12 +459,21 @@ def check_documents(root, data, timeline):
             text = [p.text or "" for p in notes.findall(".//{*}t")]
             check("Notes" in text and "Sources" in text and len(notes.findall(".//{*}buChar")) >= 2,
                   f"Missing speaker notes or references on slide {i}")
-            if i == 10:
-                check_contributions((root / "README.md").read_text(encoding="utf-8"), numbered["3-2"],
+            if i == team:
+                check_contributions((root / "README.md").read_text(encoding="utf-8"), report_facts.contributions(numbered),
                                     slide, "".join(text))
-            if i == 11:
+            if count == 24 and position == 11:
                 check(len(slide.findall(".//{*}cxnSp")) == 7, "Lost native topology connectors")
-        check(tables == 11, "Lost editable tables")
+            if count == 20 and position == 10:
+                # This edition uses the exported architecture drawing for the topology.
+                links = ET.fromstring(z.read(f"ppt/slides/_rels/slide{i}.xml.rels"))
+                targets = {r.get("Id"): posixpath.normpath(posixpath.join("ppt/slides", r.get("Target"))).lstrip("/")
+                           for r in links if r.get("Type", "").endswith("/image")}
+                images = [targets[v] for blip in slide.findall(".//{*}blip")
+                          for k, v in blip.attrib.items() if k.endswith("}embed")]
+                check(len(images) == 1 and sha(z.read(images[0])) ==
+                      file_hash(root / "docs/diagrams/01_system_architecture.png"), "Wrong topology drawing")
+        check(tables == expected_tables, "Lost editable tables")
         books = [p for p in z.namelist() if p.endswith(".xlsx")]
         check(len(books) == 1, "Missing chart workbook")
         with ZipFile(BytesIO(z.read(books[0]))) as workbook:
@@ -499,6 +544,8 @@ def parse_args(argv=None):
     mode = cli.add_mutually_exclusive_group()
     mode.add_argument("--current", dest="scope", action="store_const", const="current", default="current",
                       help="Check current documents, original experiments and desktop records (default)")
+    mode.add_argument("--report-only", dest="scope", action="store_const", const="report",
+                      help="Verify the lab report and its evidence independently of the presentation")
     mode.add_argument("--snapshot", dest="scope", action="store_const", const="snapshot",
                       help="Require the exact frozen course source and document fingerprints")
     mode.add_argument("--binaries", dest="scope", action="store_const", const="binaries",
@@ -510,7 +557,14 @@ def parse_args(argv=None):
 if __name__ == "__main__":
     options = parse_args()
     try:
-        verify(binaries=options.scope == "binaries", recheck=options.recheck, current=options.scope == "current")
+        if options.scope == "report":
+            check_archived_evidence(ROOT, load(ROOT / STAMPS))
+            data = load_verified(ROOT / "captures", options.recheck)
+            timeline = media_timeline.read_or_build(data, ROOT / "captures", ROOT / "docs", options.recheck)
+            check_report(ROOT, data, timeline)
+            print("PASS  实验报告、双机记录、P2P 呼叫、抓包与媒体测量附表")
+        else:
+            verify(binaries=options.scope == "binaries", recheck=options.recheck, current=options.scope == "current")
     except (OSError, ValueError, KeyError, TypeError, RuntimeError, BadZipFile, ET.ParseError, struct.error) as exc:
         print(f"FAIL  {exc}", file=sys.stderr)
         sys.exit(1)

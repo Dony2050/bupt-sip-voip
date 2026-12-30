@@ -64,6 +64,11 @@ public:
     Q_INVOKABLE bool isInitialized() const;
     Q_INVOKABLE bool isRegistered() const;
     bool registrationPending() const;
+    int registrationSecondsLeft() const;
+    int registrationWaitSeconds() const;
+    bool registrationExpired() const;
+    bool registrationChallenged() const;
+    bool videoUpgradePending() const;
     Q_INVOKABLE bool isMicMuted() const;
     Q_INVOKABLE bool isRecording() const;
     Q_INVOKABLE bool isVideoSending() const;
@@ -75,6 +80,7 @@ signals:
     void engineReady(bool ok, const QString& message);
     void registrationStateChanged(bool registered, int statusCode, const QString& reason);
     void registrationStarted(bool renew);
+    void networkRebindNeeded();
     void incomingCall(int callId, const QString& remoteUri, bool hasVideo);
     void callStateChanged(int callId,
                           const QString& stateText,

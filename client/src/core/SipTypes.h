@@ -39,6 +39,12 @@ struct AccountConfig {
     QString videoSourceMode = QStringLiteral("auto");  // "auto" | "studio" | "camera" | "colorbar"
     bool useNullAudio = false;
 
+    // In relay-only TCP mode the TURN client-to-server connection must also
+    // survive networks where UDP transactions time out before an INVITE.
+    bool useTurnTcp() const {
+        return !p2pMode && useTcp && enableIce && enableTurn && forceRelay;
+    }
+
     bool usesVirtualSource() const {
         return videoSourceMode == QStringLiteral("studio") || videoSourceMode == QStringLiteral("colorbar") ||
                (videoSourceMode == QStringLiteral("auto") && useColorbarSource);
@@ -134,6 +140,41 @@ struct AccountConfig {
         cfg.enableVideo = true;
         cfg.useColorbarSource = false;
         cfg.useNullAudio = false;
+        return cfg;
+    }
+
+    static QString campusLanHost() {
+        const auto env = qEnvironmentVariable("BUPT_CAMPUS_HOST").trimmed();
+        return env.isEmpty() ? QStringLiteral("10.0.0.10") : env;
+    }
+    static QString vpsHost() {
+        const auto env = qEnvironmentVariable("BUPT_VPS_HOST").trimmed();
+        return env.isEmpty() ? QStringLiteral("203.0.113.10") : env;
+    }
+    static QString vpsTurnServer() { return vpsHost() + QStringLiteral(":3478"); }
+    static constexpr int campusLanPort = 5060;
+    static constexpr int vpsPort = 15060;
+    static bool isComputerUser(const QString& user) { return user == "3001" || user == "3004"; }
+
+    bool isCampusLan() const {
+        return !p2pMode && isComputerUser(username) &&
+               registrarHost == campusLanHost() && registrarPort == campusLanPort;
+    }
+    bool isVps() const {
+        return !p2pMode && isComputerUser(username) &&
+               registrarHost == vpsHost() && registrarPort == vpsPort;
+    }
+
+    // Start from a clean transport. Never carry a binding, port or password
+    // from the other network. Private credentials belong to CallStorage.
+    static AccountConfig computerPreset(const QString& user, bool vps) {
+        if (!vps) return lanServerPreset(campusLanHost(), user, demoPassword(user), campusLanPort);
+        auto cfg = lanServerPreset(vpsHost(), user, {}, vpsPort);
+        cfg.useTcp = user == "3001";
+        cfg.enableIce = cfg.enableTurn = cfg.forceRelay = true;
+        cfg.stunServer = cfg.turnServer = vpsTurnServer();
+        cfg.turnUser = user;
+        cfg.turnPass.clear();
         return cfg;
     }
 
@@ -427,6 +468,8 @@ inline QString activeSceneKey(const AccountConfig& cfg) {
     if (cfg.p2pMode) {
         return QStringLiteral("p2p");
     }
+    if (cfg.isCampusLan()) return QStringLiteral("campus_lan");
+    if (cfg.isVps()) return QStringLiteral("vps");
     const QString host = cfg.registrarHost.trimmed();
     if (host == QStringLiteral("10.105.240.15")) {
         return QStringLiteral("bupt");

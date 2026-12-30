@@ -11,6 +11,7 @@
 #include <QFontDatabase>
 #include <QFormLayout>
 #include <QGridLayout>
+#include <iterator>
 #include <QHBoxLayout>
 #include <QHostAddress>
 #include <QJsonDocument>
@@ -389,6 +390,7 @@ void setPillStyle(QLabel* lbl, const char* pillType) {
     if (!lbl) {
         return;
     }
+    if (lbl->property("pill").toString() == QString::fromLatin1(pillType)) return;
     lbl->setProperty("pill", QString::fromLatin1(pillType));
     lbl->style()->unpolish(lbl);
     lbl->style()->polish(lbl);
@@ -447,7 +449,7 @@ MainWindow::MainWindow(const bupt::AccountConfig& initialConfig,
       externalServer_(externalServer),
       autoAnswer_(autoAnswer),
       controlPort_(controlPort) {
-    setWindowTitle(QStringLiteral("BUPT-SipPhone · 北邮音视频 SIP 通信终端"));
+    setWindowTitle(QStringLiteral("BUPT-SipPhone · 双机中继版 R3"));
     setMinimumSize(1080, 680);
     const auto available = screen()->availableGeometry().size() - QSize(12, 44);
     const QSize preferred(1220, 780);
@@ -624,7 +626,7 @@ QWidget* MainWindow::buildNavRail() {
     connect(themeRailBtn_, &QAbstractButton::clicked, this, [this]() { applyTheme(!darkTheme_); });
     col->addWidget(themeRailBtn_, 0, Qt::AlignHCenter);
 
-    auto* verLbl = new QLabel(QStringLiteral("v2.1"), rail);
+    auto* verLbl = new QLabel(QStringLiteral("v") + QCoreApplication::applicationVersion(), rail);
     verLbl->setAlignment(Qt::AlignCenter);
     verLbl->setStyleSheet(QStringLiteral("color: #64748B; font-size: 10px;"));
     col->addWidget(verLbl, 0, Qt::AlignHCenter);
@@ -680,9 +682,11 @@ QWidget* MainWindow::buildHeaderBar() {
     presetCombo_->setFixedHeight(32);
     presetCombo_->setMinimumWidth(214);
     presetCombo_->addItem(QStringLiteral("本地双端 (127.0.0.1)"), QStringLiteral("local"));
-    presetCombo_->addItem(QStringLiteral("局域网跨设备"), QStringLiteral("lan"));
+    presetCombo_->addItem(QStringLiteral("校内局域网 (%1)").arg(AccountConfig::campusLanHost()), "campus_lan");
+    presetCombo_->addItem(QStringLiteral("VPS 穿透 (%1)").arg(AccountConfig::vpsHost()), "vps");
+    presetCombo_->addItem(QStringLiteral("自定义局域网…"), "lan");
     presetCombo_->addItem(QStringLiteral("P2P 直连"), QStringLiteral("p2p"));
-    presetCombo_->addItem(QStringLiteral("北邮校内 10.105.240.15"), QStringLiteral("bupt"));
+    presetCombo_->addItem(QStringLiteral("课程服务器 10.105.240.15"), QStringLiteral("bupt"));
     connect(presetCombo_, QOverload<int>::of(&QComboBox::activated),
             this, &MainWindow::onHeaderPresetActivated);
 
@@ -900,7 +904,7 @@ QWidget* MainWindow::buildCallPage() {
     leftCol->addWidget(previewCard);
 
     // Compact Extension Allocation Reference Card
-    auto* extCard = new QFrame(idleWrap);
+    auto* extCard = demoExtensions_ = new QFrame(idleWrap);
     extCard->setProperty("card", true);
     auto* extLayout = new QVBoxLayout(extCard);
     extLayout->setContentsMargins(18, 14, 18, 14);
@@ -1165,10 +1169,10 @@ QWidget* MainWindow::buildSceneGuideCard(QWidget* parent) {
     headRow->addWidget(copyBtn);
     col->addLayout(headRow);
 
-    // 4-scene segmented selector (synced with top preset, also freely inspectable)
+    // Scene selector (synced with top preset, also freely inspectable)
     auto* segWrap = new QFrame(card);
     segWrap->setObjectName(QStringLiteral("SegmentWrap"));
-    auto* segRow = new QHBoxLayout(segWrap);
+    auto* segRow = new QGridLayout(segWrap);
     segRow->setContentsMargins(3, 3, 3, 3);
     segRow->setSpacing(2);
 
@@ -1178,13 +1182,16 @@ QWidget* MainWindow::buildSceneGuideCard(QWidget* parent) {
     const struct {
         const char* key;
         const char* label;
-    } tabs[4] = {
+    } tabs[] = {
         {"local", "本地双端"},
-        {"lan", "局域网"},
+        {"campus_lan", "校内局域网"},
+        {"vps", "VPS 穿透"},
+        {"lan", "自定义局域网"},
         {"p2p", "P2P 直连"},
-        {"bupt", "北邮校内"},
+        {"bupt", "课程服务器"},
     };
-    for (int i = 0; i < 4; ++i) {
+    static_assert(std::size(tabs) == sizeof(guideTabBtns_) / sizeof(guideTabBtns_[0]));
+    for (int i = 0; i < int(std::size(tabs)); ++i) {
         auto* btn = new QPushButton(QString::fromUtf8(tabs[i].label), segWrap);
         btn->setProperty("btnRole", "segment");
         btn->setProperty("sceneKey", QString::fromLatin1(tabs[i].key));
@@ -1192,10 +1199,11 @@ QWidget* MainWindow::buildSceneGuideCard(QWidget* parent) {
         btn->setChecked(i == 0);
         guideTabBtns_[i] = btn;
         segGroup->addButton(btn, i);
-        segRow->addWidget(btn, 1);
+        segRow->addWidget(btn, i / 3, i % 3);
+        segRow->setColumnStretch(i % 3, 1);
     }
     connect(segGroup, &QButtonGroup::idClicked, this, [this](int id) {
-        if (id < 0 || id >= 4 || !guideTabBtns_[id]) return;
+        if (id < 0 || id >= int(std::size(guideTabBtns_)) || !guideTabBtns_[id]) return;
         guideSelectedKey_ = guideTabBtns_[id]->property("sceneKey").toString();
         refreshSceneGuide(false);
     });
@@ -1617,20 +1625,35 @@ QWidget* MainWindow::buildSettingsPage() {
 void MainWindow::connectEngineSignals() {
     connect(engine_, &SipEngine::engineReady, this, &MainWindow::onEngineReady);
     registrationTimer_ = new QTimer(this);
-    registrationTimer_->setSingleShot(true);
+    registrationTimer_->setInterval(500);
     connect(registrationTimer_, &QTimer::timeout, this, [this] {
-        if (!engine_->registrationPending()) return;
-        refreshHeaderBadges();
-        showNotice(registrationHint(408));
+        if (!engineInitialized_ || config_.p2pMode) return;
+        if (engine_->registrationPending() || engine_->isRegistered() || engine_->registrationExpired())
+            refreshHeaderBadges();
     });
+    registrationTimer_->start();
     connect(engine_, &SipEngine::registrationStarted, this, [this](bool renew) {
-        lastRegStatusCode_ = 0;
-        lastRegReason_.clear();
-        registrationTimer_->start(4500);
         unregistering_ = !renew;
+        if (!engine_->registrationExpired()) {
+            lastRegStatusCode_ = 0;
+            lastRegReason_.clear();
+        }
         refreshHeaderBadges();
     });
     connect(engine_, &SipEngine::registrationStateChanged, this, &MainWindow::onRegistrationStateChanged);
+    connect(engine_, &SipEngine::networkRebindNeeded, this, [this] {
+        if (!config_.isVps() || !config_.localAddress.isEmpty() || localSession_->starting() ||
+            activeCallId_ >= 0 || incomingCallId_ >= 0 || engine_->currentCallId() != -1) return;
+        const bool preview = engine_->isPreviewActive();
+        sipCapture_->stop();
+        const bool ok = engine_->applyAccountConfig(config_);
+        registered_ = engine_->isRegistered();
+        if (preview && ok) engine_->togglePreview(true);
+        refreshCaptureEndpoint();
+        refreshHeaderBadges();
+        updateCallControlStates();
+        if (ok) showNotice(QStringLiteral("检测到网络切换，已重新绑定网卡并发起注册"));
+    }, Qt::QueuedConnection);
     connect(engine_, &SipEngine::incomingCall, this, &MainWindow::onIncomingCall);
     connect(engine_, &SipEngine::callStateChanged, this, &MainWindow::onCallStateChanged);
     connect(engine_, &SipEngine::callMediaStateChanged, this, &MainWindow::onCallMediaStateChanged);
@@ -1776,7 +1799,9 @@ QString MainWindow::registrationHint(int statusCode) const {
     if (statusCode == 404)
         return QStringLiteral("请确认 %1 上有分机 %2").arg(server, config_.username);
     if (statusCode == 408) {
-        if (config_.username == "3004" && activeSceneKey(config_) == "lan" &&
+        if (config_.isVps())
+            return QStringLiteral("分机 %1 未收到 %2 的 SIP 注册确认").arg(config_.username, server);
+        if (config_.username == "3004" && (activeSceneKey(config_) == "lan" || config_.isCampusLan()) &&
             SipEngine::isOwnIpv4(config_.registrarHost))
             return QStringLiteral("服务器填成了本机地址。请点「加入 3004」，填主机 IP");
         return QStringLiteral("%1 未响应，请核对主机 IP、端口和 SIP 服务").arg(server);
@@ -1787,15 +1812,21 @@ QString MainWindow::registrationHint(int statusCode) const {
 }
 
 void MainWindow::onRegistrationStateChanged(bool registered, int statusCode, const QString& reason) {
-    registrationTimer_->stop();
     unregistering_ = false;
     registered_ = registered;
     lastRegStatusCode_ = statusCode;
     lastRegReason_ = reason;
     if (!registered && !engine_->activeConfig().p2pMode && (statusCode == 0 || statusCode >= 300)) {
-        lastError_ = registrationHint(statusCode);
+        lastError_ = engine_->registrationExpired() && (reason.contains("已断开") || reason.contains("有效期") ||
+                                                      reason.contains("要求重新注册") || reason.contains("网络地址"))
+                         ? reason : registrationHint(statusCode);
+        if (config_.isVps() && (statusCode == 408 || statusCode == 0))
+            lastError_ += QStringLiteral("，正在自动重连");
         showNotice(lastError_);
         if (currentPage_ == 4) settingsPage_->showApplyResult(false, lastError_);
+    } else if (registered && statusCode == 408) {
+        if (currentPage_ == 4)
+            settingsPage_->showApplyResult(false, QStringLiteral("续注册未收到确认，正在重试。上次注册仍在有效期内"));
     } else if (registered && currentPage_ == 4) {
         settingsPage_->showApplyResult(true, QStringLiteral("分机 %1 已注册").arg(config_.username));
     }
@@ -1858,6 +1889,12 @@ void MainWindow::onCallStateChanged(int callId,
     if (activePeerUri_.isEmpty()) activePeerUri_ = cleanSipUri(remoteUri);
 
     if (disconnected) {
+        if (config_.isVps() && !activeCallConnected_ && activeCallDirection_ == QStringLiteral("呼出")) {
+            if (sipStatusCode == 408)
+                showNotice(QStringLiteral("呼叫超时，未收到对方的接听确认。请检查对方是否在线"));
+            else if (sipStatusCode == 480)
+                showNotice(QStringLiteral("呼叫未能建立，请检查对方注册状态和本机 TURN 中继连接"));
+        }
         sipInspector_->finishMedia();
         appendFinishedCall(sipStatusCode > 0 ? QStringLiteral("%1 (%2)").arg(stateText).arg(sipStatusCode)
                                              : stateText);
@@ -2069,9 +2106,28 @@ void MainWindow::onHeaderPresetActivated(int comboIdx) {
     activatePresetByKey(key);
 }
 
+AccountConfig MainWindow::computerPreset(bool vps) const {
+    // Saved roles win even when A leaves campus or B opens local dual.
+    const auto fallback = config_.username == "3004" || !SipEngine::isOwnIpv4(AccountConfig::campusLanHost())
+                              ? QStringLiteral("3004") : QStringLiteral("3001");
+    return storage_->computerPreset(vps, fallback);
+}
+
 void MainWindow::activatePresetByKey(const QString& key) {
     if (localSession_->starting() || activeCallId_ >= 0 || incomingCallId_ >= 0 || engine_->currentCallId() >= 0) {
         updatePresetComboFromConfig();
+        return;
+    }
+    if (key == "campus_lan" || key == "vps") {
+        const auto next = computerPreset(key == "vps");
+        if (next.isVps() && (next.password.isEmpty() || next.turnPass.isEmpty())) {
+            updatePresetComboFromConfig();
+            settingsPage_->loadConfig(next);
+            selectPage(4);
+            showNotice(QStringLiteral("本机尚未保存分机 %1 的 VPS 凭据。请填写 SIP 和 TURN 密码并勾选「记住密码」").arg(next.username));
+            return;
+        }
+        if (applyNewConfig(next)) selectPage(0);
         return;
     }
     if (key == "local" && !externalServer_) {
@@ -2226,6 +2282,10 @@ void MainWindow::onMicMuteToggled(bool checked) {
 void MainWindow::onVideoToggleClicked(bool checked) {
     if (engine_ && activeCallConnected_ && engine_->setVideoSending(activeCallId_, checked)) {
         engine_->togglePreview(checked);
+        if (checked && engine_->videoUpgradePending())
+            showNotice(engine_->isRegistered() || !config_.isVps()
+                           ? QStringLiteral("正在建立视频通道，语音继续。再次点击可取消")
+                           : QStringLiteral("正在恢复注册，成功后将自动开启视频"));
     }
     syncVideoControls();
 }
@@ -2747,16 +2807,38 @@ void MainWindow::refreshHeaderBadges() {
     } else if (config_.p2pMode && engineInitialized_) {
         regStatusPill_->setText(QStringLiteral("● P2P 直连 · %1:%2").arg(config_.username).arg(port));
         setPillStyle(regStatusPill_, "p2p");
+    } else if (engine_->registrationExpired() && !unregistering_) {
+        const QString why = lastRegReason_.contains("已断开") ? QStringLiteral("TCP 断开") :
+                            lastRegReason_.contains("网络地址") ? QStringLiteral("网络已变更") :
+                            lastRegStatusCode_ == 403 ? QStringLiteral("注册失效") : QStringLiteral("注册已过期");
+        const QString step = pending ? (engine_->registrationChallenged() ? QStringLiteral("等鉴权确认") : QStringLiteral("重新注册中")) +
+                                       QStringLiteral(" %1s").arg(engine_->registrationWaitSeconds())
+                                    : config_.isVps() && (lastRegStatusCode_ == 408 || !lastRegStatusCode_)
+                                         ? QStringLiteral("自动重连") : QStringLiteral("请重新注册");
+        regStatusPill_->setText(QStringLiteral("● %1 · %2").arg(why, step));
+        setPillStyle(regStatusPill_, "danger");
     } else if (pending) {
-        const QString state = unregistering_ ? QStringLiteral("注销中") :
-                              registrationTimer_->isActive() ? QStringLiteral("注册中") : QStringLiteral("等待服务器");
-        regStatusPill_->setText(QStringLiteral("● %1 · %2").arg(state, config_.username));
+        const int seconds = engine_->registrationWaitSeconds();
+        const bool renewal = engine_->isRegistered();
+        QString state = unregistering_ ? QStringLiteral("注销中") :
+                        renewal ? QStringLiteral("续注册中") : QStringLiteral("注册中");
+        if (seconds >= 4 && !unregistering_) {
+            state = engine_->registrationChallenged() ? QStringLiteral("等待服务器鉴权确认")
+                                                      : QStringLiteral("等待服务器回复注册");
+        }
+        regStatusPill_->setText(QStringLiteral("● %1 %2s · %3").arg(state).arg(seconds)
+            .arg(renewal ? QStringLiteral("剩 %1s").arg(engine_->registrationSecondsLeft()) : config_.username));
         setPillStyle(regStatusPill_, "ringing");
-    } else if (registered_) {
-        const QString hostText = config_.registrarPort > 0 && config_.registrarPort != 5060
+    } else if (engine_->isRegistered() && lastRegStatusCode_ == 408) {
+        regStatusPill_->setText(QStringLiteral("● 续注册超时 · 剩 %1s · 重试中").arg(engine_->registrationSecondsLeft()));
+        setPillStyle(regStatusPill_, "ringing");
+    } else if (engine_->isRegistered()) {
+        const QString hostText = config_.isVps() ? QStringLiteral("VPS") :
+                                 config_.registrarPort > 0 && config_.registrarPort != 5060
                                      ? QStringLiteral("%1:%2").arg(config_.registrarHost).arg(config_.registrarPort)
                                      : config_.registrarHost;
-        regStatusPill_->setText(QStringLiteral("● 已注册 %1@%2").arg(config_.username, hostText));
+        regStatusPill_->setText(QStringLiteral("● 已注册 %1@%2 · %3s").arg(config_.username, hostText)
+                                .arg(engine_->registrationSecondsLeft()));
         setPillStyle(regStatusPill_, "online");
     } else if (engineInitialized_ && config_.password.isEmpty()) {
         regStatusPill_->setText(QStringLiteral("● 待填密码 · %1").arg(config_.username));
@@ -2775,7 +2857,19 @@ void MainWindow::refreshHeaderBadges() {
     }
 
     const QString uriText = localUri.isEmpty() ? QStringLiteral("尚未监听") : localUri;
-    regStatusPill_->setToolTip(QStringLiteral("本机 SIP URI  %1\n%2").arg(uriText, lastRegReason_));
+    QString hint = lastRegReason_;
+    if (pending) {
+        hint = unregistering_ ? QStringLiteral("已发送注销请求，等待确认") :
+               engine_->registrationChallenged() ? QStringLiteral("已收到鉴权请求，等待服务器确认分机和有效期") :
+               QStringLiteral("已发起 SIP REGISTER，等待服务器响应");
+        if (config_.isVps() && !unregistering_)
+            hint += QStringLiteral("。无响应约 18 秒后自动重试，请勿重复点击");
+    } else if (engine_->isRegistered()) {
+        hint = QStringLiteral("注册剩余 %1 秒。客户端会提前续注册").arg(engine_->registrationSecondsLeft());
+    }
+    regStatusPill_->setToolTip(QStringLiteral("本机 %1\nSIP %2:%3 · %4\n%5")
+        .arg(uriText, config_.registrarHost).arg(config_.registrarPort)
+        .arg(config_.useTcp ? QStringLiteral("TCP") : QStringLiteral("UDP"), hint));
     if (idleLocalUriLabel_) {
         idleLocalUriLabel_->setText(QStringLiteral("本机: %1").arg(uriText));
     }
@@ -2867,6 +2961,7 @@ void MainWindow::resetCallStats() {
 }
 
 void MainWindow::syncDialTargets() {
+    demoExtensions_->setVisible(!config_.isVps());
     if (awaitingMode_) {
         idleUriEdit_->clear();
         idleUriEdit_->setPlaceholderText(QStringLiteral("请先在右上角选择通话模式"));
@@ -2878,7 +2973,8 @@ void MainWindow::syncDialTargets() {
         return;
     }
     const QString mode = activeSceneKey(config_);
-    const bool isLan = (mode == QStringLiteral("lan"));
+    const bool paired = config_.isCampusLan() || config_.isVps();
+    const bool isLan = paired || mode == "lan";
     const bool isB = config_.username == QStringLiteral("3002");
     const QString peer = isLan
                              ? (config_.username == QStringLiteral("3003") ? QStringLiteral("3001") : QStringLiteral("3003"))
@@ -2889,10 +2985,10 @@ void MainWindow::syncDialTargets() {
     const bool demo = !config_.p2pMode && config_.registrarHost != QStringLiteral("10.105.240.15");
     const QString ext = demo ? dialUri(peer, config_) : QString();
     const QString computerUri = isLan ? dialUri(lanComputer, config_) : QString();
-    const QString ivr = config_.p2pMode ? QString() : dialUri(QStringLiteral("12345"), config_);
+    const QString ivr = config_.p2pMode || config_.isVps() ? QString() : dialUri(QStringLiteral("12345"), config_);
     quickExtension_->setText(isLan ? (peer == QStringLiteral("3003") ? QStringLiteral("手机 3003") : QStringLiteral("主机 3001"))
                                    : (QStringLiteral("分机 ") + peer));
-    quickExtension_->setVisible(demo);
+    quickExtension_->setVisible(demo && !config_.isVps());
     quickExtension_->setToolTip(ext);
     if (quickLanComputer_) {
         quickLanComputer_->setText(lanComputer == QStringLiteral("3004") ? QStringLiteral("电脑端 3004") : QStringLiteral("主机 3001"));
@@ -2904,9 +3000,11 @@ void MainWindow::syncDialTargets() {
     idleUriEdit_->setPlaceholderText(config_.p2pMode ? QStringLiteral("粘贴对方复制的完整 SIP 地址")
                                                      : QStringLiteral("请输入分机号或完整 SIP URI"));
     // A local binding tells us nothing about the other endpoint.
-    const QString target = demo ? ext : ivr;
+    const bool computerPair = paired || (isLan && demo && config_.enableIce && config_.enableTurn &&
+                                         config_.forceRelay && AccountConfig::isComputerUser(config_.username));
+    const QString target = computerPair ? computerUri : (demo ? ext : ivr);
     idleUriEdit_->setText(target);
-    dialPad_->setServerContext(ext, ivr, config_.p2pMode);
+    dialPad_->setServerContext(computerPair ? computerUri : ext, ivr, config_.p2pMode);
     dialPad_->setTargetUri(target);
 }
 
@@ -2919,8 +3017,12 @@ void MainWindow::syncVideoControls() {
     idlePreviewWidget_->setPreviewEnabled(preview);
     localVideoSending_ = activeCallConnected_ && engine_ && engine_->isVideoSending();
     const QSignalBlocker sendingBlock(videoToggleBtn_);
-    videoToggleBtn_->setChecked(localVideoSending_);
-    videoToggleBtn_->setText(localVideoSending_ ? QStringLiteral("视频开") : QStringLiteral("视频关"));
+    const bool waiting = engine_ && engine_->videoUpgradePending();
+    videoToggleBtn_->setChecked(localVideoSending_ || waiting);
+    videoToggleBtn_->setText(waiting ? QStringLiteral("开启中…") :
+                             localVideoSending_ ? QStringLiteral("视频开") : QStringLiteral("视频关"));
+    videoToggleBtn_->setToolTip(waiting ? QStringLiteral("正在协商视频，点击取消。语音保持接通")
+                                         : QStringLiteral("开启或关闭本机视频"));
     refreshVideoSourceLabels();
 }
 
@@ -2987,6 +3089,7 @@ void MainWindow::updateCallControlStates() {
 }
 
 void MainWindow::rememberServerEndpoints(const bupt::AccountConfig& cfg) {
+    if (cfg.registrarHost == AccountConfig::vpsHost() || cfg.isCampusLan()) return;
     const QString host = cfg.registrarHost.trimmed();
     const bool isLoopback = host.isEmpty() || QHostAddress(host).isLoopback() ||
                             host.compare(QStringLiteral("localhost"), Qt::CaseInsensitive) == 0;
@@ -3055,21 +3158,10 @@ void MainWindow::updatePresetComboFromConfig() {
     if (lanIdx >= 0) {
         const bool hasLan = activeSceneKey(config_) == "lan";
         const auto lanHost = config_.registrarHost;
-        presetCombo_->setItemText(lanIdx, hasLan ? QStringLiteral("局域网 (%1)").arg(lanHost)
-                                                 : QStringLiteral("局域网跨设备"));
+        presetCombo_->setItemText(lanIdx, hasLan ? QStringLiteral("自定义 (%1)").arg(lanHost)
+                                                 : QStringLiteral("自定义局域网…"));
     }
-    const QString host = config_.registrarHost.trimmed();
-    const bool isLoopback = host.isEmpty() || QHostAddress(host).isLoopback() ||
-                            host.compare(QStringLiteral("localhost"), Qt::CaseInsensitive) == 0;
-    QString activeKey = QStringLiteral("local");
-    if (config_.p2pMode) {
-        activeKey = QStringLiteral("p2p");
-    } else if (host == QStringLiteral("10.105.240.15")) {
-        activeKey = QStringLiteral("bupt");
-    } else if (!isLoopback) {
-        activeKey = QStringLiteral("lan");
-    }
-    const int idx = presetCombo_->findData(activeKey);
+    const int idx = presetCombo_->findData(activeSceneKey(config_));
     if (idx >= 0) {
         const int draft = currentPage_ == 4 && settingsPage_->hasLanDraft() ? lanIdx : -1;
         presetCombo_->setCurrentIndex(localSession_->starting() ? presetCombo_->findData("local") : (awaitingMode_ ? draft : idx));
@@ -3094,7 +3186,10 @@ void MainWindow::refreshSceneGuide(bool syncToActive) {
 
     const QString localUri = (engine_ && engine_->isInitialized()) ? engine_->localSipUri() : QString();
     const int boundPort = (engine_ && engine_->isInitialized()) ? engine_->boundSipPort() : config_.localUdpPort;
-    const SceneGuide guide = buildSceneGuide(guideSelectedKey_, config_, resolveLanPresetHost(),
+    const bool pairPreview = guideSelectedKey_ != currentMode &&
+                             (guideSelectedKey_ == "campus_lan" || guideSelectedKey_ == "vps");
+    const auto guideConfig = pairPreview ? computerPreset(guideSelectedKey_ == "vps") : config_;
+    const SceneGuide guide = buildSceneGuide(guideSelectedKey_, guideConfig, resolveLanPresetHost(),
                                              localUri, boundPort, rememberedLocalPort_);
     guideCopyText_ = awaitingMode_ ? QString() : guide.copyText;
     guideCopyBtn_->setText(guide.key == "local" ? QStringLiteral("复制配置") : QStringLiteral("复制给对方"));
@@ -3259,6 +3354,9 @@ void MainWindow::ensureDefaultChatTarget() {
                 chosenUri = msgs[i].peerUri;
                 break;
             }
+        }
+        if (chosenUri.isEmpty() && (config_.isCampusLan() || config_.isVps())) {
+            chosenUri = dialUri(config_.username == "3001" ? "3004" : "3001", config_);
         }
         if (chosenUri.isEmpty() && !config_.p2pMode) {
             for (const auto& c : storage_->contacts()) {
@@ -3519,6 +3617,11 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res["registrationPending"] = engine_->registrationPending();
         res["registerEnabled"] = reregisterBtn_->isEnabled();
         res["registrationLabel"] = regStatusPill_->text();
+        res["registrationSecondsLeft"] = engine_->registrationSecondsLeft();
+        res["registrationExpired"] = engine_->registrationExpired();
+        res["registrationWaitSeconds"] = engine_->registrationWaitSeconds();
+        res["registrationChallenged"] = engine_->registrationChallenged();
+        res["videoUpgradePending"] = engine_->videoUpgradePending();
         res[QStringLiteral("regStatusCode")] = lastRegStatusCode_;
         res[QStringLiteral("regReason")] = lastRegReason_;
         res[QStringLiteral("p2pMode")] = config_.p2pMode;
@@ -3560,6 +3663,8 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res["videoSSRC"] = qint64(lastStats_.video.localSsrc);
         res["audioCodec"] = lastStats_.audio.codec;
         res["videoCodec"] = lastStats_.video.codec;
+        res["turnOverTcp"] = config_.useTurnTcp();
+        res["idleTarget"] = idleUriEdit_->text();
         res["iceAudio"] = lastStats_.audio.path;
         res["iceVideo"] = lastStats_.video.path;
         res["iceActive"] = lastStats_.iceActive;
@@ -3602,6 +3707,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
         res[QStringLiteral("lastNatMapped")] = lastNatResult_.mappedAddress;
         res[QStringLiteral("darkTheme")] = darkTheme_;
         res["activeScene"] = awaitingMode_ ? QString() : activeSceneKey(config_);
+        res["presetLabel"] = presetCombo_->currentText();
         res["localServerPort"] = localSession_->port();
         res["companionPid"] = localSession_->peerPid();
         res["presetEnabled"] = presetCombo_->isEnabled();
@@ -3648,8 +3754,7 @@ QJsonObject MainWindow::handleControlCommand(const QJsonObject& obj) {
 
     if (cmd == QStringLiteral("select_guide")) {
         const QString key = obj.value(QStringLiteral("scene")).toString(QStringLiteral("local"));
-        if (key == QStringLiteral("local") || key == QStringLiteral("lan") ||
-            key == QStringLiteral("p2p") || key == QStringLiteral("bupt")) {
+        if (presetCombo_->findData(key) >= 0) {
             guideSelectedKey_ = key;
             refreshSceneGuide(false);
             res[QStringLiteral("ok")] = true;

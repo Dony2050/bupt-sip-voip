@@ -126,7 +126,7 @@ QFrame* SettingsPageWidget::buildAccountCard() {
     const auto activeDemoPort = [this]() {
         const int p = registrarPortSpin_->value();
         const QString host = registrarHostEdit_->text().trimmed();
-        return (p > 0 && host != QStringLiteral("10.105.240.15")) ? p : 5060;
+        return (p > 0 && host != QStringLiteral("10.105.240.15") && host != AccountConfig::vpsHost()) ? p : 5060;
     };
     const auto activeTurnPort = [this]() {
         const QString t = turnServerEdit_->text().trimmed();
@@ -457,6 +457,13 @@ QFrame* SettingsPageWidget::buildNatCard() {
     form->addWidget(stunServerEdit_, 1, 1);
     auto* relayOptions = new QHBoxLayout;
     relayOptions->setSpacing(18);
+    const auto showTransport = [this]() {
+        const bool tcp = transportCombo_->currentIndex() == 1 && relayOnlyCheck_->isChecked();
+        enableTurnCheck_->setText(tcp ? QStringLiteral("启用 TURN（TCP）") : QStringLiteral("启用 TURN（UDP）"));
+    };
+    connect(transportCombo_, &QComboBox::currentIndexChanged, this, showTransport);
+    connect(relayOnlyCheck_, &QCheckBox::toggled, this, showTransport);
+    showTransport();
     relayOptions->addWidget(enableTurnCheck_);
     relayOptions->addWidget(relayOnlyCheck_);
     relayOptions->addStretch(1);
@@ -532,7 +539,7 @@ void SettingsPageWidget::loadServerPreset(AccountConfig preset) {
 
 void SettingsPageWidget::prepareLan(bool host, const QString& previousServer, int previousPort) {
     const auto draft = config();
-    const bool existing = activeSceneKey(draft) == "lan" && draft.registrarHost != "0.0.0.0" &&
+    const bool existing = (activeSceneKey(draft) == "lan" || draft.isCampusLan()) && draft.registrarHost != "0.0.0.0" &&
                           SipEngine::isOwnIpv4(draft.registrarHost) == host;
     QString server = existing ? draft.registrarHost : host ? SipEngine::detectLanIpv4() : previousServer;
     if (isLoopbackHost(server) || (!host && SipEngine::isOwnIpv4(server))) server.clear();
@@ -580,7 +587,7 @@ void SettingsPageWidget::resetNatProbe() {
 void SettingsPageWidget::loadConfig(const bupt::AccountConfig& cfg) {
     const QSignalBlocker loadingPort(registrarPortSpin_);
     lanRole_ = LanRole::None;
-    if (activeSceneKey(cfg) == "lan") {
+    if (activeSceneKey(cfg) == "lan" || cfg.isCampusLan()) {
         if (cfg.username == "3004") lanRole_ = LanRole::Join;
         else if (cfg.username == "3001" && SipEngine::isOwnIpv4(cfg.registrarHost)) lanRole_ = LanRole::Host;
     }

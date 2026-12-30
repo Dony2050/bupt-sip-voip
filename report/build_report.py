@@ -43,8 +43,8 @@ FONT_MONO = "Menlo" if sys.platform == "darwin" else ("Consolas" if sys.platform
 PAGE_W_IN = 8.27
 PAGE_H_IN = 11.69
 MARGIN_LR_IN = 0.90
-MARGIN_TOP_IN = 0.88
-MARGIN_BOT_IN = 0.85
+MARGIN_TOP_IN = 0.72
+MARGIN_BOT_IN = 0.72
 PRINT_WIDTH_IN = PAGE_W_IN - 2.0 * MARGIN_LR_IN  # 6.47 in
 
 # ---------------------------------------------------------------------------
@@ -270,7 +270,7 @@ def clean_latex_math(expr: str) -> str:
 
 
 INLINE_PATTERN = re.compile(
-    r"(\*\*[^*]+\*\*|`[^`]+`|\$[^$]+\$|\*[^*\n]+\*)"
+    r"(\*\*[^*]+\*\*|`[^`]+`|\$[^$]+\$|\*[^*\n]+\*|\[\d+(?:[,–-]\d+)*\])"
 )
 
 
@@ -336,6 +336,13 @@ def append_inline_formatted(
                     r, east_asia, latin, size_pt=base_size,
                     bold=base_bold, italic=True, color=C_BLACK,
                 )
+            elif tok.startswith("[") and tok.endswith("]"):
+                r = paragraph.add_run(tok)
+                set_run_font(
+                    r, FONT_BODY_CN, FONT_LATIN, size_pt=base_size,
+                    bold=base_bold, italic=False, color=C_BLACK,
+                )
+                r.font.superscript = True
             pos = m.end()
         if pos < len(segment):
             r = paragraph.add_run(segment[pos:])
@@ -389,7 +396,7 @@ def configure_document(doc: Document) -> None:
     doc.core_properties.title = "基于 PJSIP 的音视频 SIP 通信系统设计与实现"
     doc.core_properties.author = "李宇星、林艺翔"
     doc.core_properties.subject = "北京邮电大学《计算机网络实验》"
-    doc.core_properties.keywords = "SIP, SDP, RTP, ICE, PJSIP, Qt"
+    doc.core_properties.keywords = "SIP, PJSIP, RTP, P2P, NAT, ICE, TURN, VPS, Qt"
     doc.core_properties.comments = ""
     sec = doc.sections[0]
     sec.page_width = Inches(PAGE_W_IN)
@@ -512,7 +519,7 @@ def build_cover_page(doc: Document) -> None:
     p_loc.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_loc.paragraph_format.space_before = Pt(105)
     p_loc.paragraph_format.space_after = Pt(0)
-    r_loc = p_loc.add_run("北京邮电大学 · 北京")
+    r_loc = p_loc.add_run("北京邮电大学")
     set_run_font(r_loc, FONT_BODY_CN, FONT_LATIN, size_pt=12.0, color=C_BLACK)
 
     doc.add_page_break()
@@ -555,9 +562,9 @@ def build_toc_page(doc: Document, headings: List[Tuple[int, str]], pages) -> Non
         is_major = lvl == 1 or title in ("摘  要", "参考文献")
         p = doc.add_paragraph()
         pf = p.paragraph_format
-        pf.space_before = Pt(3.2 if is_major else 0.5)
+        pf.space_before = Pt(6 if is_major else 1)
         pf.space_after = Pt(1.5 if is_major else 0.5)
-        pf.line_spacing = Pt(16.5 if is_major else 15.0)
+        pf.line_spacing = Pt(19 if is_major else 17)
         if is_major:
             pf.left_indent = Pt(0)
             r = p.add_run(title)
@@ -604,8 +611,8 @@ def add_heading(doc: Document, level: int, text: str, force_page_break: bool = F
         outline = "0"
     elif level == 2:
         p.alignment = WD_ALIGN_PARAGRAPH.LEFT
-        pf.space_before = Pt(11)
-        pf.space_after = Pt(5)
+        pf.space_before = Pt(9)
+        pf.space_after = Pt(4)
         r = p.add_run(clean_text)
         set_run_font(r, FONT_HEAD_CN, FONT_LATIN, size_pt=14.0, bold=True, color=C_BLACK)
         outline = "1"
@@ -632,7 +639,7 @@ def add_body_paragraph(
     indent: bool = True,
     keep_with_next: bool = False,
     space_before: float = 0.0,
-    space_after: float = 3.0,
+    space_after: float = 1.8,
     align: int = WD_ALIGN_PARAGRAPH.JUSTIFY,
 ) -> None:
     p = doc.add_paragraph()
@@ -641,8 +648,8 @@ def add_body_paragraph(
     pf.first_line_indent = Pt(24.0 if indent else 0.0)
     pf.space_before = Pt(space_before)
     pf.space_after = Pt(space_after)
-    # Chinese course report fixed 20pt line spacing for 小四 (12pt) Songti SC
-    pf.line_spacing = Pt(20.0)
+    # Chinese course report fixed 18pt line spacing for 小四 (12pt) Songti SC
+    pf.line_spacing = Pt(18.0)
     pf.widow_control = True
     pf.keep_with_next = keep_with_next
     append_inline_formatted(p, text, base_size=12.0, code_size=10.5)
@@ -657,8 +664,8 @@ def add_table_caption(doc: Document, text: str) -> None:
     p.alignment = WD_ALIGN_PARAGRAPH.CENTER
     pf = p.paragraph_format
     pf.first_line_indent = Pt(0)
-    pf.space_before = Pt(8)
-    pf.space_after = Pt(3)
+    pf.space_before = Pt(6)
+    pf.space_after = Pt(2)
     pf.line_spacing = Pt(15.0)
     pf.keep_with_next = True
     append_inline_formatted(p, clean, base_size=10.5, base_bold=True, code_size=9.5)
@@ -672,7 +679,7 @@ def add_numbered_paragraph(doc: Document, num_marker: str, text: str) -> None:
     pf.first_line_indent = Pt(24.0)
     pf.space_before = Pt(0)
     pf.space_after = Pt(3.0)
-    pf.line_spacing = Pt(20.0)
+    pf.line_spacing = Pt(18.0)
     rm = p.add_run(num_marker + " ")
     set_run_font(rm, FONT_BODY_CN, FONT_LATIN, size_pt=12.0, bold=False, color=C_BLACK)
     append_inline_formatted(p, text, base_size=12.0, code_size=10.5)
@@ -688,6 +695,7 @@ def add_reference_item(doc: Document, ref_tag: str, text: str) -> None:
     pf.space_before = Pt(0)
     pf.space_after = Pt(2.5)
     pf.line_spacing = Pt(16.0)
+    pf.keep_together = True
     rt = p.add_run(ref_tag + " ")
     set_run_font(rt, FONT_BODY_CN, FONT_LATIN, size_pt=10.5, bold=False, color=C_BLACK)
     description, sep, suffix = text.partition("https://")
@@ -819,7 +827,7 @@ def add_three_line_table(doc: Document, table_lines: List[str]) -> None:
     font_sz = 7.5 if ncols >= 8 else (8.2 if ncols >= 6 else (9.0 if ncols >= 5 else 9.5))
     code_sz = max(font_sz - 0.3, 7.1)
     cell_pad_lr = 42 if ncols >= 8 else (62 if ncols >= 6 else 78)
-    cell_pad_tb = 36 if ncols >= 8 else 42
+    cell_pad_tb = 28 if ncols >= 8 else 30
 
     tbl = doc.add_table(rows=len(parsed_rows), cols=ncols)
     tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
@@ -879,7 +887,7 @@ def add_three_line_table(doc: Document, table_lines: List[str]) -> None:
             p.paragraph_format.first_line_indent = Pt(0)
             p.paragraph_format.space_before = Pt(0)
             p.paragraph_format.space_after = Pt(0)
-            p.paragraph_format.line_spacing = Pt(12.5 if ncols >= 7 else 14.0)
+            p.paragraph_format.line_spacing = Pt(12.0 if ncols >= 7 else 13.0)
             if keep_whole_table and r_idx < last_row_idx:
                 p.paragraph_format.keep_with_next = True
             append_inline_formatted(
@@ -893,7 +901,7 @@ def add_three_line_table(doc: Document, table_lines: List[str]) -> None:
 
 
 def add_figure(doc: Document, rel_path: str, alt: str, caption: Optional[str]) -> None:
-    """Embed image at full 6.20\" width with zero downscaling & orphan-proof 10.5pt black caption."""
+    """Embed lossless image at compact thesis scale with orphan-proof 10.5pt black caption."""
     abs_path = (MD_PATH.parent / rel_path).resolve()
     if not abs_path.exists():
         raise FileNotFoundError(f"Missing report image: {abs_path}")
@@ -902,17 +910,15 @@ def add_figure(doc: Document, rel_path: str, alt: str, caption: Optional[str]) -
         w_px, h_px = im.size
     ratio = w_px / float(h_px)
 
-    disp_w = 6.20
-    disp_h = disp_w / ratio
-    if disp_h > 4.60:
-        disp_h = 4.60
-        disp_w = disp_h * ratio
+    # Scale wide path and call-flow figures to the text column.
+    max_height = 3.95 if "diagrams/" in rel_path else 4.05
+    disp_w = min(PRINT_WIDTH_IN - 0.08, max_height * ratio)
 
     p_img = doc.add_paragraph()
     p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_img.paragraph_format.first_line_indent = Pt(0)
-    p_img.paragraph_format.space_before = Pt(6)
-    p_img.paragraph_format.space_after = Pt(2)
+    p_img.paragraph_format.space_before = Pt(3)
+    p_img.paragraph_format.space_after = Pt(1)
     p_img.paragraph_format.keep_with_next = True
     run = p_img.add_run()
     shape = run.add_picture(str(abs_path), width=Inches(disp_w))
@@ -924,9 +930,9 @@ def add_figure(doc: Document, rel_path: str, alt: str, caption: Optional[str]) -
     p_cap = doc.add_paragraph()
     p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
     p_cap.paragraph_format.first_line_indent = Pt(0)
-    p_cap.paragraph_format.space_before = Pt(2)
-    p_cap.paragraph_format.space_after = Pt(7)
-    p_cap.paragraph_format.line_spacing = Pt(14.5)
+    p_cap.paragraph_format.space_before = Pt(1)
+    p_cap.paragraph_format.space_after = Pt(4)
+    p_cap.paragraph_format.line_spacing = Pt(14.0)
     p_cap.paragraph_format.keep_together = True
     append_inline_formatted(
         p_cap, cap_text, base_size=10.5, base_bold=False, base_italic=False, code_size=9.5
@@ -1019,7 +1025,7 @@ def build_report(page_source=None) -> None:
 
         # Headings
         if stripped.startswith("# "):
-            add_heading(doc, 1, stripped[2:].strip(), force_page_break=True)
+            add_heading(doc, 1, stripped[2:].strip(), force_page_break=not stripped.startswith("# 第 1 章"))
             i += 1
             continue
         if stripped.startswith("## "):

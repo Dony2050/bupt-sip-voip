@@ -10,6 +10,10 @@ on:
       - 'scripts/run_e2e_capture.py'
       - 'scripts/test_local_dual.py'
       - 'scripts/test_lan_registration.py'
+      - 'scripts/test_registration_lease.py'
+      - 'scripts/pack_windows.py'
+      - 'scripts/build_windows_single.ps1'
+      - 'scripts/WindowsSingle.cs'
       - 'server/sip_server/**'
       - 'server/lab_services.py'
       - '.github/workflows/build-windows.yml'
@@ -128,6 +132,8 @@ jobs:
             if ($LASTEXITCODE -ne 0) { throw "Standalone dual-window test failed" }
             python scripts/test_lan_registration.py --binary $exe
             if ($LASTEXITCODE -ne 0) { throw "LAN registration retry test failed" }
+            python scripts/test_registration_lease.py --binary $exe
+            if ($LASTEXITCODE -ne 0) { throw "Registration lease test failed" }
           } finally {
             if (Test-Path $media) { Copy-Item -Recurse $media windows-e2e }
           }
@@ -146,5 +152,26 @@ jobs:
         with:
           name: BUPT-SipPhone-win64
           path: BUPT-SipPhone-win64
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Package the verified Windows tree and test the single-file launcher
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = New-Item -ItemType Directory -Path windows-release
+          $archive = Join-Path $out 'BUPT-SipPhone-win64.zip'
+          $manifest = Join-Path $out 'windows.json'
+          $exe = Join-Path $out 'BUPT-SipPhone.exe'
+          python scripts/pack_windows.py --input-dir BUPT-SipPhone-win64 --report windows-e2e/e2e_run_report.json --output $archive --manifest $manifest
+          if ($LASTEXITCODE) { throw 'Windows ZIP verification failed' }
+          ./scripts/build_windows_single.ps1 -Archive $archive -Manifest $manifest -Output $exe
+          $app = Start-Process -FilePath $exe -ArgumentList '--self-test','--null-audio','--local-ip','127.0.0.1' -PassThru
+          if (!$app.WaitForExit(90000) -or $app.ExitCode -ne 0) { throw 'Single-file self-test failed' }
+
+      - name: Upload Windows release files
+        uses: actions/upload-artifact@v6
+        with:
+          name: Windows-release
+          path: windows-release/
           if-no-files-found: error
           retention-days: 30
